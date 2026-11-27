@@ -1139,5 +1139,1265 @@ pub fn AppendPhonemes(tr: *Translator, string: [*]u8, size: usize, ph: CP) void 
     @memcpy(string[sl..][0 .. i + 1], ph[0 .. i + 1]);
 }
 
-// @@CONTINUE
+// ---------------------------------------------------------------------------
+// rule matching
+
+const empty_str = [1]u8{0};
+const empty_cp: CP = &empty_str;
+
+pub const MatchRecord = struct {
+    points: i32 = 0,
+    phonemes: CP = empty_cp,
+    end_type: i32 = 0,
+    del_fwd: ?[*]u8 = null,
+};
+
+inline fn pa(p: CP, n: isize) CP {
+    return if (n >= 0) p + @as(usize, @intCast(n)) else p - @as(usize, @intCast(-n));
+}
+
+inline fn uw(x: i32) u32 {
+    return @bitCast(x);
+}
+
+fn isLetterI(tr: *Translator, letter: i32, group: i32) bool {
+    return IsLetter(tr, letter, group);
+}
+
+/// $list or $p_alt
+fn DollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usize, tr: *Translator, command: u8, failed: *i32, add_points: *i32) void {
+    // make a copy of the word up to the post-match characters
+    const ix: usize = (@intFromPtr(word) - @intFromPtr(word_start)) + consumed + group_length + 1;
+    if (ix + 2 > defs.N_WORD_BYTES) {
+        failed.* = 1;
+        return;
+    }
+    var word_buf: [defs.N_WORD_BYTES]u8 = @splat(0);
+    @memcpy(word_buf[0..ix], (word_start - 1)[0..ix]);
+    word_buf[ix] = ' ';
+    word_buf[ix + 1] = 0;
+    var flags: [2]u32 = undefined;
+    _ = LookupFlags(tr, @as(CP, &word_buf) + 1, &flags);
+
+    if (command == defs.DOLLAR_LIST and (flags[0] & defs.FLAG_FOUND) != 0 and (flags[1] & defs.FLAG_ONLY) == 0) {
+        add_points.* = 23;
+    } else if ((flags[0] & (@as(u32, 1) << @intCast(defs.BITNUM_FLAG_ALT + (command & 0xf)))) != 0) {
+        add_points.* = 23;
+    } else {
+        failed.* = 1;
+    }
+}
+
+/// Checks a specified word against dictionary rules.
+/// `word` points to the current character group within the input word; it is
+/// advanced as characters are consumed.  `match_out` returns the best match.
+fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *MatchRecord, word_flags: u32, dict_flags: u32) void {
+    var rule: CP = rule_in orelse {
+        match_out.points = 0;
+        word.* += 1;
+        return;
+    };
+
+    var total_consumed: usize = 0;
+    var common_phonemes: ?CP = null;
+    var best = MatchRecord{};
+
+    // search through dictionary rules
+    while (rule[0] != defs.RULE_GROUP_END) {
+        var check_atstart = false;
+        var consumed: usize = 0; // number of letters consumed from input
+        var distance_left: i32 = -2;
+        var distance_right: i32 = -6; // used to reduce points for matches further away the current letter
+        var failed: i32 = 0;
+        var unpron_ignore: u32 = word_flags & defs.FLAG_UNPRON_TEST;
+        var match_type: u8 = 0;
+        var letter_w: i32 = 0;
+        var last_letter_w: i32 = 0;
+        var letter_xbytes: isize = 0;
+        var letter: u8 = 0;
+
+        var match = MatchRecord{ .points = 1 };
+
+        var pre_ptr: CP = word.*;
+        var post_ptr: CP = @as(CP, word.*) + group_length;
+
+        // work through next rule until end, or until no-match proved
+        while (failed == 0) {
+            var rb = rule[0];
+            rule += 1;
+            var add_points: i32 = 0;
+
+            if (rb <= defs.RULE_LINENUM) {
+                switch (rb) {
+                    0 => { // no phoneme string for this rule, use previous common rule
+                        if (common_phonemes) |cp| {
+                            var mp = cp;
+                            while (true) {
+                                rb = mp[0];
+                                mp += 1;
+                                if (rb == 0 or rb == defs.RULE_PHONEMES) break;
+                                if (rb == defs.RULE_CONDITION) mp += 1; // skip over condition number
+                                if (rb == defs.RULE_LINENUM) mp += 2; // skip over line number
+                            }
+                            match.phonemes = mp;
+                        } else match.phonemes = empty_cp;
+                        rule -= 1; // so we are still pointing at the 0
+                        failed = 2; // matched OK
+                    },
+                    defs.RULE_PRE_ATSTART => { // pre rule with implied 'start of word'
+                        check_atstart = true;
+                        unpron_ignore = 0;
+                        match_type = defs.RULE_PRE;
+                    },
+                    defs.RULE_PRE => {
+                        match_type = defs.RULE_PRE;
+                        if ((word_flags & defs.FLAG_UNPRON_TEST) != 0) {
+                            // checking the start of the word for unpronouncable character sequences, only
+                            // consider rules which explicitly match the start of a word
+                            failed = 1;
+                        }
+                    },
+                    defs.RULE_POST => match_type = defs.RULE_POST,
+                    defs.RULE_PHONEMES => {
+                        match.phonemes = rule;
+                        failed = 2; // matched OK
+                    },
+                    defs.RULE_PH_COMMON => common_phonemes = rule,
+                    defs.RULE_CONDITION => {
+                        // conditional rule, next byte gives condition number
+                        const condition_num = rule[0];
+                        rule += 1;
+                        const dc: u32 = @bitCast(tr.dict_condition);
+                        if (condition_num >= 32) {
+                            // allow the rule only if the condition number is NOT set
+                            if ((dc & (@as(u32, 1) << @intCast(condition_num - 32))) != 0) failed = 1;
+                        } else {
+                            // allow the rule only if the condition number is set
+                            if ((dc & (@as(u32, 1) << @intCast(condition_num))) == 0) failed = 1;
+                        }
+                        if (failed == 0) match.points += 1; // add one point for a matched conditional rule
+                    },
+                    defs.RULE_LINENUM => rule += 2,
+                    else => {},
+                }
+                continue;
+            }
+
+            switch (match_type) {
+                0 => {
+                    // match and consume this letter
+                    letter = post_ptr[0];
+                    post_ptr += 1;
+
+                    if (letter == rb or (letter == defs.REPLACED_E and rb == 'e')) {
+                        if ((letter & 0xc0) != 0x80) add_points = 21; // don't add point for non-initial UTF-8 bytes
+                        consumed += 1;
+                    } else failed = 1;
+                },
+                defs.RULE_POST => {
+                    // continue moving forwards
+                    distance_right += 6;
+                    if (distance_right > 18) distance_right = 19;
+                    last_letter_w = letter_w;
+                    if ((post_ptr - 1)[0] == 0) {
+                        // we had already reached the end of text!
+                        // reading after that does not make sense, that cannot match
+                        failed = 1;
+                        continue;
+                    }
+                    letter_xbytes = @as(isize, @intCast(util.utf8_in(&letter_w, post_ptr))) - 1;
+                    letter = post_ptr[0];
+                    post_ptr += 1;
+
+                    switch (rb) {
+                        defs.RULE_LETTERGP => {
+                            const letter_group = LetterGroupNo(rule);
+                            rule += 1;
+                            if (IsLetter(tr, letter_w, letter_group)) {
+                                var lg_pts: i32 = 20;
+                                if (letter_group == 2) lg_pts = 19; // fewer points for C, general consonant
+                                add_points = lg_pts - distance_right;
+                                post_ptr = pa(post_ptr, letter_xbytes);
+                            } else failed = 1;
+                        },
+                        defs.RULE_LETTERGP2 => { // match against a list of utf-8 strings
+                            const letter_group = LetterGroupNo(rule);
+                            rule += 1;
+                            const n_bytes = IsLetterGroup(tr, post_ptr - 1, letter_group, false);
+                            if (n_bytes >= 0) {
+                                add_points = 20 - distance_right;
+                                // move pointer, if group was found
+                                post_ptr = pa(post_ptr, n_bytes - 1);
+                            } else failed = 1;
+                        },
+                        defs.RULE_NOTVOWEL => {
+                            if (IsLetter(tr, letter_w, 0) or (letter_w == ' ' and (word_flags & defs.FLAG_SUFFIX_VOWEL) != 0)) {
+                                failed = 1;
+                            } else {
+                                add_points = 20 - distance_right;
+                                post_ptr = pa(post_ptr, letter_xbytes);
+                            }
+                        },
+                        defs.RULE_DIGIT => {
+                            if (util.IsDigit(uw(letter_w))) {
+                                add_points = 20 - distance_right;
+                                post_ptr = pa(post_ptr, letter_xbytes);
+                            } else if (tr.langopts.tone_numbers != 0) {
+                                // also match if there is no digit
+                                add_points = 20 - distance_right;
+                                post_ptr -= 1;
+                            } else failed = 1;
+                        },
+                        defs.RULE_NONALPHA => {
+                            if (!util.iswalpha(uw(letter_w))) {
+                                add_points = 21 - distance_right;
+                                post_ptr = pa(post_ptr, letter_xbytes);
+                            } else failed = 1;
+                        },
+                        defs.RULE_DOUBLE => {
+                            if (letter_w == last_letter_w) {
+                                add_points = 21 - distance_right;
+                                post_ptr = pa(post_ptr, letter_xbytes);
+                            } else failed = 1;
+                        },
+                        defs.RULE_DOLLAR => {
+                            post_ptr -= 1;
+                            const command = rule[0];
+                            rule += 1;
+                            if (command == defs.DOLLAR_UNPR) {
+                                match.end_type = defs.SUFX_UNPRON; // $unpron
+                            } else if (command == defs.DOLLAR_NOPREFIX) { // $noprefix
+                                if ((word_flags & defs.FLAG_PREFIX_REMOVED) != 0) failed = 1 // a prefix has been removed
+                                else add_points = 1;
+                            } else if ((command & 0xf0) == 0x10) {
+                                // $w_alt
+                                if ((dict_flags & (@as(u32, 1) << @intCast(defs.BITNUM_FLAG_ALT + (command & 0xf)))) != 0)
+                                    add_points = 23
+                                else
+                                    failed = 1;
+                            } else if ((command & 0xf0) == 0x20 or command == defs.DOLLAR_LIST) {
+                                DollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
+                            }
+                        },
+                        '-' => {
+                            if (letter == '-' or (letter == ' ' and (word_flags & defs.FLAG_HYPHEN_AFTER) != 0))
+                                add_points = 22 - distance_right // one point more than match against space
+                            else
+                                failed = 1;
+                        },
+                        defs.RULE_SYLLABLE => {
+                            // more than specified number of vowel letters to the right
+                            var p: CP = pa(post_ptr, letter_xbytes);
+                            var vowel_count: i32 = 0;
+
+                            var syllable_count: i32 = 1;
+                            while (rule[0] == defs.RULE_SYLLABLE) {
+                                rule += 1;
+                                syllable_count += 1; // number of syllables to match
+                            }
+                            var vowel = false;
+                            while (letter_w != defs.RULE_SPACE and letter_w != 0) {
+                                if (!vowel and IsLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                                    // this is counting vowels which are separated by non-vowel letters
+                                    vowel_count += 1;
+                                }
+                                vowel = IsLetter(tr, letter_w, defs.LETTERGP_VOWEL2);
+                                p += util.utf8_in(&letter_w, p);
+                            }
+                            if (syllable_count <= vowel_count)
+                                add_points = 18 + syllable_count - distance_right
+                            else
+                                failed = 1;
+                        },
+                        defs.RULE_NOVOWELS => {
+                            var p: CP = pa(post_ptr, letter_xbytes);
+                            while (letter_w != defs.RULE_SPACE and letter_w != 0) {
+                                if (IsLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                                    failed = 1;
+                                    break;
+                                }
+                                p += util.utf8_in(&letter_w, p);
+                            }
+                            if (failed == 0) add_points = 19 - distance_right;
+                        },
+                        defs.RULE_SKIPCHARS => {
+                            // '(Jxy'  means 'skip characters until xy'
+                            var p: CP = post_ptr - 1; // to allow empty jump (without letter between), go one back
+                            var p2: CP = p; // pointer to the previous character in the word
+                            var rule_w: i32 = 0; // first wide character of skip rule
+                            _ = util.utf8_in(&rule_w, rule);
+                            var g_bytes: i32 = -1; // bytes of successfully found character group
+                            while (letter_w != rule_w and letter_w != defs.RULE_SPACE and letter_w != 0 and g_bytes == -1) {
+                                if (rule_w == defs.RULE_LETTERGP2)
+                                    g_bytes = IsLetterGroup(tr, p, LetterGroupNo(rule + 1), false);
+                                p2 = p;
+                                p += util.utf8_in(&letter_w, p);
+                            }
+                            if (letter_w == rule_w or g_bytes >= 0) post_ptr = p2;
+                        },
+                        defs.RULE_INC_SCORE => {
+                            post_ptr -= 1;
+                            add_points = 20; // force an increase in points
+                        },
+                        defs.RULE_DEC_SCORE => {
+                            post_ptr -= 1;
+                            add_points = -20; // force an decrease in points
+                        },
+                        defs.RULE_DEL_FWD => {
+                            // find the next 'e' in the word and replace by 'E'
+                            var p: [*]u8 = word.* + group_length;
+                            while (@intFromPtr(p) < @intFromPtr(post_ptr)) : (p += 1) {
+                                if (p[0] == 'e') {
+                                    match.del_fwd = p;
+                                    break;
+                                }
+                            }
+                        },
+                        defs.RULE_ENDING => {
+                            // next 3 bytes are a (non-zero) ending type. 2 bytes of flags + suffix length
+                            const end_type: i32 = (@as(i32, rule[0]) << 16) + (@as(i32, rule[1] & 0x7f) << 8) + @as(i32, rule[2] & 0x7f);
+
+                            if (tr.word_vowel_count == 0 and (end_type & defs.SUFX_P) == 0 and (tr.langopts.param[defs.LOPT_SUFFIX] & 1) != 0) {
+                                failed = 1; // don't match a suffix rule if there are no previous syllables (needed for lang=tr).
+                            } else {
+                                match.end_type = end_type;
+                                rule += 3;
+                            }
+                        },
+                        defs.RULE_NO_SUFFIX => {
+                            if ((word_flags & defs.FLAG_SUFFIX_REMOVED) != 0) {
+                                failed = 1; // a suffix has been removed
+                            } else {
+                                post_ptr -= 1;
+                                add_points = 1;
+                            }
+                        },
+                        else => {
+                            if (letter == rb) {
+                                if ((letter & 0xc0) != 0x80) {
+                                    // not for non-initial UTF-8 bytes
+                                    add_points = 21 - distance_right;
+                                }
+                            } else failed = 1;
+                        },
+                    }
+                },
+                defs.RULE_PRE => {
+                    // match backwards from start of current group
+                    distance_left += 2;
+                    if (distance_left > 18) distance_left = 19;
+
+                    if (pre_ptr[0] == 0) {
+                        // we had already reached the beginning of text!
+                        // reading before this does not make sense, that cannot match
+                        failed = 1;
+                        continue;
+                    }
+                    _ = util.utf8_in(&last_letter_w, pre_ptr);
+                    pre_ptr -= 1;
+                    letter_xbytes = @as(isize, @intCast(util.utf8_in2(&letter_w, pre_ptr, true))) - 1;
+                    letter = pre_ptr[0];
+
+                    switch (rb) {
+                        defs.RULE_LETTERGP => {
+                            const letter_group = LetterGroupNo(rule);
+                            rule += 1;
+                            if (IsLetter(tr, letter_w, letter_group)) {
+                                var lg_pts: i32 = 20;
+                                if (letter_group == 2) lg_pts = 19; // fewer points for C, general consonant
+                                add_points = lg_pts - distance_left;
+                                pre_ptr = pa(pre_ptr, -letter_xbytes);
+                            } else failed = 1;
+                        },
+                        defs.RULE_LETTERGP2 => { // match against a list of utf-8 strings
+                            const letter_group = LetterGroupNo(rule);
+                            rule += 1;
+                            const n_bytes = IsLetterGroup(tr, pre_ptr, letter_group, true);
+                            if (n_bytes >= 0) {
+                                add_points = 20 - distance_right;
+                                // move pointer, if group was found
+                                pre_ptr = pa(pre_ptr, -(n_bytes - 1));
+                            } else failed = 1;
+                        },
+                        defs.RULE_NOTVOWEL => {
+                            if (!IsLetter(tr, letter_w, 0)) {
+                                add_points = 20 - distance_left;
+                                pre_ptr = pa(pre_ptr, -letter_xbytes);
+                            } else failed = 1;
+                        },
+                        defs.RULE_DOUBLE => {
+                            if (letter_w == last_letter_w) {
+                                add_points = 21 - distance_left;
+                                pre_ptr = pa(pre_ptr, -letter_xbytes);
+                            } else failed = 1;
+                        },
+                        defs.RULE_DIGIT => {
+                            if (util.IsDigit(uw(letter_w))) {
+                                add_points = 21 - distance_left;
+                                pre_ptr = pa(pre_ptr, -letter_xbytes);
+                            } else failed = 1;
+                        },
+                        defs.RULE_NONALPHA => {
+                            if (!util.iswalpha(uw(letter_w))) {
+                                add_points = 21 - distance_right;
+                                pre_ptr = pa(pre_ptr, -letter_xbytes);
+                            } else failed = 1;
+                        },
+                        defs.RULE_DOLLAR => {
+                            pre_ptr += 1;
+                            const command = rule[0];
+                            rule += 1;
+                            if (command == defs.DOLLAR_LIST or (command & 0xf0) == 0x20) {
+                                DollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
+                            }
+                        },
+                        defs.RULE_SYLLABLE => {
+                            // more than specified number of vowels to the left
+                            var syllable_count: i32 = 1;
+                            while (rule[0] == defs.RULE_SYLLABLE) {
+                                rule += 1;
+                                syllable_count += 1; // number of syllables to match
+                            }
+                            if (syllable_count <= tr.word_vowel_count)
+                                add_points = 18 + syllable_count - distance_left
+                            else
+                                failed = 1;
+                        },
+                        defs.RULE_STRESSED => {
+                            pre_ptr += 1;
+                            if (tr.word_stressed_count > 0) add_points = 19 else failed = 1;
+                        },
+                        defs.RULE_NOVOWELS => {
+                            var p: CP = pa(pre_ptr, -letter_xbytes);
+                            while (letter_w != defs.RULE_SPACE) {
+                                if (IsLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                                    failed = 1;
+                                    break;
+                                }
+                                p -= util.utf8_in2(&letter_w, p - 1, true);
+                            }
+                            if (failed == 0) add_points = 3;
+                        },
+                        defs.RULE_IFVERB => {
+                            pre_ptr += 1;
+                            if (tr.expect_verb != 0) add_points = 1 else failed = 1;
+                        },
+                        defs.RULE_CAPITAL => {
+                            pre_ptr += 1;
+                            if ((word_flags & defs.FLAG_FIRST_UPPER) != 0) add_points = 1 else failed = 1;
+                        },
+                        '.' => {
+                            // dot in pre- section, match on any dot before this point in the word
+                            var p: CP = pre_ptr;
+                            while (p[0] != 0 and p[0] != ' ') : (p -= 1) {
+                                if (p[0] == '.') {
+                                    add_points = 50;
+                                    break;
+                                }
+                            }
+                            if (p[0] == 0 or p[0] == ' ') failed = 1;
+                        },
+                        '-' => {
+                            if (letter == '-' or (letter == ' ' and (word_flags & defs.FLAG_HYPHEN) != 0))
+                                add_points = 22 - distance_right // one point more than match against space
+                            else
+                                failed = 1;
+                        },
+                        defs.RULE_SKIPCHARS => {
+                            // 'xyJ)'  means 'skip characters backwards until xy'
+                            var p: CP = pre_ptr + 1; // to allow empty jump (without letter between), go one forward
+                            var p2: CP = p; // pointer to previous character in word
+                            var g_bytes: i32 = -1; // bytes of successfully found character group
+
+                            while (p[0] != rule[0] and p[0] != defs.RULE_SPACE and p[0] != 0 and g_bytes == -1) {
+                                p2 = p;
+                                p -= 1;
+                                if (rule[0] == defs.RULE_LETTERGP2)
+                                    g_bytes = IsLetterGroup(tr, p2, LetterGroupNo(rule + 1), true);
+                            }
+
+                            // if succeed, set pre_ptr to next character after 'xy' and remaining
+                            // 'xy' part is checked as usual in following cycles of PRE rule characters
+                            if (p[0] == rule[0]) pre_ptr = p2;
+                            if (g_bytes >= 0) pre_ptr = p2 + 1;
+                        },
+                        else => {
+                            if (letter == rb) {
+                                if (letter == defs.RULE_SPACE) {
+                                    add_points = 4;
+                                } else if ((letter & 0xc0) != 0x80) {
+                                    // not for non-initial UTF-8 bytes
+                                    add_points = 21 - distance_left;
+                                }
+                            } else failed = 1;
+                        },
+                    }
+                },
+                else => {},
+            }
+
+            if (failed == 0) match.points += add_points;
+        }
+
+        if (failed == 2 and unpron_ignore == 0) {
+            // do we also need to check for 'start of word' ?
+            if (!check_atstart or (pre_ptr - 1)[0] == ' ') {
+                if (check_atstart) match.points += 4;
+
+                // matched OK, is this better than the last best match ?
+                if (match.points >= best.points) {
+                    best = match;
+                    total_consumed = consumed;
+                }
+            }
+        }
+
+        // skip phoneme string to reach start of next template
+        while (true) {
+            const c = rule[0];
+            rule += 1;
+            if (c == 0) break;
+        }
+    }
+
+    // advance input data pointer
+    total_consumed += group_length;
+    if (total_consumed == 0) total_consumed = 1; // always advance over 1st letter
+
+    word.* += total_consumed;
+
+    if (best.points == 0) best.phonemes = empty_cp;
+    match_out.* = best;
+}
+
+fn lookupwchar(list: []const u16, c: i32) i32 {
+    // Is the character c in the list ?
+    var ix: usize = 0;
+    while (ix < list.len and list[ix] != 0) : (ix += 1) {
+        if (list[ix] == c) return @intCast(ix + 1);
+    }
+    return 0;
+}
+
+fn appendByte(buf: [*]u8, b: u8) void {
+    const n = util.strlen(buf);
+    buf[n] = b;
+    buf[n + 1] = 0;
+}
+
+/// Translate a word bounded by space characters.
+/// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
+pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size: usize, end_phonemes: ?[*]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
+    var any_alpha: i32 = 0;
+    var digit_count: u32 = 0;
+    var match1 = MatchRecord{};
+    var match2 = MatchRecord{};
+    var ph_buf: [defs.N_PHONEME_BYTES]u8 = @splat(0);
+    var word_copy: [defs.N_WORD_BYTES]u8 = @splat(0);
+    const str_pause = [2]u8{ defs.phonPAUSE_NOLINK, 0 };
+
+    if (tr.data_dictrules == null) return 0;
+
+    const dict_flags0: u32 = if (dict_flags) |d| d[0] else 0;
+
+    {
+        var ix: usize = 0;
+        while (ix < defs.N_WORD_BYTES - 1) {
+            const c = p_start[ix];
+            word_copy[ix] = c;
+            ix += 1;
+            if (c == 0) break;
+        }
+        word_copy[ix] = 0;
+    }
+    const wc_len = util.strlen(&word_copy);
+
+    var p: [*]u8 = p_start;
+    tr.word_vowel_count = 0;
+    tr.word_stressed_count = 0;
+
+    if (end_phonemes) |e| e[0] = 0;
+
+    while (p[0] != ' ' and p[0] != 0) {
+        const c = p[0];
+        var wc: i32 = 0;
+        const wc_bytes = util.utf8_in(&wc, p);
+        if (util.IsAlpha(uw(wc))) any_alpha += 1;
+
+        var n: i32 = tr.groups2_count[c];
+        if (util.IsDigit(uw(wc)) and (tr.langopts.tone_numbers == 0 or any_alpha == 0)) {
+            // lookup the number in *_list not *_rules
+            var string: [8]u8 = @splat(0);
+            var buf: [40]u8 = @splat(0);
+            string[0] = '_';
+            @memcpy(string[1..][0..wc_bytes], p[0..wc_bytes]);
+            string[1 + wc_bytes] = 0;
+            _ = Lookup(tr, &string, &buf, buf.len);
+            digit_count += 1;
+            if (digit_count >= 2) {
+                appendByte(&buf, str_pause[0]);
+                digit_count = 0;
+            }
+            AppendPhonemes(tr, phonemes, ph_size, &buf);
+            p += wc_bytes;
+            continue;
+        } else {
+            digit_count = 0;
+            var found = false;
+
+            const gix = wc - tr.letter_bits_offset;
+            if (gix >= 0 and gix < 128) {
+                if (tr.groups3[@intCast(gix)]) |g3| {
+                    MatchRule(tr, &p, p_start, wc_bytes, g3, &match1, word_flags, dict_flags0);
+                    found = true;
+                }
+            }
+
+            if (!found and n > 0) {
+                // there are some 2 byte chains for this initial letter
+                const c2 = p[1];
+                const c12: u32 = @as(u32, c) + (@as(u32, c2) << 8); // 2 characters
+
+                const g1: usize = tr.groups2_start[c];
+                var g: usize = g1;
+                while (g < g1 + @as(usize, @intCast(n))) : (g += 1) {
+                    if (tr.groups2_name[g] == c12) {
+                        found = true;
+
+                        var p2: [*]u8 = p;
+                        MatchRule(tr, &p2, p_start, 2, tr.groups2[g], &match2, word_flags, dict_flags0);
+                        if (match2.points > 0) match2.points += 35; // to acount for 2 letters matching
+
+                        // now see whether single letter chain gives a better match ?
+                        MatchRule(tr, &p, p_start, 1, tr.groups1[c], &match1, word_flags, dict_flags0);
+
+                        if (match2.points >= match1.points) {
+                            // use match from the 2-letter group
+                            match1 = match2;
+                            p = p2;
+                        }
+                    }
+                }
+            }
+
+            if (!found) {
+                // alphabetic, single letter chain
+                if (tr.groups1[c] != null) {
+                    MatchRule(tr, &p, p_start, 1, tr.groups1[c], &match1, word_flags, dict_flags0);
+                } else {
+                    // no group for this letter, use default group
+                    MatchRule(tr, &p, p_start, 0, tr.groups1[0], &match1, word_flags, dict_flags0);
+
+                    if (match1.points == 0 and (st.option_sayas & 0x10) == 0) {
+                        var letter: i32 = 0;
+                        var nx: usize = util.utf8_in(&letter, p - 1) - 1;
+
+                        // is it a bracket ?
+                        if (letter == 0xe000 + '(') {
+                            if (st.pre_pause < tr.langopts.param[defs.LOPT_BRACKET_PAUSE_ANNOUNCED])
+                                st.pre_pause = tr.langopts.param[defs.LOPT_BRACKET_PAUSE_ANNOUNCED]; // a bracket, already spoken by AnnouncePunctuation()
+                        }
+                        if (util.IsBracket(letter)) {
+                            if (st.pre_pause < tr.langopts.param[defs.LOPT_BRACKET_PAUSE])
+                                st.pre_pause = tr.langopts.param[defs.LOPT_BRACKET_PAUSE];
+                        }
+
+                        // no match, try removing the accent and re-translating the word
+                        if (letter >= 0xc0 and letter < N_REMOVE_ACCENT and remove_accent[@intCast(letter - 0xc0)] != 0) {
+                            const rix = remove_accent[@intCast(letter - 0xc0)];
+                            // within range of the remove_accent table
+                            if ((p - 2)[0] != ' ' or p[nx] != ' ') {
+                                // not the only letter in the word
+                                const p2: [*]u8 = p - 1;
+                                (p - 1)[0] = rix;
+                                while (true) {
+                                    p[0] = p[nx];
+                                    if (p[0] == ' ') break;
+                                    p += 1;
+                                }
+                                while (nx > 0) {
+                                    nx -= 1;
+                                    p[0] = ' '; // replacement character must be no longer than original
+                                    p += 1;
+                                }
+
+                                if (tr.langopts.param[defs.LOPT_DIERESES] != 0 and lookupwchar(&diereses_list, letter) > 0) {
+                                    // vowel with dieresis, replace and continue from this point
+                                    p = p2;
+                                    continue;
+                                }
+
+                                phonemes[0] = 0; // delete any phonemes which have been produced so far
+                                p = p_start;
+                                tr.word_vowel_count = 0;
+                                tr.word_stressed_count = 0;
+                                continue; // start again at the beginning of the word
+                            }
+                        }
+                        // (alphabet switching is not supported: English only)
+                    }
+                }
+
+                if (match1.points == 0) {
+                    if (wc >= 0x300 and wc <= 0x36f) {
+                        // combining accent inside a word, ignore
+                    } else if (util.IsAlpha(uw(wc))) {
+                        if (any_alpha > 1 or p[wc_bytes - 1] > ' ') {
+                            // an unrecognised character in a word, abort and then spell the word
+                            phonemes[0] = 0;
+                            if (dict_flags) |d| d[0] |= defs.FLAG_SPELLWORD;
+                            break;
+                        }
+                    } else {
+                        numbers.LookupLetter(tr, uw(wc), -1, &ph_buf, ph_buf.len, 0);
+                        if (ph_buf[0] != 0) {
+                            match1.phonemes = &ph_buf;
+                            match1.points = 1;
+                        }
+                    }
+                    p += wc_bytes - 1;
+                } else tr.phonemes_repeat_count = 0;
+            }
+        }
+
+        if (match1.points > 0) {
+            if ((word_flags & defs.FLAG_UNPRON_TEST) != 0) return match1.end_type | 1;
+
+            if (match1.phonemes[0] == defs.phonSWITCH and (word_flags & defs.FLAG_DONT_SWITCH_TRANSLATOR) == 0) {
+                // an instruction to switch language, return immediately so we can re-translate
+                copyZ(phonemes, match1.phonemes);
+                return 0;
+            }
+
+            match1.end_type &= ~@as(i32, defs.SUFX_UNPRON);
+
+            if (match1.end_type != 0 and end_phonemes != null) {
+                // a standard ending has been found, re-translate the word without it
+                if ((match1.end_type & defs.SUFX_P) != 0 and (word_flags & defs.FLAG_NO_PREFIX) != 0) {
+                    // ignore the match on a prefix
+                } else {
+                    if ((match1.end_type & defs.SUFX_P) != 0 and (match1.end_type & 0x7f) == 0) {
+                        // no prefix length specified
+                        match1.end_type |= @as(i32, @intCast(@intFromPtr(p) - @intFromPtr(p_start)));
+                    }
+                    copyZ(end_phonemes.?, match1.phonemes);
+                    @memcpy(p_start[0..wc_len], word_copy[0..wc_len]);
+                    return match1.end_type;
+                }
+            }
+            if (match1.del_fwd) |d| d[0] = defs.REPLACED_E;
+            AppendPhonemes(tr, phonemes, ph_size, match1.phonemes);
+        }
+        n = 0;
+    }
+
+    @memcpy(p_start[0..wc_len], word_copy[0..wc_len]);
+    return 0;
+}
+
+fn copyZ(dst: [*]u8, src: CP) void {
+    var i: usize = 0;
+    while (true) : (i += 1) {
+        dst[i] = src[i];
+        if (src[i] == 0) break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// dictionary lookup
+
+/// Returns the number of bytes for the first UTF-8 character in buf
+fn utf8_nbytes(buf: CP) usize {
+    const c = buf[0];
+    if (c < 0x80) return 1;
+    if (c < 0xe0) return 2;
+    if (c < 0xf0) return 3;
+    return 4;
+}
+
+/// copies at most dest_size-1 bytes, returns the full length of src
+fn CopyBoundedPhoneticString(dest: [*]u8, dest_size: usize, src: CP) usize {
+    const src_len = util.strlen(src);
+    var copy_len = src_len;
+    if (copy_len >= dest_size) copy_len = dest_size - 1;
+    @memcpy(dest[0..copy_len], src[0..copy_len]);
+    dest[copy_len] = 0;
+    return src_len;
+}
+
+inline fn bit(n: anytype) u32 {
+    return @as(u32, 1) << @intCast(n);
+}
+
+/// Find an entry in the word_dict file for a specified word.
+/// Returns null if no match, else returns 'word_end'
+///
+///  word   zero terminated word to match
+///  word2  pointer to next word(s) in the input text (terminated by space)
+///  flags  returns dictionary flags which are associated with a matched word
+///  end_flags  indicates whether this is a retranslation after removing a suffix
+fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: [*]u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
+    var condition_failed = false;
+    var wflags: u32 = 0;
+
+    if (wtab) |w| wflags = w[0].flags;
+
+    const lookup_symbol = flags[1] & defs.FLAG_LOOKUP_SYMBOL;
+    const word1 = word;
+    const wlen: usize = util.strlen(word);
+
+    const hash: usize = @intCast(HashDictionary(word));
+    var p: CP = tr.dict_hashtab[hash] orelse {
+        flags[0] = 0;
+        return null;
+    };
+
+    // Find the first entry in the list for this hash value which matches.
+    // This corresponds to the last matching entry in the *_list file.
+    while (p[0] != 0) {
+        var next: CP = p + p[0];
+
+        if ((p[1] & 0x7f) != wlen or !std.mem.eql(u8, word[0 .. wlen & 0x3f], (p + 2)[0 .. wlen & 0x3f])) {
+            // bit 6 of wlen indicates whether the word has been compressed; so we need to match on this also.
+            p = next;
+            continue;
+        }
+
+        // found matching entry. Decode the phonetic string
+        var word_end: CP = word2;
+
+        var dictionary_flags: u32 = 0;
+        var dictionary_flags2: u32 = 0;
+        const no_phonemes = (p[1] & 0x80) != 0;
+
+        p += (p[1] & 0x3f) + 2;
+
+        var phoneme_len: usize = 0;
+        if (no_phonemes) {
+            phonetic[0] = 0;
+        } else {
+            phoneme_len = CopyBoundedPhoneticString(phonetic, defs.N_PHONEME_BYTES, p);
+            p += phoneme_len + 1;
+        }
+
+        while (@intFromPtr(p) < @intFromPtr(next)) {
+            // examine the flags which follow the phoneme string
+            const flag = p[0];
+            p += 1;
+            const dc: u32 = @bitCast(tr.dict_condition);
+            if (flag >= 100) {
+                // conditional rule
+                if (flag >= 132) {
+                    // fail if this condition is set
+                    if ((dc & bit(flag - 132)) != 0) condition_failed = true;
+                } else {
+                    // allow only if this condition is set
+                    if ((dc & bit(flag - 100)) == 0) condition_failed = true;
+                }
+            } else if (flag > 80) {
+                // flags 81 to 90  match more than one word
+                // This comes after the other flags
+                const n_chars: usize = @intFromPtr(next) - @intFromPtr(p);
+                const skipwords: i32 = @as(i32, flag) - 80;
+
+                // don't use the contraction if any of the words are emphasized
+                //  or has an embedded command, such as MARK
+                if (wtab) |w| {
+                    if (wtab_remaining > skipwords) {
+                        var ix: usize = 0;
+                        while (ix <= @as(usize, @intCast(skipwords)) and w[ix].length != 0) : (ix += 1) {
+                            if ((w[ix].flags & defs.FLAG_EMPHASIZED2) != 0) condition_failed = true;
+                        }
+                    }
+                }
+
+                if (!std.mem.eql(u8, word2[0..n_chars], p[0..n_chars])) condition_failed = true;
+
+                if (condition_failed) {
+                    p = next;
+                    break;
+                }
+
+                dictionary_flags |= defs.FLAG_SKIPWORDS;
+                st.dictionary_skipwords = skipwords;
+                p = next;
+                word_end = word2 + n_chars;
+            } else if (flag > 64) {
+                // stressed syllable information, put in bits 0-3
+                dictionary_flags = (dictionary_flags & ~@as(u32, 0xf)) | (flag & 0xf);
+                if ((flag & 0xc) == 0xc) dictionary_flags |= defs.FLAG_STRESS_END;
+            } else if (flag >= 32) {
+                dictionary_flags2 |= bit(flag - 32);
+            } else {
+                dictionary_flags |= bit(flag);
+            }
+        }
+        next = p; // (unused after this point)
+
+        if (condition_failed) {
+            condition_failed = false;
+            continue;
+        }
+
+        if ((end_flags & defs.FLAG_SUFX) == 0) {
+            // no suffix has been removed
+            if ((dictionary_flags2 & defs.FLAG_STEM) != 0) continue; // this word must have a suffix
+        }
+
+        if ((end_flags & defs.SUFX_P) != 0 and (dictionary_flags2 & (defs.FLAG_ONLY | defs.FLAG_ONLY_S)) != 0)
+            continue; // $only or $onlys, don't match if a prefix has been removed
+
+        if ((end_flags & defs.FLAG_SUFX) != 0) {
+            // a suffix was removed from the word
+            if ((dictionary_flags2 & defs.FLAG_ONLY) != 0) continue; // no match if any suffix
+
+            if ((dictionary_flags2 & defs.FLAG_ONLY_S) != 0 and (end_flags & defs.FLAG_SUFX_S) == 0) {
+                // only a 's' suffix allowed, but the suffix wasn't 's'
+                continue;
+            }
+        }
+
+        if ((dictionary_flags2 & defs.FLAG_CAPITAL) != 0) {
+            if ((wflags & defs.FLAG_FIRST_UPPER) == 0) continue;
+        }
+        if ((dictionary_flags2 & defs.FLAG_ALLCAPS) != 0) {
+            if ((wflags & defs.FLAG_ALL_UPPER) == 0) continue;
+        }
+        if ((dictionary_flags & defs.FLAG_NEEDS_DOT) != 0) {
+            if ((wflags & defs.FLAG_HAS_DOT) == 0) continue;
+        }
+
+        if ((dictionary_flags2 & defs.FLAG_ATEND) != 0 and lookup_symbol == 0) {
+            const ce: usize = if (tr.clause_end) |c| @intFromPtr(c) else 0;
+            if (@intFromPtr(word_end) < ce) {
+                // only use this pronunciation if it's the last word of the clause, or called from Lookup()
+                continue;
+            }
+        }
+
+        if ((dictionary_flags2 & defs.FLAG_ATSTART) != 0 and (wflags & defs.FLAG_FIRST_WORD) == 0) {
+            // only use this pronunciation if it's the first word of a clause
+            continue;
+        }
+
+        if ((dictionary_flags2 & defs.FLAG_SENTENCE) != 0 and (tr.clause_terminator & defs.CLAUSE_TYPE_SENTENCE) == 0) {
+            // only if this clause is a sentence , i.e. terminator is {. ? !} not {, : :}
+            continue;
+        }
+
+        if ((dictionary_flags2 & defs.FLAG_VERB) != 0) {
+            // this is a verb-form pronunciation
+            if (tr.expect_verb != 0 or (tr.expect_verb_s != 0 and (end_flags & defs.FLAG_SUFX_S) != 0)) {
+                // OK, we are expecting a verb
+                if (tr.translator_name == L('e', 'n') and (tr.prev_dict_flags[0] & defs.FLAG_ALT7_TRANS) != 0 and (end_flags & defs.FLAG_SUFX_S) != 0) {
+                    // lang=en, don't use verb form after 'to' if the word has 's' suffix
+                    continue;
+                }
+            } else {
+                // don't use the 'verb' pronunciation unless we are expecting a verb
+                continue;
+            }
+        }
+        if ((dictionary_flags2 & defs.FLAG_PAST) != 0) {
+            if (tr.expect_past == 0) {
+                // don't use the 'past' pronunciation unless we are expecting past tense
+                continue;
+            }
+        }
+        if ((dictionary_flags2 & defs.FLAG_NOUN) != 0) {
+            if (tr.expect_noun == 0 or (end_flags & defs.SUFX_V) != 0) {
+                // don't use the 'noun' pronunciation unless we are expecting a noun
+                continue;
+            }
+        }
+        // FLAG_NATIVE: only one translator, so it always matches
+        if ((dictionary_flags & defs.FLAG_ALT2_TRANS) != 0) {
+            // language specific
+            if (tr.translator_name == L('h', 'u') and (tr.prev_dict_flags[0] & defs.FLAG_ALT_TRANS) == 0) continue;
+        }
+
+        flags[0] = dictionary_flags | defs.FLAG_FOUND_ATTRIBUTES;
+        flags[1] = dictionary_flags2;
+
+        if (phoneme_len == 0) {
+            return null; // no phoneme translation found here, only flags. So use rules
+        }
+
+        flags[0] |= defs.FLAG_FOUND; // this flag indicates word was found in dictionary
+
+        var c: i32 = 0;
+        const ix = util.utf8_in(&c, word1);
+        if (word1[ix] == 0 and !util.IsAlpha(uw(c))) flags[0] |= defs.FLAG_MAX3;
+        return word_end;
+    }
+    return null;
+}
+
+var word_replacement: [defs.N_WORD_BYTES]u8 = @splat(0);
+
+/// Lookup a specified word in the word dictionary.
+/// Returns phonetic data in 'phonetic' and bits in 'flags'
+///
+/// end_flags:  indicates if a suffix has been removed
+pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: [*]u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) i32 {
+    var length: usize = 0;
+    var word: [defs.N_WORD_BYTES]u8 = @splat(0);
+    var word1: CP = wordptr.*;
+    var word2: CP = word1;
+
+    while (word2[0] != 0 and word2[utf8_nbytes(word2)] == ' ' and word2[utf8_nbytes(word2) + 1] == '.') {
+        // look for an abbreviation of the form a.b.c
+        // try removing the spaces between the dots and looking for a match
+        const nbytes = utf8_nbytes(word2);
+        if (nbytes + 1 > word.len - length) {
+            // Too long abbreviation, leave as it is
+            length = 0;
+            break;
+        }
+        @memcpy(word[length..][0..nbytes], word2[0..nbytes]);
+        length += nbytes;
+        word[length] = '.';
+        length += 1;
+        word2 += nbytes + 3;
+    }
+    if (length > 0) {
+        // found an abbreviation containing dots
+        var nbytes: usize = 0;
+        while (word2[nbytes] != 0 and word2[nbytes] != ' ') nbytes += 1;
+        if (length + nbytes + 1 <= word.len) {
+            @memcpy(word[length..][0..nbytes], word2[0..nbytes]);
+            word[length + nbytes] = 0;
+            const found = LookupDict2(tr, &word, word2, ph_out, flags, end_flags, wtab, wtab_remaining);
+            if (found != null) {
+                // set the skip words flag
+                flags[0] |= defs.FLAG_SKIPWORDS;
+                st.dictionary_skipwords = @intCast(length);
+                return 1;
+            }
+        }
+    }
+
+    length = 0;
+    while (length < defs.N_WORD_BYTES - 1) : (length += 1) {
+        const c = word1[0];
+        word1 += 1;
+        if (c == 0 or c == ' ') break;
+
+        if (c == '.' and length > 0 and util.IsDigit09(word[length - 1])) break; // needed for lang=hu, eg. "december 2.-ig"
+
+        word[length] = c;
+    }
+    word[length] = 0;
+
+    var found = LookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
+
+    if ((flags[0] & defs.FLAG_MAX3) != 0) {
+        const repeat = std.mem.sliceTo(&tr.phonemes_repeat, 0);
+        if (std.mem.eql(u8, std.mem.sliceTo(ph_out[0..defs.N_PHONEME_BYTES], 0), repeat)) {
+            tr.phonemes_repeat_count += 1;
+            if (tr.phonemes_repeat_count > 3) ph_out[0] = 0;
+        } else {
+            const s = std.mem.sliceTo(ph_out[0..defs.N_PHONEME_BYTES], 0);
+            const n = @min(s.len, tr.phonemes_repeat.len - 1);
+            @memcpy(tr.phonemes_repeat[0..n], s[0..n]);
+            tr.phonemes_repeat[n] = 0;
+            tr.phonemes_repeat_count = 1;
+        }
+    } else tr.phonemes_repeat_count = 0;
+
+    if (found == null and (flags[1] & defs.FLAG_ACCENT) != 0) {
+        var letter: i32 = 0;
+        var w2: CP = &word;
+        if (w2[0] == '_') w2 += 1;
+        const len = util.utf8_in(&letter, w2);
+        numbers.LookupAccentedLetter(tr, uw(letter), ph_out, defs.N_PHONEME_BYTES);
+        found = w2 + len;
+    }
+
+    if (found == null and length >= 2) {
+        ph_out[0] = 0;
+
+        // try modifications to find a recognised word
+        if ((end_flags & defs.FLAG_SUFX_E_ADDED) != 0 and word[length - 1] == 'e') {
+            // try removing an 'e' which has been added by RemoveEnding
+            word[length - 1] = 0;
+            found = LookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
+        } else if ((end_flags & defs.SUFX_D) != 0 and word[length - 1] == word[length - 2]) {
+            // try removing a double letter
+            word[length - 1] = 0;
+            found = LookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
+        }
+    }
+
+    if (found) |fnd| {
+        // if textmode is the default, then words which have phonemes are marked.
+        if (tr.langopts.textmode) flags[0] ^= defs.FLAG_TEXTMODE;
+
+        if ((flags[0] & defs.FLAG_TEXTMODE) != 0) {
+            // the word translates to replacement text, not to phonemes
+
+            if ((end_flags & defs.FLAG_ALLOW_TEXTMODE) != 0) {
+                // only use replacement text if this is the original word, not if a prefix or suffix has been removed
+                word_replacement[0] = 0;
+                word_replacement[1] = ' ';
+                const s = std.mem.sliceTo(ph_out[0 .. defs.N_PHONEME_BYTES], 0);
+                const n = @min(s.len, word_replacement.len - 4);
+                @memcpy(word_replacement[2..][0..n], s[0..n]);
+                word_replacement[2 + n] = ' ';
+                word_replacement[3 + n] = 0; // replacement word, preceded by zerochar and space
+
+                wordptr.* = @as(CP, &word_replacement) + 2;
+            }
+
+            ph_out[0] = 0;
+            return 0;
+        }
+        _ = fnd;
+        return 1;
+    }
+
+    ph_out[0] = 0;
+    return 0;
+}
+
+/// Look up in *_list, returns dictionary flags[0] and phonemes
+pub fn Lookup(tr: *Translator, word: CP, ph_out: [*]u8, ph_out_size: usize) i32 {
+    var flags0: i32 = 0;
+    var flags: [2]u32 = .{ 0, defs.FLAG_LOOKUP_SYMBOL };
+    var word1: CP = word;
+    var ph_buf: [defs.N_WORD_PHONEMES]u8 = @splat(0);
+
+    flags0 = LookupDictList(tr, &word1, &ph_buf, &flags, defs.FLAG_ALLOW_TEXTMODE, null, 0);
+    if (flags0 != 0) flags0 = @bitCast(flags[0]);
+    if (ph_out_size > 0) _ = CopyBoundedPhoneticString(ph_out, ph_out_size, &ph_buf);
+
+    if ((flags[0] & defs.FLAG_TEXTMODE) != 0) {
+        const say_as = st.option_sayas;
+        st.option_sayas = 0; // don't speak replacement word as letter names
+        // NOTE: TranslateRoman checks text[-2] and IsLetterGroup looks
+        // for a heading \0, so pad the start of text to prevent
+        // it reading data on the stack.
+        var text: [80]u8 = @splat(0);
+        text[1] = ' ';
+        text[2] = ' ';
+        const s = std.mem.sliceTo(word1[0..text.len - 3], 0);
+        @memcpy(text[3..][0..s.len], s);
+        text[3 + s.len] = 0;
+        flags0 = translate.TranslateWord(tr, @as([*]u8, &text) + 3, null, null);
+        if (ph_out_size > 0) _ = CopyBoundedPhoneticString(ph_out, ph_out_size, &st.word_phonemes);
+        st.option_sayas = say_as;
+    }
+    return flags0;
+}
+
+fn LookupFlags(tr: *Translator, word: CP, flags_out: *[2]u32) u32 {
+    var buf: [100]u8 = @splat(0);
+    var flags: [2]u32 = .{ 0, 0 };
+    var word1: CP = word;
+
+    _ = LookupDictList(tr, &word1, &buf, &flags, 0, null, 0);
+    flags_out.* = flags;
+    return flags[0];
+}
+
+const add_e_exceptions = [_][]const u8{"ion"};
+const add_e_additions = [_][]const u8{ "c", "rs", "ir", "ur", "ath", "ns", "u", "spong", "rang", "larg" };
+
+/// Removes a standard suffix from a word, once it has been indicated by the dictionary rules.
+/// end_type: bits 0-6  number of letters
+///           bits 8-14  suffix flags
+///
+/// word_copy: make a copy of the original word
+/// This routine is language specific.  In English it deals with reversing y->i and e-dropping
+/// that were done when the suffix was added to the original word.
+pub fn RemoveEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]u8) u32 {
+    var word_end: [*]u8 = word;
+    var ending: [50]u8 = @splat(0);
+
+    while (word_end[0] != ' ') : (word_end += 1) {
+        // replace discarded 'e's
+        if (word_end[0] == defs.REPLACED_E) word_end[0] = 'e';
+    }
+    var i: usize = @intFromPtr(word_end) - @intFromPtr(word);
+    if (i >= defs.N_WORD_BYTES) i = defs.N_WORD_BYTES - 1;
+
+    if (word_copy) |wc| {
+        @memcpy(wc[0..i], word[0..i]);
+        wc[i] = 0;
+    }
+
+    // look for multibyte characters to increase the number of bytes to remove
+    var len_ending: usize = end_type & 0x3f; // num.of characters of the suffix
+    {
+        var k: usize = len_ending;
+        while (k > 0) : (k -= 1) {
+            word_end -= 1;
+            while (@intFromPtr(word_end) >= @intFromPtr(word) and (word_end[0] & 0xc0) == 0x80) {
+                word_end -= 1; // for multibyte characters
+                len_ending += 1;
+            }
+        }
+    }
+
+    // remove bytes from the end of the word and replace them by spaces
+    i = 0;
+    while (i < len_ending and i < ending.len - 1) : (i += 1) {
+        ending[i] = word_end[i];
+        word_end[i] = ' ';
+    }
+    ending[i] = 0;
+    word_end -= 1; // now pointing at last character of stem
+
+    var end_flags: u32 = (end_type & 0xfff0) | defs.FLAG_SUFX;
+
+    // add an 'e' to the stem if appropriate,
+    // if  stem ends in vowel+consonant
+    // or  stem ends in 'c'  (add 'e' to soften it)
+
+    if ((end_type & defs.SUFX_I) != 0) {
+        if (word_end[0] == 'i') word_end[0] = 'y';
+    }
+
+    if ((end_type & defs.SUFX_E) != 0) {
+        if (tr.translator_name == L('e', 'n')) {
+            // add 'e' to end of stem
+            if (IsLetter(tr, (word_end - 1)[0], defs.LETTERGP_VOWEL2) and IsLetter(tr, word_end[0], 1)) {
+                // vowel(incl.'y') + hard.consonant
+                var excepted = false;
+                for (add_e_exceptions) |p| {
+                    const len = p.len;
+                    if (@intFromPtr(word_end) + 1 >= @intFromPtr(word) + len and std.mem.eql(u8, p, (word_end + 1 - len)[0..len])) {
+                        excepted = true;
+                        break;
+                    }
+                }
+                if (!excepted) end_flags |= defs.FLAG_SUFX_E_ADDED; // no exception found
+            } else {
+                for (add_e_additions) |p| {
+                    const len = p.len;
+                    if (@intFromPtr(word_end) + 1 >= @intFromPtr(word) + len and std.mem.eql(u8, p, (word_end + 1 - len)[0..len])) {
+                        end_flags |= defs.FLAG_SUFX_E_ADDED;
+                        break;
+                    }
+                }
+            }
+        } else if (tr.langopts.suffix_add_e != 0) end_flags |= defs.FLAG_SUFX_E_ADDED;
+
+        if ((end_flags & defs.FLAG_SUFX_E_ADDED) != 0) {
+            _ = util.utf8_out(@intCast(tr.langopts.suffix_add_e), word_end + 1);
+        }
+    }
+
+    if ((end_type & defs.SUFX_V) != 0 and tr.expect_verb == 0) {
+        tr.expect_verb = 1; // this suffix indicates the verb pronunciation
+    }
+
+    const ending_s = std.mem.sliceTo(&ending, 0);
+    if (std.mem.eql(u8, ending_s, "s") or std.mem.eql(u8, ending_s, "es")) end_flags |= defs.FLAG_SUFX_S;
+
+    if (ending[0] == '\'') end_flags &= ~@as(u32, defs.FLAG_SUFX); // don't consider 's as an added suffix
+
+    return end_flags;
+}
+
 

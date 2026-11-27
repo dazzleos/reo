@@ -96,11 +96,15 @@ pub const Translator = struct {
     end_stressed_vowel: i32 = 0,
     prev_dict_flags: [2]i32 = .{ 0, 0 },
     clause_terminator: i32 = 0,
+    /// end of the clause text being translated (translator->clause_end)
+    clause_end: ?[*]const u8 = null,
 };
 
 /// The main (and only) translator.
 pub var translator: Translator = .{};
 pub var dictionary_name: [40]u8 = @splat(0);
+/// a word translated into phoneme codes (word_phonemes in translate.c)
+pub var word_phonemes: [defs.N_WORD_PHONEMES]u8 = @splat(0);
 
 // options (see translate.c)
 pub var option_tone_flags: i32 = 0;
