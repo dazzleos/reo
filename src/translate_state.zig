@@ -62,18 +62,18 @@ pub const Translator = struct {
 
     /// the whole compiled dictionary file (en_dict)
     data: []const u8 = &[_]u8{},
-    /// offset of the translation rules (language_1) within `data`
-    data_dictrules: u32 = 0,
-    /// offset of the dictionary lookup list (language_2) within `data`
-    data_dictlist: u32 = 0,
-    dict_hashtab: [defs.N_HASH_DICT]u32 = @splat(0),
-    letterGroups: [defs.N_LETTER_GROUPS]u32 = @splat(0),
+    /// the translation rules (language_1) within `data`
+    data_dictrules: ?[*]const u8 = null,
+    /// the dictionary lookup list (language_2) within `data`
+    data_dictlist: ?[*]const u8 = null,
+    dict_hashtab: [defs.N_HASH_DICT]?[*]const u8 = @splat(null),
+    letterGroups: [defs.N_LETTER_GROUPS]?[*]const u8 = @splat(null),
 
-    // groups1 and groups2 are offsets into `data`, set up by InitGroups()
+    // groups1 and groups2 point into `data`, set up by InitGroups()
     // the two-letter rules for each letter must be consecutive in the language_rules source
-    groups1: [256]u32 = @splat(0),
-    groups3: [128]u32 = @splat(0),
-    groups2: [defs.N_RULE_GROUP2]u32 = @splat(0),
+    groups1: [256]?[*]const u8 = @splat(null),
+    groups3: [128]?[*]const u8 = @splat(null),
+    groups2: [defs.N_RULE_GROUP2]?[*]const u8 = @splat(null),
     groups2_name: [defs.N_RULE_GROUP2]u32 = @splat(0),
     n_groups2: i32 = 0,
 

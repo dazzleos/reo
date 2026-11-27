@@ -382,8 +382,8 @@ pub const LanguageOptions = struct {
     textmode: bool = false,
     dotless_i: i32 = 0,
     listx: i32 = 0,
-    /// offset into the dictionary data of the replace_chars table (0 = none)
-    replace_chars: u32 = 0,
+    /// the replace_chars table inside the dictionary data (null = none)
+    replace_chars: ?[*]const u8 = null,
     our_alphabet: i32 = 0,
     alt_alphabet: i32 = 0,
     alt_alphabet_lang: i32 = ('e' << 8) + 'n',
@@ -458,17 +458,7 @@ pub const N_PHONEME_TABS = 150;
 pub const N_PHONEME_TAB = 256;
 pub const N_PHONEME_TAB_NAME = 32;
 
-pub const PhonemeTab = struct {
-    mnemonic: u32,
-    phflags: u32,
-    program: u16,
-    code: u8,
-    type: u8,
-    start_type: u8,
-    end_type: u8,
-    std_length: u8,
-    length_mod: u8,
-};
+pub const PhonemeTab = @import("phonemes.zig").PhonemeTab;
 
 pub const STRESS_IS_DIMINISHED = 0;
 pub const STRESS_IS_UNSTRESSED = 1;
