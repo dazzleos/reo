@@ -27,6 +27,8 @@ const defs = @import("translate_defs.zig");
 const st = @import("translate_state.zig");
 const util = @import("translate_util.zig");
 const phon = @import("phonemes.zig");
+const numbers = @import("numbers.zig");
+const translate = @import("translate.zig");
 
 const Translator = st.Translator;
 const PhonemeTab = phon.PhonemeTab;
@@ -2283,7 +2285,7 @@ pub fn Lookup(tr: *Translator, word: CP, ph_out: [*]u8, ph_out_size: usize) i32 
         const s = std.mem.sliceTo(word1[0..text.len - 3], 0);
         @memcpy(text[3..][0..s.len], s);
         text[3 + s.len] = 0;
-        flags0 = translate.TranslateWord(tr, @as([*]u8, &text) + 3, null, null);
+        flags0 = @as(i32, @bitCast(translate.TranslateWord(tr, @as([*]u8, &text) + 3, null, null)));
         if (ph_out_size > 0) _ = CopyBoundedPhoneticString(ph_out, ph_out_size, &st.word_phonemes);
         st.option_sayas = say_as;
     }

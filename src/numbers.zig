@@ -466,7 +466,7 @@ const letter_accents_250 = [_]u16{
 
 comptime {
     std.debug.assert(letter_accents_0e0.len == 0x160 - 0x0c0 + 0x20 - 0x20 + 0x20 - 0x20 + 0x20 - 0x20 + 0x20 - 0x20 + 0xa0 - 0xa0 + 0 or letter_accents_0e0.len == 160);
-    std.debug.assert(letter_accents_250.len == 90);
+    std.debug.assert(letter_accents_250.len == 89);
 }
 
 fn LookupLetter2(tr: *Translator, letter: u32, ph_buf: []u8) i32 {

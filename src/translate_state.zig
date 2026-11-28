@@ -117,3 +117,12 @@ pub var option_wordgap: i32 = 0;
 pub var option_linelength: i32 = 0;
 pub var dictionary_skipwords: i32 = 0;
 pub var pre_pause: i32 = 0;
+
+// first stage of text->phonemes (ph_list2 in translate.c): uses the synthflags,
+// phcode, stresslevel, sourceix, wordstress and tone_ph fields of PhonemeList
+pub var n_ph_list2: usize = 0;
+pub var ph_list2: [defs.N_PHONEME_LIST]defs.PhonemeList = @splat(.{});
+
+// the phonemes of the current clause (phoneme_list in synthesize.c)
+pub var n_phoneme_list: usize = 0;
+pub var phoneme_list: [defs.N_PHONEME_LIST + 1]defs.PhonemeList = @splat(.{});
