@@ -1,0 +1,36 @@
+// Synthesises test/phlist/NNN.phl (all 109 lines, in order, in one process)
+// and compares byte for byte with gold/NNN.pcm.
+const std = @import("std");
+const back = @import("back");
+
+test "back end matches gold/*.pcm" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var matched: usize = 0;
+    var total: usize = 0;
+    var ix: usize = 0;
+    while (ix < 1000) : (ix += 1) {
+        var arena_state = std.heap.ArenaAllocator.init(gpa);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        const phl_path = try std.fmt.allocPrint(arena, "test/phlist/{d:0>3}.phl", .{ix});
+        const text = std.Io.Dir.cwd().readFileAlloc(io, phl_path, arena, .unlimited) catch break;
+        const gold_path = try std.fmt.allocPrint(arena, "gold/{d:0>3}.pcm", .{ix});
+        const gold = try std.Io.Dir.cwd().readFileAlloc(io, gold_path, arena, .unlimited);
+        const phl = try back.parse(arena, text);
+        var out: std.ArrayList(u8) = .empty;
+        defer out.deinit(gpa);
+        try back.synthLine(gpa, phl, &out);
+        total += 1;
+        if (std.mem.eql(u8, out.items, gold)) {
+            matched += 1;
+        } else {
+            var d: usize = 0;
+            const n = @min(out.items.len, gold.len);
+            while (d < n and out.items[d] == gold[d]) d += 1;
+            std.debug.print("line {d:0>3}: MISMATCH got {d} bytes, gold {d} bytes, first diff at byte {d}\n", .{ ix, out.items.len, gold.len, d });
+        }
+    }
+    std.debug.print("back end: {d}/{d} lines match gold PCM\n", .{ matched, total });
+    try std.testing.expectEqual(total, matched);
+}

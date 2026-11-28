@@ -231,7 +231,8 @@ pub inline fn s16(x: i32) i16 {
 }
 
 pub inline fn u8t(x: i32) u8 {
-    return @truncate(x);
+    const u: u32 = @bitCast(x);
+    return @truncate(u);
 }
 
 pub inline fn ptrToQ(p: anytype) isize {
