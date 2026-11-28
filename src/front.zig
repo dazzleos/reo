@@ -11,6 +11,7 @@ pub const interpret = @import("interpret.zig");
 pub const phonemelist = @import("phonemelist.zig");
 pub const translateword = @import("translateword.zig");
 pub const translate = @import("translate.zig");
+pub const textphon = @import("textphon.zig");
 
 test {
     @import("std").testing.refAllDecls(@This());

@@ -970,9 +970,8 @@ fn wavegenFill2() i32 {
         var result: i32 = 0;
         const q = &wcmdq[@intCast(wcmdq_head)];
         const length: i32 = @truncate(q[1]);
-        if (trace_on and trace_nc < 60) {
-            trace_nc += 1;
-            std.debug.print("CMD {d} len={d} q3={x}\n", .{ q[0] & 0xff, length, q[3] });
+        if (trace_on) {
+            std.debug.print("CMD {d} len={d}\n", .{ q[0] & 0xff, length });
         }
 
         switch (q[0] & 0xff) {

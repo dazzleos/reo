@@ -621,7 +621,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
             },
             11, 12, 13, 14, 15 => { // FMT, WAV, VowelStart, VowelEnd, addWav
                 instn2 = (instn >> 12) - 11;
-                phdata.sound_addr[instn2] = @intCast(((instn & 0xf) << 18) + (phonemes.phonindex(prog + 1) << 2));
+                phdata.sound_addr[instn2] = @intCast(((instn & 0xf) << 18) + (@as(u32, phonemes.phonindex(prog + 1)) << 2));
                 const param_u: u32 = (instn >> 4) & 0xff;
                 const param_sc: i8 = @bitCast(@as(u8, @intCast(param_u)));
                 phdata.sound_param[instn2] = @intCast(param_u);

@@ -1938,6 +1938,71 @@ inline fn bit(n: anytype) u32 {
 ///  word2  pointer to next word(s) in the input text (terminated by space)
 ///  flags  returns dictionary flags which are associated with a matched word
 ///  end_flags  indicates whether this is a retranslation after removing a suffix
+/// Transpose the alphabet (e.g. Latin letters into 1..N codes) and compress to
+/// 6 bits per character, as used by the compiled *_list.  `text` is modified
+/// in place when every character could be transposed.
+/// Returns number of bytes, bit 6: 1=used compression.
+pub fn TransposeAlphabet(tr: *Translator, text: [*]u8) usize {
+    const offset: i32 = tr.transpose_min - 1;
+    const min = tr.transpose_min;
+    const max = tr.transpose_max;
+    var p: CP = text;
+    var all_alpha = true;
+    var buf: [defs.N_WORD_BYTES + 1]u8 = @splat(0);
+    var bufix: usize = 0;
+    var c: i32 = 0;
+    while (true) {
+        p += util.utf8_in(&c, p);
+        if (c != 0) {
+            if (c >= min and c <= max) {
+                if (tr.transpose_map) |map| {
+                    const m = map[@intCast(c - min)];
+                    if (m > 0) {
+                        buf[bufix] = m;
+                        bufix += 1;
+                    } else {
+                        all_alpha = false;
+                        break;
+                    }
+                } else {
+                    buf[bufix] = @intCast(c - offset);
+                    bufix += 1;
+                }
+            } else {
+                all_alpha = false;
+                break;
+            }
+        }
+        if (!(c != 0 and bufix < defs.N_WORD_BYTES)) break;
+    }
+    buf[bufix] = 0;
+
+    if (all_alpha) {
+        // compress to 6 bits per character
+        var acc: u32 = 0;
+        var bits: u5 = 0;
+        var i: usize = 0;
+        var o: usize = 0;
+        while (buf[i] != 0) : (i += 1) {
+            acc = (acc << 6) +% (buf[i] & 0x3f);
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                text[o] = @truncate(acc >> bits);
+                o += 1;
+            }
+        }
+        if (bits > 0) {
+            text[o] = @truncate(acc << (8 - bits));
+            o += 1;
+        }
+        // NB: like the C code (memcpy without a NUL), the bytes of the original
+        // word after the packed ones are left in place; HashDictionary hashes them.
+        return o | 0x40;
+    }
+    return util.strlen(text);
+}
+
 fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: [*]u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
     var condition_failed = false;
     var wflags: u32 = 0;
@@ -1946,9 +2011,20 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: [*]u8, flags: *[2
 
     const lookup_symbol = flags[1] & defs.FLAG_LOOKUP_SYMBOL;
     const word1 = word;
-    const wlen: usize = util.strlen(word);
+    var word_buf: [defs.N_WORD_BYTES + 1]u8 = @splat(0);
+    var wlen: usize = undefined;
+    var word_t: CP = word;
+    if (tr.transpose_min > 0) {
+        const sl = std.mem.sliceTo(word[0..defs.N_WORD_BYTES], 0);
+        @memcpy(word_buf[0..sl.len], sl);
+        word_buf[sl.len] = 0;
+        wlen = TransposeAlphabet(tr, &word_buf);
+        word_t = &word_buf;
+    } else wlen = util.strlen(word);
+    const word_orig = word;
+    _ = word_orig;
 
-    const hash: usize = @intCast(HashDictionary(word));
+    const hash: usize = @intCast(HashDictionary(word_t));
     var p: CP = tr.dict_hashtab[hash] orelse {
         flags[0] = 0;
         return null;
@@ -1959,7 +2035,7 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: [*]u8, flags: *[2
     while (p[0] != 0) {
         var next: CP = p + p[0];
 
-        if ((p[1] & 0x7f) != wlen or !std.mem.eql(u8, word[0 .. wlen & 0x3f], (p + 2)[0 .. wlen & 0x3f])) {
+        if ((p[1] & 0x7f) != wlen or !std.mem.eql(u8, word_t[0 .. wlen & 0x3f], (p + 2)[0 .. wlen & 0x3f])) {
             // bit 6 of wlen indicates whether the word has been compressed; so we need to match on this also.
             p = next;
             continue;
