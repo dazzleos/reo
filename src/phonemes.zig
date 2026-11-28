@@ -75,13 +75,13 @@ pub const PhonemeTabList = struct {
 };
 
 var storage: [MAX_PHONEMES_TOTAL]PhonemeTab = undefined;
-pub var phoneme_tab_list: [N_PHONEME_TABS]PhonemeTabList = [_]PhonemeTabList{.{}} ** N_PHONEME_TABS;
+pub var phoneme_tab_list: [N_PHONEME_TABS]PhonemeTabList = @splat(.{});
 pub var n_phoneme_tables: usize = 0;
 pub var samplerate_phdata: u32 = 0;
 var loaded = false;
 
 /// The current phoneme table (phoneme_tab[] in C): indexed by phoneme code.
-pub var phoneme_tab: [N_PHONEME_TAB]?*const PhonemeTab = [_]?*const PhonemeTab{null} ** N_PHONEME_TAB;
+pub var phoneme_tab: [N_PHONEME_TAB]?*const PhonemeTab = @splat(null);
 pub var n_phoneme_tab: usize = 0;
 var current_phoneme_table: i32 = -1;
 pub var phoneme_tab_number: usize = 0;
