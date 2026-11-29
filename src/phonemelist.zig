@@ -617,7 +617,6 @@ pub fn makePhonemeList(tr: *const st.Translator, post_pause: i32, start_sentence
         }
     }
 
-    phlist[ix] = .{};
     phlist[ix].newword = defs.PHLIST_END_OF_CLAUSE;
 
     phlist[ix].phcode = defs.phonPAUSE;
@@ -629,7 +628,6 @@ pub fn makePhonemeList(tr: *const st.Translator, post_pause: i32, start_sentence
     phlist[ix].ph = phonemes.phoneme_tab[defs.phonPAUSE];
     ix += 1;
 
-    phlist[ix] = .{};
     phlist[ix].newword = 0;
 
     phlist[ix].phcode = defs.phonPAUSE;
