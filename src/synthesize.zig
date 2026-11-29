@@ -837,6 +837,7 @@ fn lookupSpect(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, n
         }
     }
 
+    if (wg.trace_on) std.debug.print("LS which={d} std={d} adj={d} len1={d} nf={d} ctl={d} fa={d} f2={d} vi={d}\n", .{ which, fmt_params.std_length, seq_len_adjust, length1, nf, fmt_params.fmt_control, fmt_params.fmt_addr, fmt_params.fmt2_addr, fmt_params.use_vowelin });
     n_frames.* = nf;
     return frames;
 }

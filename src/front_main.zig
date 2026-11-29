@@ -29,7 +29,13 @@ pub fn main(init: std.process.Init) !void {
         try std.Io.File.stdout().writeStreamingAll(io, o.items);
         return;
     }
-    const data = try std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .unlimited);
+    var phl = false;
+    var corpus = path;
+    if (std.mem.eql(u8, path, "--phl")) {
+        phl = true;
+        corpus = args.next() orelse std.process.exit(2);
+    }
+    const data = try std.Io.Dir.cwd().readFileAlloc(io, corpus, gpa, .unlimited);
     defer gpa.free(data);
 
     if (!front.translate.Init()) {
@@ -48,7 +54,7 @@ pub fn main(init: std.process.Init) !void {
         defer gpa.free(z);
         var hdr: [16]u8 = undefined;
         try out.appendSlice(gpa, try std.fmt.bufPrint(&hdr, "=== {d:0>3}\n", .{k}));
-        try front.textphon.phonemize(gpa, z, &out);
+        if (phl) try front.textphon.dumpPhl(gpa, z, &out) else try front.textphon.phonemize(gpa, z, &out);
     }
     try std.Io.File.stdout().writeStreamingAll(io, out.items);
 }
