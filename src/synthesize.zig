@@ -206,7 +206,6 @@ fn doSample2(index_in: i32, which: i32, std_length_in: i32, control: i32, length
     wav_length += p[0]; // length in bytes
 
     if (wav_length == 0) return 0;
-    if (wg.trace_on) std.debug.print("DS2 index={d} wav_scale={d} wav_length={d} std={d} ctl={d} lm={d} amp={d} wavf={d} d0..7={any}\n", .{ index, wav_scale, wav_length, std_length, control, length_mod, amp, t.speed.wav_factor, p[4..12] });
 
     var min_length = t.speed.min_sample_len;
 
@@ -771,8 +770,10 @@ fn lookupSpect(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, n
     }
 
     // do we need to modify a frame for blending with a consonant?
-    if (this_ph.type == defs.phVOWEL and fmt_params.fmt2_addr == 0 and fmt_params.use_vowelin != 0)
-        seq_len_adjust += formantTransition2(frames, &nf, @bitCast(fmt_params.transition0), @bitCast(fmt_params.transition1), null, which);
+    if (this_ph.type == defs.phVOWEL and fmt_params.fmt2_addr == 0 and fmt_params.use_vowelin != 0) {
+        const ft = formantTransition2(frames, &nf, @bitCast(fmt_params.transition0), @bitCast(fmt_params.transition1), null, which);
+        seq_len_adjust += ft;
+    }
 
     var length1: i32 = 0;
     const nf1: usize = @intCast(nf - 1);
@@ -837,7 +838,6 @@ fn lookupSpect(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, n
         }
     }
 
-    if (wg.trace_on) std.debug.print("LS which={d} std={d} adj={d} len1={d} nf={d} ctl={d} fa={d} f2={d} vi={d}\n", .{ which, fmt_params.std_length, seq_len_adjust, length1, nf, fmt_params.fmt_control, fmt_params.fmt_addr, fmt_params.fmt2_addr, fmt_params.use_vowelin });
     n_frames.* = nf;
     return frames;
 }

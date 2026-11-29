@@ -9,7 +9,6 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     var args = init.minimal.args.iterate();
     _ = args.next();
-    back.wg.trace_on = true; // TEMP debugging
     const outdir = args.next() orelse {
         try std.Io.File.stderr().writeStreamingAll(io, "usage: back <outdir> <file.phl>...\n");
         std.process.exit(2);
