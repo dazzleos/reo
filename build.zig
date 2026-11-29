@@ -73,4 +73,41 @@ pub fn build(b: *std.Build) void {
     });
     const run_back_tests = b.addRunArtifact(back_tests);
     b.step("test-back", "Run back-end tests against gold/*.pcm").dependOn(&run_back_tests.step);
+
+    // ---- whole chain: text -> PCM ----
+    const speak = b.addModule("speak", .{
+        .root_source_file = b.path("src/speak.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    speak.addAnonymousImport("en_dict", .{ .root_source_file = b.path("data/en_dict") });
+    speak.addAnonymousImport("intonations", .{ .root_source_file = b.path("data/intonations") });
+    speak.addAnonymousImport("phontab", .{ .root_source_file = b.path("data/phontab") });
+    speak.addAnonymousImport("phonindex", .{ .root_source_file = b.path("data/phonindex") });
+    speak.addAnonymousImport("phondata", .{ .root_source_file = b.path("data/phondata") });
+    speak.addAnonymousImport("voice_hdr", .{ .root_source_file = b.path("data/voice_hdr") });
+
+    const speak_exe = b.addExecutable(.{
+        .name = "speak",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/speak_main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "speak", .module = speak }},
+        }),
+    });
+    const speak_install = b.addInstallArtifact(speak_exe, .{});
+    b.step("speak", "Build the text-to-speech CLI (zig-out/bin/speak)").dependOn(&speak_install.step);
+
+    const speak_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/speak_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "speak", .module = speak }},
+        }),
+    });
+    const run_speak_tests = b.addRunArtifact(speak_tests);
+    b.step("test-speak", "Run text->PCM tests against gold/*.pcm").dependOn(&run_speak_tests.step);
+
 }
