@@ -48,7 +48,7 @@ for f in sorted(glob.glob("test/phlist/*.phl")):
                 if not syl and name in ("pitch1", "pitch2", "env"): continue
                 ev, av = er[ci2], ar[ci2]
                 if name == "synthflags":
-                    ev &= ~1; av &= ~1  # SFLAG_SEQCONTINUE is set by CalcLengths
+                    ev &= ~0x2001; av &= ~0x2001  # SEQCONTINUE (CalcLengths), NEXT_PAUSE (synthesis)
                 if ev != av:
                     colbad[name] += 1
                     if len(problems) < 6:
