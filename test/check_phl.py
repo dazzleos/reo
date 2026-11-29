@@ -41,9 +41,15 @@ for f in sorted(glob.glob("test/phlist/*.phl")):
         if len(e) != len(a):
             problems.append(f"clause {ci}: ph rows exp {len(e)} act {len(a)}")
         for er, ar in zip(e, a):
+            syl = (er[1] & 4) != 0
             for ci2, name in enumerate(COLS):
                 if name in IGNORE: continue
-                if er[ci2] != ar[ci2]:
+                # CalcLengths sets pitch/env of non-syllable phonemes
+                if not syl and name in ("pitch1", "pitch2", "env"): continue
+                ev, av = er[ci2], ar[ci2]
+                if name == "synthflags":
+                    ev &= ~1; av &= ~1  # SFLAG_SEQCONTINUE is set by CalcLengths
+                if ev != av:
                     colbad[name] += 1
                     if len(problems) < 6:
                         problems.append(f"clause {ci} ix {er[0]} {name}: exp {er[ci2]} act {ar[ci2]}")
