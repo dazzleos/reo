@@ -1037,7 +1037,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                         c = ' ';
                         space_inserted = true;
 
-                        if (!util.isBracket(prev_out)) next_word_flags.nospace = true; // ?? perhaps only set FLAG_NOSPACE for . - /  (hyphenated words, URLs, etc)
+                        if (!util.isBracket(prev_out)) next_word_flags.nospace = true; // ?? perhaps only set nospace for . - /  (hyphenated words, URLs, etc)
                     } else {
                         if (util.iswupper(c)) word_flags.first_upper = true;
 
@@ -1261,7 +1261,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         while (wi > 0 and util.isBracket(g.sbuf[words[wi].start])) wi -= 1; // the last word is a bracket, mark the previous word as last
         words[wi].flags.last_word = true;
 
-        // FLAG_NOSPACE check to avoid recognizing  .mr  -mr
+        // the nospace check is to avoid recognizing  .mr  -mr
         if ((terminator & defs.CLAUSE_DOT_AFTER_LAST_WORD) != 0 and !words[word_count - 1].flags.nospace) {
             words[word_count - 1].flags.has_dot = true;
         }
@@ -1365,7 +1365,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
             pw = number_buf[3..].ptr;
             while (@intFromPtr(pw) < @intFromPtr(pn) and nw < defs.N_CLAUSE_WORDS) {
-                // keep wflags for each part, for FLAG_HYPHEN_AFTER
+                // keep wflags for each part, for hyphen_after
                 dict_flags = translateWord2(tr, pw, num_wtab.ptr + nw, num_wtab_count - @as(i32, @intCast(nw)), words[wix].pre_pause);
                 nw += 1;
                 while (@intFromPtr(pw) < @intFromPtr(pn)) {
