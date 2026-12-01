@@ -28,56 +28,18 @@ inline fn toUsize(x: i32) usize {
     return @intCast(x);
 }
 
-inline fn isEmoji(c: i32) bool {
-    return util.isEmoji(@bitCast(c));
-}
-inline fn isEmojiTag(c: i32) bool {
-    return util.isEmojiTag(@bitCast(c));
-}
-inline fn isRegionalIndicator(c: i32) bool {
+inline fn isRegionalIndicator(c: u21) bool {
     return c >= 0x1f1e6 and c <= 0x1f1ff;
 }
 
-inline fn isAlpha(c: i32) bool {
-    return util.isAlpha(@bitCast(c));
-}
-inline fn isSpace(c: i32) bool {
-    return util.isSpace(@bitCast(c));
-}
-inline fn isDigit09(c: i32) bool {
-    return util.isDigit09(@bitCast(c));
-}
-inline fn isDigit(c: i32) bool {
-    return util.isDigit(@bitCast(c));
-}
-inline fn iswdigit(c: i32) bool {
-    return util.iswdigit(@bitCast(c));
-}
-inline fn iswupper(c: i32) bool {
-    return util.iswupper(@bitCast(c));
-}
-inline fn iswlower(c: i32) bool {
-    return util.iswlower(@bitCast(c));
-}
-inline fn iswalpha(c: i32) bool {
-    return util.iswalpha(@bitCast(c));
-}
-inline fn iswalnum(c: i32) bool {
-    return readclause.iswalnum(@bitCast(c));
-}
-
 /// towlower2(): lower case, with the dotless-i special case.
-fn towlower2(c: i32, tr: *const Translator) i32 {
-    return @bitCast(tw.towlower2(@bitCast(c), tr));
+fn towlower2(c: u21, tr: *const Translator) u21 {
+    return tw.towlower2(c, tr);
 }
 
 /// wcschr(list, c) != NULL (note that wcschr also "finds" the terminating 0)
-fn inWList(list: []const u21, c: i32) bool {
-    if (c == 0) return true;
-    for (list) |x| {
-        if (@as(i32, x) == c) return true;
-    }
-    return false;
+fn inWList(list: []const u21, c: u21) bool {
+    return c == 0 or std.mem.indexOfScalar(u21, list, c) != null;
 }
 
 // ---------------------------------------------------------------------------
@@ -114,20 +76,20 @@ var g: State = .{};
 fn segmentReplacement(tr: *Translator, text: CP, out: []u8) void {
     var ix: usize = 0;
     var out_ix: usize = 0;
-    var c: i32 = 0;
+    var c: u21 = 0;
 
     while (text[ix] != 0) {
         const prev = c;
         const nbytes = util.utf8In(&c, text + ix);
         var insert_space = false;
 
-        if (isAlpha(prev)) {
-            if (isAlpha(c)) {
+        if (util.isAlpha(prev)) {
+            if (util.isAlpha(c)) {
                 // (ideograph splitting does not apply to English)
             } else if (c == '-') {
-                var next: i32 = 0;
+                var next: u21 = 0;
                 _ = util.utf8In(&next, text + ix + nbytes);
-                if (isAlpha(next)) {
+                if (util.isAlpha(next)) {
                     // hyphen between two letters: a word break, drop the hyphen
                     if (out_ix + 2 > out.len) break;
                     out[out_ix] = ' ';
@@ -136,10 +98,10 @@ fn segmentReplacement(tr: *Translator, text: CP, out: []u8) void {
                     c = ' ';
                     continue;
                 }
-            } else if (!isSpace(c) and c >= 0x80 and !inWList(tr.punct_within_word, c)) {
+            } else if (!util.isSpace(c) and c >= 0x80 and !inWList(tr.punct_within_word, c)) {
                 insert_space = true;
             }
-        } else if (prev >= 0x80 and !isSpace(prev) and isAlpha(c) and !inWList(tr.punct_within_word, prev)) {
+        } else if (prev >= 0x80 and !util.isSpace(prev) and util.isAlpha(c) and !inWList(tr.punct_within_word, prev)) {
             insert_space = true;
         }
 
@@ -170,12 +132,12 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
 
         var first_word = true;
         while (word_out[0] != 0 and out.n + 1 < out.buf.len) {
-            var c: i32 = 0;
+            var c: u21 = 0;
             const nbytes = util.utf8In(&c, word_out);
-            if (iswupper(c)) {
+            if (util.iswupper(c)) {
                 var lower_buf: [8]u8 = undefined;
                 wtab.?[0].flags |= defs.FLAG_FIRST_UPPER;
-                const n_lower = util.utf8Out(@bitCast(towlower2(c, tr)), &lower_buf);
+                const n_lower = util.utf8Out(towlower2(c, tr), &lower_buf);
                 if (n_lower == nbytes) @memcpy(word_out[0..nbytes], lower_buf[0..nbytes]);
             } else {
                 wtab.?[0].flags &= ~@as(u32, defs.FLAG_FIRST_UPPER);
@@ -245,11 +207,11 @@ fn combineFlag(tr: *Translator, wtab: [*]WordTab, wtab_remaining: i32, word: [*]
     while (p2[0] != ' ') p2 += 1;
 
     var ok = true;
-    var c_word2: i32 = 0;
+    var c_word2: u21 = 0;
 
     if (wtab_remaining <= 1) ok = false;
     _ = util.utf8In(&c_word2, p2 + 1); // first character of the next word
-    if (!iswalpha(c_word2)) ok = false;
+    if (!util.iswalpha(c_word2)) ok = false;
 
     var flags2: u32 = 0;
 
@@ -449,7 +411,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
         st.n_ph_list2 += 1;
         setPlist2(&st.ph_list2[st.n_ph_list2], defs.phonCAPITAL);
         st.n_ph_list2 += 1;
-        if ((word_flags & defs.FLAG_ALL_UPPER) != 0 and isAlpha(word[1])) {
+        if ((word_flags & defs.FLAG_ALL_UPPER) != 0 and util.isAlpha(word[1])) {
             // word > 1 letter and all capitals
             setPlist2(&st.ph_list2[st.n_ph_list2], defs.phonPAUSE_SHORT);
             st.n_ph_list2 += 1;
@@ -589,12 +551,12 @@ fn isStrTotallyNull(p: [*]const u8, size: usize) bool {
     return true;
 }
 
-fn findReplacementChars(tr: *Translator, pfrom: *[*]const u8, c: i32, next: CP, ignore_n: *i32) ?CP {
+fn findReplacementChars(tr: *Translator, pfrom: *[*]const u8, c: u21, next: CP, ignore_n: *i32) ?CP {
     _ = tr;
     var from = pfrom.*;
     while (!isStrTotallyNull(from, 4)) {
-        var fc: i32 = 0; // from character
-        var nc: i32 = c; // next character
+        var fc: u21 = 0; // from character
+        var nc: u21 = c; // next character
         var match_next = next;
 
         pfrom.* = from;
@@ -635,13 +597,13 @@ fn findReplacementChars(tr: *Translator, pfrom: *[*]const u8, c: i32, next: CP, 
     return null;
 }
 
-fn towlower2Static(c: i32) i32 {
+fn towlower2Static(c: u21) u21 {
     return towlower2(c, &st.translator);
 }
 
 /// handle .replace rule in xx_rules file
-fn substituteChar(tr: *Translator, c: i32, next_in: i32, next: CP, insert: *i32, wordflags: *u32) i32 {
-    var c2: i32 = ' ';
+fn substituteChar(tr: *Translator, c: u21, next_in: u21, next: CP, insert: *u21, wordflags: *u32) u21 {
+    var c2: u21 = ' ';
     var upper_case = false;
 
     if (g.ignore_next_n > 0) {
@@ -655,31 +617,31 @@ fn substituteChar(tr: *Translator, c: i32, next_in: i32, next: CP, insert: *i32,
 
     // there is a list of character codes to be substituted with alternative codes
     var c_lower = c;
-    if (iswupper(c)) {
+    if (util.iswupper(c)) {
         c_lower = towlower2(c, tr);
         upper_case = true;
     }
 
     var to: CP = findReplacementChars(tr, &from, c_lower, next, &g.ignore_next_n) orelse return c; // no substitution
 
-    var new_c: i32 = 0;
+    var new_c: u21 = 0;
     to += util.utf8In(&new_c, to);
     if (to[0] != 0) {
         // there is a second character to be inserted
         // don't convert the case of the second character unless the next letter is also upper case
         to += util.utf8In(&c2, to);
-        if (upper_case and iswupper(next_in)) c2 = @bitCast(util.towupper(@bitCast(c2)));
+        if (upper_case and util.iswupper(next_in)) c2 = util.towupper(c2);
         insert.* = c2;
     }
 
-    if (upper_case) new_c = @bitCast(util.towupper(@bitCast(new_c)));
+    if (upper_case) new_c = util.towupper(new_c);
 
     wordflags.* |= defs.FLAG_CHAR_REPLACED;
     return new_c;
 }
 
 /// Map a stylized Latin letter or digit to plain ASCII. Returns 0 if c is not one of these.
-fn normalizeStyledLatin(c: i32) i32 {
+fn normalizeStyledLatin(c: u21) u21 {
     // Mathematical Alphanumeric Symbols
     if (c >= 0x1d400 and c <= 0x1d7ff) {
         if (c >= 0x1d7ce) return '0' + @mod(c - 0x1d7ce, 10); // five styles of digits 0-9
@@ -739,18 +701,18 @@ const hangul_compatibility = [0x34]u8{
 };
 
 /// To allow language specific examination and replacement of characters
-fn translateChar(tr: *Translator, ptr: CP, c_in: i32, next_in: i32, insert: *i32, wordflags: *u32) i32 {
+fn translateChar(tr: *Translator, ptr: CP, c_in: u21, next_in: u21, insert: *u21, wordflags: *u32) u21 {
     var c = c_in;
     const styled = normalizeStyledLatin(c);
     if (styled != 0) return styled;
 
     // check for Korean Hangul letters
-    var code = c - 0xac00;
-    if (code >= 0 and c <= 0xd7af) {
+    if (c >= 0xac00 and c <= 0xd7af) {
         // break a syllable hangul into 2 or 3 individual jamo
-        const initial = @divTrunc(@divTrunc(code, 28), 21);
-        const medial = @mod(@divTrunc(code, 28), 21);
-        const final = @mod(code, 28);
+        const code = c - 0xac00;
+        const initial = code / 28 / 21;
+        const medial = code / 28 % 21;
+        const final = code % 28;
 
         if (initial == 11) {
             // null initial
@@ -763,10 +725,9 @@ fn translateChar(tr: *Translator, ptr: CP, c_in: i32, next_in: i32, insert: *i32
         }
         return c;
     }
-    code = c - 0x3130;
-    if (code >= 0 and code < 0x34) {
+    if (c >= 0x3130 and c < 0x3130 + 0x34) {
         // Hangul compatibility jamo
-        return @as(i32, hangul_compatibility[toUsize(code)]) + 0x1100;
+        return @as(u21, hangul_compatibility[c - 0x3130]) + 0x1100;
     }
 
     // handle .replace rule in xx_rules file
@@ -794,16 +755,16 @@ fn calcWordLength(source_index: i32, charix_top: i32, words: []WordTab, word_cou
 /// except we also get the clause terminator used (full stop, comma, etc.).
 pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminator_out: ?*i32) void {
     var ix: i32 = 0;
-    var c: i32 = 0;
-    var cc: i32 = 0;
+    var c: u21 = 0;
+    var cc: u21 = 0;
     var source_index: i32 = 0;
     var source_index_word: i32 = 0;
-    var prev_in: i32 = 0;
-    var prev_out: i32 = ' ';
-    var prev_in_save: i32 = 0;
-    var next_in: i32 = 0;
+    var prev_in: u21 = 0;
+    var prev_out: u21 = ' ';
+    var prev_in_save: u21 = 0;
+    var next_in: u21 = 0;
     var next_in_nbytes: usize = 0;
-    var char_inserted: i32 = 0;
+    var char_inserted: u21 = 0;
     var clause_pause: i32 = 0;
     var pre_pause_add: i32 = 0;
     var all_upper_case: u32 = defs.FLAG_ALL_UPPER;
@@ -913,12 +874,12 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
     words[0].length = calcWordLength(source_index, charix_top, words, 0);
 
-    var prev_out2: i32 = 0;
+    var prev_out2: u21 = 0;
     while (!finished and ix < @as(i32, g.sbuf.len - 16) - 1) {
         prev_out2 = prev_out;
         _ = util.utf8In2(&prev_out, g.sbuf[toUsize(ix - 1)..].ptr, true);
 
-        if (tr.langopts.tone_numbers != 0 and isDigit09(prev_out) and isAlpha(prev_out2)) {
+        if (tr.langopts.tone_numbers != 0 and util.isDigit09(prev_out) and util.isAlpha(prev_out2)) {
             // tone numbers can be part of a word, consider them as alphabetic
             prev_out = 'a';
         }
@@ -965,7 +926,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 c = '\''; // 'microsoft' quote or sexed closing single quote, or prime - possibly used as apostrophe
             }
 
-            if ((c == 0x2018 or c == '?') and isAlpha(prev_out) and isAlpha(next_in)) {
+            if ((c == 0x2018 or c == '?') and util.isAlpha(prev_out) and util.isAlpha(next_in)) {
                 // ? between two letters may be a smart-quote replaced by ?
                 c = '\'';
             }
@@ -989,14 +950,14 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             if (char_inserted != 0) next_in = char_inserted;
 
             // allow certain punctuation within a word (usually only apostrophe)
-            if (!isAlpha(c) and !isSpace(c) and !inWList(tr.punct_within_word, c)) {
-                if (isAlpha(prev_out)) {
-                    if (tr.langopts.tone_numbers != 0 and isDigit09(c) and !isDigit09(next_in)) {
+            if (!util.isAlpha(c) and !util.isSpace(c) and !inWList(tr.punct_within_word, c)) {
+                if (util.isAlpha(prev_out)) {
+                    if (tr.langopts.tone_numbers != 0 and util.isDigit09(c) and !util.isDigit09(next_in)) {
                         // allow a tone number as part of the word
-                    } else if (c == 0x200d and isEmoji(prev_out) and isEmoji(next_in)) {
+                    } else if (c == 0x200d and util.isEmoji(prev_out) and util.isEmoji(next_in)) {
                         // keep U+200D ZERO WIDTH JOINER between two emoji in the word,
                         // so the sequence can match a multi-codepoint emoji dictionary entry
-                    } else if (isEmojiTag(c) and isEmoji(prev_out)) {
+                    } else if (util.isEmojiTag(c) and util.isEmoji(prev_out)) {
                         // keep the tag characters of an emoji tag sequence in the word
                         // (black flag + tag letters "gbsct" + cancel tag = flag of Scotland)
                     } else {
@@ -1006,8 +967,8 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 }
             }
 
-            if (iswdigit(prev_out)) {
-                if (!iswdigit(c) and c != '.' and c != ',' and c != ' ') {
+            if (util.iswdigit(prev_out)) {
+                if (!util.iswdigit(c) and c != '.' and c != ',' and c != ' ') {
                     c = ' '; // terminate digit string with a space
                     space_inserted = true;
                 }
@@ -1029,20 +990,20 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 }
             }
 
-            if (isAlpha(c)) {
+            if (util.isAlpha(c)) {
                 var emoji_join = false;
                 var emoji_break = false;
 
                 alpha_count += 1;
-                if (prev_out == 0x200d and isEmoji(c)) {
+                if (prev_out == 0x200d and util.isEmoji(c)) {
                     // ZWJ: continue the emoji sequence only if the current word began with an emoji
-                    var wc_first: i32 = 0;
+                    var wc_first: u21 = 0;
                     _ = util.utf8In(&wc_first, g.sbuf[words[word_count].start..].ptr);
-                    emoji_join = isEmoji(wc_first);
-                } else if (isEmoji(c) and isEmoji(prev_out)) {
+                    emoji_join = util.isEmoji(wc_first);
+                } else if (util.isEmoji(c) and util.isEmoji(prev_out)) {
                     // Two adjacent emoji only share a token when they form a sequence
                     // that the emoji dictionary has a key for.
-                    if (util.isEmojiModifier(@bitCast(c))) {
+                    if (util.isEmojiModifier(c)) {
                         // skin tone modifier, part of the preceding emoji
                     } else if (isRegionalIndicator(c) and isRegionalIndicator(prev_out)) {
                         // A flag is exactly two regional indicators: an odd count in
@@ -1050,7 +1011,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                         var n_ri: u32 = 0;
                         var j: i32 = ix;
                         while (j > words[word_count].start) {
-                            var wc_ri: i32 = 0;
+                            var wc_ri: u21 = 0;
                             _ = util.utf8In2(&wc_ri, g.sbuf[toUsize(j - 1)..].ptr, true);
                             if (!isRegionalIndicator(wc_ri)) break;
                             n_ri += 1;
@@ -1063,12 +1024,12 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 }
                 // Start a new word where an adjacent letter's script is foreign to
                 // English, so each run is translated on its own.
-                const c_foreign = util.isForeignAlphabet(@bitCast(c));
-                const prev_foreign = util.isForeignAlphabet(@bitCast(prev_out));
+                const c_foreign = util.isForeignAlphabet(c);
+                const prev_foreign = util.isForeignAlphabet(prev_out);
 
                 if (emoji_join) {
                     // continuation of a ZWJ emoji sequence: not a word boundary
-                } else if (emoji_break or !isAlpha(prev_out) or isEmoji(c) != isEmoji(prev_out) or c_foreign != prev_foreign) {
+                } else if (emoji_break or !util.isAlpha(prev_out) or util.isEmoji(c) != util.isEmoji(prev_out) or c_foreign != prev_foreign) {
                     if (!inWList(tr.punct_within_word, prev_out)) letter_count = 0; // don't reset count for an apostrophy within a word
 
                     if (prev_out != ' ' and !inWList(tr.punct_within_word, prev_out)) {
@@ -1078,9 +1039,9 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
                         if (!util.isBracket(prev_out)) next_word_flags |= defs.FLAG_NOSPACE; // ?? perhaps only set FLAG_NOSPACE for . - /  (hyphenated words, URLs, etc)
                     } else {
-                        if (iswupper(c)) word_flags |= defs.FLAG_FIRST_UPPER;
+                        if (util.iswupper(c)) word_flags |= defs.FLAG_FIRST_UPPER;
 
-                        if (prev_out == ' ' and iswdigit(g.sbuf[toUsize(ix - 2)]) and !iswdigit(prev_in)) {
+                        if (prev_out == ' ' and util.iswdigit(g.sbuf[toUsize(ix - 2)]) and !util.iswdigit(prev_in)) {
                             // word, following a number, but with a space between
                             // Add an extra space, to distinguish "2 a" from "2a"
                             g.sbuf[toUsize(ix)] = ' ';
@@ -1095,7 +1056,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     // (letter_bits_offset is 0 for English)
                 }
 
-                if (iswupper(c)) {
+                if (util.iswupper(c)) {
                     c = towlower2(c, tr);
 
                     if (tr.langopts.param[defs.LOPT_CAPS_IN_WORD] != 0) {
@@ -1105,7 +1066,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                             syllable_marked = true;
                         }
                     } else {
-                        if (iswlower(prev_in)) {
+                        if (util.iswlower(prev_in)) {
                             // lower case followed by upper case, possibly CamelCase
                             // (UpperCaseInWord() is always false for English)
                             if (prev_out != ' ') { // start a new word
@@ -1113,11 +1074,11 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                                 space_inserted = true;
                                 prev_in_save = c;
                             }
-                        } else if (c != ' ' and iswupper(prev_in) and iswlower(next_in)) {
-                            var next2_in: i32 = 0;
+                        } else if (c != ' ' and util.iswupper(prev_in) and util.iswlower(next_in)) {
+                            var next2_in: u21 = 0;
                             _ = util.utf8In(&next2_in, g.source[toUsize(source_index) + next_in_nbytes ..].ptr);
 
-                            if (prev_out != ' ' and isAlpha(next2_in)) {
+                            if (prev_out != ' ' and util.isAlpha(next2_in)) {
                                 // changing from upper to lower case, start new word at the last uppercase, if 3 or more letters
                                 c = ' ';
                                 space_inserted = true;
@@ -1142,7 +1103,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     }
                 }
             } else if (c == '-') {
-                if (!isSpace(prev_in) and isAlpha(next_in)) {
+                if (!util.isSpace(prev_in) and util.isAlpha(next_in)) {
                     if (prev_out != ' ') {
                         // previous 'word' not yet ended (not alpha or numeric), start new word now.
                         c = ' ';
@@ -1162,7 +1123,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     source_index += 1;
                     c = ' ';
                     pre_pause_add = 4;
-                } else if (prev_out == ' ' and isAlpha(prev_out2) and !isAlpha(prev_in)) {
+                } else if (prev_out == ' ' and util.isAlpha(prev_out2) and !util.isAlpha(prev_in)) {
                     // insert extra space between a word + space + hyphen, to distinguish 'a -2' from 'a-2'
                     g.sbuf[toUsize(ix)] = ' ';
                     ix += 1;
@@ -1173,19 +1134,19 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     // multiple dots, separate by spaces. Note >3 dots has been replaced by elipsis
                     c = ' ';
                     space_inserted = true;
-                } else if (word_count > 0 and (words[word_count - 1].flags & defs.FLAG_NOSPACE) == 0 and isAlpha(prev_in)) {
+                } else if (word_count > 0 and (words[word_count - 1].flags & defs.FLAG_NOSPACE) == 0 and util.isAlpha(prev_in)) {
                     // dot after a word, with space following, probably an abbreviation
                     words[word_count - 1].flags |= defs.FLAG_HAS_DOT;
 
-                    if (isSpace(next_in) or next_in == '-') c = ' '; // remove the dot if it's followed by a space or hyphen, so that it's not pronounced
+                    if (util.isSpace(next_in) or next_in == '-') c = ' '; // remove the dot if it's followed by a space or hyphen, so that it's not pronounced
                 }
             } else if (c == '\'') {
-                if (((prev_in == '.' and next_in == 's') or iswalnum(prev_in)) and isAlpha(next_in)) {
+                if (((prev_in == '.' and next_in == 's') or readclause.iswalnum(prev_in)) and util.isAlpha(next_in)) {
                     // between two letters, or in an abbreviation (eg. u.s.a.'s). Consider the apostrophe as part of the word
                     single_quoted = false;
-                } else if ((tr.langopts.param[defs.LOPT_APOSTROPHE] & 1) != 0 and isAlpha(next_in)) {
+                } else if ((tr.langopts.param[defs.LOPT_APOSTROPHE] & 1) != 0 and util.isAlpha(next_in)) {
                     single_quoted = false; // apostrophe at start of word is part of the word
-                } else if ((tr.langopts.param[defs.LOPT_APOSTROPHE] & 2) != 0 and isAlpha(prev_in)) {
+                } else if ((tr.langopts.param[defs.LOPT_APOSTROPHE] & 2) != 0 and util.isAlpha(prev_in)) {
                     single_quoted = false; // apostrophe at end of word is part of the word
                 } else if (inWList(tr.char_plus_apostrophe, prev_in) and prev_out2 == ' ') {
                     // consider single character plus apostrophe as a word
@@ -1196,7 +1157,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                         // looks like apostrophe after an 's'
                         c = ' ';
                     } else {
-                        single_quoted = isSpace(prev_out);
+                        single_quoted = util.isSpace(prev_out);
 
                         pre_pause_add = 4; // single quote
                         c = ' ';
@@ -1204,17 +1165,17 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 }
             } else if (c == '_') {
                 c = ' '; // various characters to treat as space (breaks[])
-            } else if (iswdigit(c)) {
-                if (tr.langopts.tone_numbers != 0 and isAlpha(prev_out) and !isDigit(next_in)) {
+            } else if (util.iswdigit(c)) {
+                if (tr.langopts.tone_numbers != 0 and util.isAlpha(prev_out) and !util.isDigit(next_in)) {
                     //
-                } else if (prev_out != ' ' and !iswdigit(prev_out)) {
+                } else if (prev_out != ' ' and !util.iswdigit(prev_out)) {
                     if (prev_out != tr.langopts.decimal_sep or (decimal_sep_count and tr.langopts.decimal_sep == ',')) {
                         c = ' ';
                         space_inserted = true;
                     } else {
                         decimal_sep_count = true;
                     }
-                } else if (prev_out == ' ' and isAlpha(prev_out2) and !isAlpha(prev_in)) {
+                } else if (prev_out == ' ' and util.isAlpha(prev_out2) and !util.isAlpha(prev_in)) {
                     // insert extra space between a word and a number, to distinguish 'a 2' from 'a2'
                     g.sbuf[toUsize(ix)] = ' ';
                     ix += 1;
@@ -1223,7 +1184,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             }
         }
 
-        if (isSpace(c)) {
+        if (util.isSpace(c)) {
             if (prev_out == ' ') {
                 word_flags |= defs.FLAG_MULTIPLE_SPACES;
                 continue; // multiple spaces
@@ -1284,7 +1245,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 space_inserted = false;
             }
         } else {
-            if (ix < defs.N_TR_SOURCE - 4) ix += @intCast(util.utf8Out(@bitCast(c), g.sbuf[toUsize(ix)..].ptr));
+            if (ix < defs.N_TR_SOURCE - 4) ix += @intCast(util.utf8Out(c, g.sbuf[toUsize(ix)..].ptr));
         }
         if (pre_pause_add > st.pre_pause) st.pre_pause = pre_pause_add;
         pre_pause_add = 0;
@@ -1329,7 +1290,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         // (languages with 100000 numbers, break_numbers != BREAK_THOUSANDS, are not English)
 
         var n_digits: usize = 0;
-        while (iswdigit(word[n_digits])) n_digits += 1; // count consecutive digits
+        while (util.iswdigit(word[n_digits])) n_digits += 1; // count consecutive digits
 
         if (n_digits > 4 and n_digits <= 32) {
             // word is entirely digits, insert commas and break into 3 digit "words"
@@ -1347,9 +1308,9 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
             const pn_limit = @intFromPtr(&number_buf) + number_buf.len - 20;
             while (@intFromPtr(pn) < pn_limit and nw < defs.N_CLAUSE_WORDS - 2) {
-                const cx: i32 = pw[0];
+                const cx: u21 = pw[0];
                 pw += 1;
-                if (!isDigit09(cx) and cx != tr.langopts.decimal_sep) break;
+                if (!util.isDigit09(cx) and cx != tr.langopts.decimal_sep) break;
 
                 pn[0] = @intCast(cx);
                 pn += 1;
@@ -1430,7 +1391,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 while (pw[0] != ' ') {
                     @memset(&number_buf, 0);
                     @memset(number_buf[1..10], ' ');
-                    var c_temp: i32 = 0;
+                    var c_temp: u21 = 0;
                     const nb = util.utf8In(&c_temp, pw);
                     @memcpy(number_buf[3..][0..nb], pw[0..nb]);
                     _ = translateWord2(tr, number_buf[3..].ptr, words.ptr + wix, @as(i32, @intCast(word_count - wix)), 0);

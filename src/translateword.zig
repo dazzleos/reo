@@ -21,20 +21,20 @@ const N_WORD_BYTES = defs.N_WORD_BYTES;
 const OPTION_EMPHASIZE_ALLCAPS = 0x100;
 const ESPEAKNG_DEFAULT_VOICE = "en";
 
-pub fn isEmoji(c: i32) bool {
-    return util.isEmoji(@bitCast(c));
+pub fn isEmoji(c: u21) bool {
+    return util.isEmoji(c);
 }
 
-pub fn isEmojiModifier(c: i32) bool {
-    return util.isEmojiModifier(@bitCast(c));
+pub fn isEmojiModifier(c: u21) bool {
+    return util.isEmojiModifier(c);
 }
 
-pub fn isEmojiTag(c: i32) bool {
-    return util.isEmojiTag(@bitCast(c));
+pub fn isEmojiTag(c: u21) bool {
+    return util.isEmojiTag(c);
 }
 
 /// Lower case, with the Turkish-style dotless i handling.
-pub fn towlower2(c: u32, tr: *const Translator) u32 {
+pub fn towlower2(c: u21, tr: *const Translator) u21 {
     if (c == 'I' and tr.langopts.dotless_i != 0) return 0x131;
     return util.towlower(c);
 }
@@ -84,7 +84,7 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *u32, wtab: 
     var skin_mods: [8]i32 = @splat(0);
     var n_modifiers: usize = 0;
     var n_stripped: usize = 0;
-    var c: i32 = 0;
+    var c: u21 = 0;
     var length: usize = 0;
     var ph_buf: [N_WORD_PHONEMES]u8 = @splat(0);
     var flags2: [2]u32 = .{ 0, 0 };
@@ -186,8 +186,8 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     var found = false;
     var end_flags: u32 = 0;
     var c_temp: u8 = 0; // save a character byte while we temporarily replace it with space
-    var first_char: i32 = 0;
-    var last_char: i32 = 0;
+    var first_char: u21 = 0;
+    var last_char: u21 = 0;
     var prefix_flags: i32 = 0;
     var spell_word: i32 = 0;
     var emphasize_allcaps: u32 = 0;
@@ -241,10 +241,10 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
 
     if (word_length == 1 and (wflags & defs.FLAG_TRANSLATOR2) != 0) {
         // retranslating a 1-character word using a different language, say its name
-        var c_next: i32 = 0;
+        var c_next: u21 = 0;
         _ = util.utf8In(&c_next, wordx + 1); // the next character
         // alphabetFromChar() is always null here
-        if (!util.isAlpha(@intCast(c_next)))
+        if (!util.isAlpha(c_next))
             spell_word = 1;
     }
 
@@ -317,7 +317,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             spell_word = 1;
         }
 
-        if (!found and util.iswdigit(@intCast(first_char))) {
+        if (!found and util.iswdigit(first_char)) {
             _ = dict.lookup(tr, "_0lang", word_phonemes);
             if (word_phonemes[0] == defs.phonSWITCH)
                 return 0;
@@ -345,7 +345,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             }
         }
 
-        if ((wflags & defs.FLAG_ALL_UPPER) != 0 and word_length > 1 and util.iswalpha(@intCast(first_char))) {
+        if ((wflags & defs.FLAG_ALL_UPPER) != 0 and word_length > 1 and util.iswalpha(first_char)) {
             if ((st.option_tone_flags & OPTION_EMPHASIZE_ALLCAPS) != 0 and (dictionary_flags[0] & defs.FLAG_ABBREV) == 0) {
                 // emphasize words which are in capitals
                 emphasize_allcaps = defs.FLAG_EMPHASIZED;
@@ -429,11 +429,11 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             }
 
             if (phonemes[0] == 0 and end_phonemes[0] == 0) {
-                var wc: i32 = 0;
+                var wc: u21 = 0;
                 // characters not recognised, speak them individually
                 // ?? should we say super/sub-script numbers and letters here?
                 _ = util.utf8In(&wc, wordx);
-                if (word_length == 1 and (util.isAlpha(@intCast(wc)) or numbers.isSuperscript(wc) != 0)) {
+                if (word_length == 1 and (util.isAlpha(wc) or numbers.isSuperscript(wc) != 0)) {
                     if (speakIndividualLetters(tr, wordx, &phonemes, spell_word, word_phonemes) == null)
                         return 0;
                     cstr.copy(word_phonemes, cstr.span(&phonemes));
@@ -767,7 +767,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             tr.expect_past -= 1;
     }
 
-    if (word_length == 1 and tr.translator_name == defs.langCode('e', 'n') and util.iswalpha(@intCast(first_char)) and first_char != 'i') {
+    if (word_length == 1 and tr.translator_name == defs.langCode('e', 'n') and util.iswalpha(first_char) and first_char != 'i') {
         // English Specific !!!!
         // any single letter before a dot is an abbreviation, except 'I'
         dictionary_flags[0] |= defs.FLAG_ALLOW_DOT;
@@ -897,7 +897,7 @@ pub fn spellForeignWord(tr: *Translator, word_in: CP, phonemes: []u8) void {
 const hex_letters = [6][:0]const u8{ "'e:j", "b'i:", "s'i:", "d'i:", "'i:", "'ef" };
 const letter_modifiers = [4]?[:0]const u8{ null, "_sub", "_sup", null };
 // unicode ranges for non-ascii digits 0-9 (these must be in ascending order)
-const number_ranges = [_]i32{
+const number_ranges = [_]u21{
     0x660, 0x6f0, // arabic
     0x966, 0x9e6, 0xa66, 0xae6,  0xb66,  0xbe6, 0xc66, 0xce6, 0xd66, // indic
     0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0,
@@ -913,7 +913,7 @@ const number_ranges = [_]i32{
 ///         bit 2: say character code for unknown letters
 ///         bit 3: a letter of another language is an unknown letter
 pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) usize {
-    var letter: i32 = 0;
+    var letter: u21 = 0;
     var capital: [30]u8 = @splat(0);
     var ph_buf: [80]u8 = @splat(0);
     var ph_buf2: [80]u8 = @splat(0);
@@ -931,11 +931,11 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
 
     if ((control & 2) != 0) {
         // include CAPITAL information
-        if (util.iswupper(@intCast(letter)))
+        if (util.iswupper(letter))
             _ = dict.lookup(tr, "_cap", &capital);
     }
-    letter = @intCast(towlower2(@intCast(letter), tr));
-    numbers.lookupLetter(tr, @intCast(letter), next_byte, &ph_buf, control & 1);
+    letter = towlower2(letter, tr);
+    numbers.lookupLetter(tr, letter, next_byte, &ph_buf, control & 1);
 
     if (ph_buf[0] == 0) {
         // is this a subscript or superscript letter ?
@@ -951,7 +951,7 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
                 }
             }
         }
-        numbers.lookupLetter(tr, @intCast(letter), next_byte, &ph_buf, control & 1);
+        numbers.lookupLetter(tr, letter, next_byte, &ph_buf, control & 1);
     }
 
     if (ph_buf[0] == defs.phonSWITCH) {
@@ -963,16 +963,15 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
     }
 
     if (ph_buf[0] == 0) {
-        const number = nonAsciiNumber(letter);
-        if (number > 0) {
+        if (nonAsciiNumber(letter)) |number| {
             // convert a non-ascii number to 0-9
-            numbers.lookupLetter(tr, @intCast(number), 0, &ph_buf, control & 1);
+            numbers.lookupLetter(tr, number, 0, &ph_buf, control & 1);
         }
     }
 
     var al_offset: u32 = 0;
     var al_flags: u8 = 0;
-    const alphabet = util.alphabetFromChar(@intCast(letter));
+    const alphabet = util.alphabetFromChar(letter);
     if (alphabet) |a| {
         al_offset = a.offset;
         al_flags = a.flags;
@@ -993,10 +992,10 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
         // character name not found
         var speak_letter_number = true;
         if ((al_flags & util.AL_NO_SYMBOL) == 0) {
-            if (util.iswalpha(@intCast(letter)))
+            if (util.iswalpha(letter))
                 _ = dict.lookup(tr, "_?A", &ph_buf);
 
-            if (ph_buf[0] == 0 and !util.iswspace(@intCast(letter)))
+            if (ph_buf[0] == 0 and !util.iswspace(letter))
                 _ = dict.lookup(tr, "_??", &ph_buf);
 
             if (ph_buf[0] == 0)
@@ -1022,7 +1021,7 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
                 hex = hexbuf[0..n];
             } else {
                 // speak the hexadecimal number of the character code
-                hex = std.fmt.bufPrint(&hexbuf, "{x}", .{@as(u32, @intCast(letter))}) catch unreachable;
+                hex = std.fmt.bufPrint(&hexbuf, "{x}", .{@as(u32, letter)}) catch unreachable;
             }
             hexbuf[hex.len] = 0;
 
@@ -1082,9 +1081,9 @@ fn checkDottedAbbrev(word1: [*]u8) i32 {
 
     while (true) {
         var ok: i32 = 0;
-        var wc: i32 = 0;
+        var wc: u21 = 0;
         var nbytes: usize = util.utf8In(&wc, word);
-        if (word[nbytes] == ' ' and util.isAlpha(@intCast(wc))) {
+        if (word[nbytes] == ' ' and util.isAlpha(wc)) {
             if (word[nbytes + 1] == '.') {
                 if (word[nbytes + 2] == ' ') {
                     ok = 1;
@@ -1132,7 +1131,8 @@ fn checkDottedAbbrev(word1: [*]u8) i32 {
 }
 
 /// Change non-ascii digit into ascii digit '0' to '9', (or -1 if not)
-fn nonAsciiNumber(letter: i32) i32 {
+/// A digit of another script as '0'..'9', or null.
+fn nonAsciiNumber(letter: u21) ?u21 {
     for (number_ranges) |base| {
         if (base == 0) break;
         if (letter < base)
@@ -1140,7 +1140,7 @@ fn nonAsciiNumber(letter: i32) i32 {
         if (letter < (base + 10))
             return letter - base + '0';
     }
-    return -1;
+    return null;
 }
 
 /// Determines whether a word in 'unpronouncable', i.e. whether it should
@@ -1148,7 +1148,7 @@ fn nonAsciiNumber(letter: i32) i32 {
 ///
 /// This function may be language specific. This is a generic version.
 pub fn unpronouncable(tr: *Translator, word: [*]u8, posn: i32) bool {
-    var c: i32 = 0;
+    var c: u21 = 0;
     var c1: i32 = 0;
     var vowel_posn: i32 = 9;
     var index: usize = 0;
@@ -1160,7 +1160,7 @@ pub fn unpronouncable(tr: *Translator, word: [*]u8, posn: i32) bool {
         return false; // so we can re-translate the word as English
     }
 
-    if (util.alphabetFromChar(@bitCast(c)) != null) {
+    if (util.alphabetFromChar(c) != null) {
         // Character is not in our alphabet
         return false;
     }
@@ -1194,7 +1194,7 @@ pub fn unpronouncable(tr: *Translator, word: [*]u8, posn: i32) bool {
             break;
         }
 
-        if (c != '\'' and !util.iswalpha(@intCast(c)))
+        if (c != '\'' and !util.iswalpha(c))
             return false;
     }
 

@@ -26,10 +26,6 @@ inline fn at(p: CP, off: isize) u8 {
     return (p - @as(usize, @intCast(-off)))[0];
 }
 
-inline fn uw(x: i32) u32 {
-    return @bitCast(x);
-}
-
 fn ptype(code: u8) i32 {
     if (dict.phtab(code)) |p| return @as(i32, p.type);
     return -1;
@@ -404,7 +400,7 @@ comptime {
     std.debug.assert(letter_accents_250.len == 89);
 }
 
-fn lookupLetter2(tr: *Translator, letter: u32, ph_buf: []u8) i32 {
+fn lookupLetter2(tr: *Translator, letter: u21, ph_buf: []u8) i32 {
     var single_letter: [10]u8 = @splat(0);
 
     single_letter[0] = 0;
@@ -421,12 +417,12 @@ fn lookupLetter2(tr: *Translator, letter: u32, ph_buf: []u8) i32 {
     return ph_buf[0];
 }
 
-pub fn lookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
+pub fn lookupAccentedLetter(tr: *Translator, letter: u21, ph_buf: []u8) void {
     // lookup the character in the accents table
     var accent_data: u32 = 0;
     var accent1: u32 = 0;
     var accent2: u32 = 0;
-    var letter2: u32 = 0;
+    var letter2: u21 = 0;
     var ph_letter1: [30]u8 = @splat(0);
     var ph_letter2: [30]u8 = @splat(0);
     var ph_accent1: [30]u8 = @splat(0);
@@ -442,14 +438,14 @@ pub fn lookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
 
     if (accent_data == 0) return;
 
-    var basic_letter: u32 = (accent_data & 0x3f) + 59;
+    var basic_letter: u21 = @intCast((accent_data & 0x3f) + 59);
     if (basic_letter < 'a') {
         const ix = basic_letter - 59;
         basic_letter = if (ix < non_ascii_tab.len) non_ascii_tab[ix] else 0;
     }
 
     if ((accent_data & M_LIGATURE) != 0) {
-        letter2 = (accent_data >> 6) & 0x3f;
+        letter2 = @intCast((accent_data >> 6) & 0x3f);
         letter2 += 59;
         accent2 = (accent_data >> 12) & 0x7;
     } else {
@@ -511,7 +507,7 @@ pub fn lookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
 }
 
 /// control, bit 0:  not the first letter of a word
-pub fn lookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: []u8, control: i32) void {
+pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: []u8, control: i32) void {
     var next_byte = next_byte_in;
     var single_letter: [10]u8 = @splat(0);
     var dict_flags: [2]u32 = .{ 0, 0 };
@@ -634,7 +630,7 @@ const derived_letters = [_]u16{
 };
 
 /// is this a subscript or superscript letter ?
-pub fn isSuperscript(letter: i32) i32 {
+pub fn isSuperscript(letter: u21) u21 {
     var ix: usize = 0;
     while (derived_letters[ix] != 0) : (ix += 2) {
         const c: i32 = derived_letters[ix];
@@ -718,7 +714,7 @@ var g: State = .{};
 /// (lang=hu specific handling is omitted)
 fn checkDotOrdinal(tr: *Translator, word_end: [*]u8, wtab: [*]defs.WordTab, wtab_remaining: i32, roman: bool) i32 {
     var ordinal: i32 = 0;
-    var c2: i32 = 0;
+    var c2: u21 = 0;
     var next_wtab_flags: u32 = 0;
 
     if (wtab_remaining > 1) next_wtab_flags = wtab[1].flags;
@@ -731,7 +727,7 @@ fn checkDotOrdinal(tr: *Translator, word_end: [*]u8, wtab: [*]defs.WordTab, wtab
                 _ = util.utf8In(&c2, word_end);
             }
 
-            if (word_end[0] != 0 and word_end[1] != 0 and (c2 == 0 or (wtab[0].flags & defs.FLAG_COMMA_AFTER) != 0 or util.isAlpha(uw(c2)))) {
+            if (word_end[0] != 0 and word_end[1] != 0 and (c2 == 0 or (wtab[0].flags & defs.FLAG_COMMA_AFTER) != 0 or util.isAlpha(c2))) {
                 // ordinal number is indicated by dot after the number
                 // but not if the next word starts with an upper-case letter
                 // (c2 == 0) is for cases such as, "2.,"
@@ -1425,7 +1421,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
     if ((tr.langopts.numbers2 & defs.NUM2_MYRIADS) != 0) group_len = 4;
 
     // is there a previous thousands part (as a previous "word") ?
-    if (n_digits == group_len and @as(i32, at(word, -2)) == tr.langopts.thousands_sep and util.isDigit09(at(word, -3))) {
+    if (n_digits == group_len and at(word, -2) == tr.langopts.thousands_sep and util.isDigit09(at(word, -3))) {
         prev_thousands = 1;
     } else if (tr.langopts.thousands_sep == ' ' or (tr.langopts.numbers & defs.NUM_ALLOW_SPACE) != 0) {
         // thousands groups can be separated by spaces
@@ -1660,14 +1656,14 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
     }
 
     if (ph_out[0] != 0 and ph_out[0] != defs.phonSWITCH) {
-        var next_char: i32 = 0;
+        var next_char: u21 = 0;
         var p: CP = word + (n_digits + 1);
 
         p += util.utf8In(&next_char, p);
         if ((tr.langopts.numbers & defs.NUM_NOPAUSE) != 0 and next_char == ' ')
             _ = util.utf8In(&next_char, p);
 
-        if (!util.iswalpha(uw(next_char)) and thousands_exact == 0) {
+        if (!util.iswalpha(next_char) and thousands_exact == 0) {
             // don't add pause for 100s,  6th, etc.
             if (cur + 2 > ph_out.len) cur = ph_out.len -| 2;
             if (cur + 1 < ph_out.len) {

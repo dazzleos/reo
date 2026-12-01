@@ -8,18 +8,18 @@ const uc = @import("unicode_tables.zig");
 pub const CP = [*]const u8;
 
 /// Read a unicode character from a UTF-8 string. Returns bytes used.
-pub fn utf8In(c: *i32, buf: CP) usize {
+pub fn utf8In(c: *u21, buf: CP) usize {
     return utf8In2(c, buf, false);
 }
 
-pub fn utf8In2(c: *i32, buf_in: CP, backwards: bool) usize {
+pub fn utf8In2(c: *u21, buf_in: CP, backwards: bool) usize {
     var buf = buf_in;
     while ((buf[0] & 0xc0) == 0x80) {
         if (backwards) buf -= 1 else buf += 1;
     }
     const mask = [4]u8{ 0xff, 0x1f, 0x0f, 0x07 };
     var n_bytes: usize = 0;
-    var c1: i32 = buf[0];
+    var c1: u21 = buf[0];
     buf += 1;
     if ((c1 & 0x80) != 0) {
         if ((c1 & 0xe0) == 0xc0) n_bytes = 1 else if ((c1 & 0xf0) == 0xe0) n_bytes = 2 else if ((c1 & 0xf8) == 0xf0) n_bytes = 3;
@@ -37,7 +37,7 @@ pub fn utf8In2(c: *i32, buf_in: CP, backwards: bool) usize {
 }
 
 /// Write a character as UTF-8, returns the number of bytes written.
-pub fn utf8Out(c: u32, buf: [*]u8) usize {
+pub fn utf8Out(c: u21, buf: [*]u8) usize {
     const code = [4]u8{ 0, 0xc0, 0xe0, 0xf0 };
     if (c < 0x80) {
         buf[0] = @intCast(c);
@@ -86,7 +86,7 @@ fn inRanges(table: []const [2]u32, c: u32) bool {
     return false;
 }
 
-fn caseMap(table: []const uc.CaseRun, c: u32) u32 {
+fn caseMap(table: []const uc.CaseRun, c: u21) u21 {
     var lo: usize = 0;
     var hi: usize = table.len;
     while (lo < hi) {
@@ -104,44 +104,44 @@ fn caseMap(table: []const uc.CaseRun, c: u32) u32 {
     return c;
 }
 
-pub fn iswalpha(c: u32) bool {
+pub fn iswalpha(c: u21) bool {
     return inRanges(&uc.alpha, c);
 }
 
-pub fn iswdigit(c: u32) bool {
+pub fn iswdigit(c: u21) bool {
     return inRanges(&uc.digit, c);
 }
 
-pub fn iswspace(c: u32) bool {
+pub fn iswspace(c: u21) bool {
     return inRanges(&uc.space, c);
 }
 
-pub fn iswpunct(c: u32) bool {
+pub fn iswpunct(c: u21) bool {
     return inRanges(&uc.punct, c);
 }
 
-pub fn iswalnum(c: u32) bool {
+pub fn iswalnum(c: u21) bool {
     return iswalpha(c) or iswdigit(c);
 }
 
-pub fn towlower(c: u32) u32 {
+pub fn towlower(c: u21) u21 {
     return caseMap(&uc.to_lower, c);
 }
 
-pub fn towupper(c: u32) u32 {
+pub fn towupper(c: u21) u21 {
     return caseMap(&uc.to_upper, c);
 }
 
-pub fn iswupper(c: u32) bool {
+pub fn iswupper(c: u21) bool {
     return inRanges(&uc.upper, c);
 }
 
-pub fn iswlower(c: u32) bool {
+pub fn iswlower(c: u21) bool {
     return inRanges(&uc.lower, c);
 }
 
 /// Emoji and symbol ranges that isAlpha() admits as word characters.
-pub fn isEmoji(c: u32) bool {
+pub fn isEmoji(c: u21) bool {
     return (c >= 0x2194 and c <= 0x2199) or // arrows with emoji presentation
         c == 0x21a9 or c == 0x21aa or // hooked arrows
         (c >= 0x2600 and c <= 0x27bf) or // Miscellaneous Symbols + Dingbats
@@ -152,12 +152,12 @@ pub fn isEmoji(c: u32) bool {
 }
 
 /// Emoji skin tone modifiers, which attach to the preceding emoji.
-pub fn isEmojiModifier(c: u32) bool {
+pub fn isEmojiModifier(c: u21) bool {
     return c >= 0x1f3fb and c <= 0x1f3ff;
 }
 
 /// Tag characters (subdivision flags), including the cancel tag U+E007F.
-pub fn isEmojiTag(c: u32) bool {
+pub fn isEmojiTag(c: u21) bool {
     return c >= 0xe0020 and c <= 0xe007f;
 }
 
@@ -215,7 +215,7 @@ pub const alphabets = [_]Alphabet{
 };
 
 /// Find the alphabet of a character.
-pub fn alphabetFromChar(c: u32) ?*const Alphabet {
+pub fn alphabetFromChar(c: u21) ?*const Alphabet {
     for (&alphabets) |*a| {
         if (c <= a.range_max) return if (c >= a.range_min) a else null;
     }
@@ -223,12 +223,12 @@ pub fn alphabetFromChar(c: u32) ?*const Alphabet {
 }
 
 /// Is `c` in an alphabet that is foreign to English?  (letter_bits_offset is 0)
-pub fn isForeignAlphabet(c: u32) bool {
+pub fn isForeignAlphabet(c: u21) bool {
     return alphabetFromChar(c) != null;
 }
 
 /// Replacement for iswalpha() which also checks for some in-word symbols.
-pub fn isAlpha(c: u32) bool {
+pub fn isAlpha(c: u21) bool {
     if (iswalpha(c)) return true;
     if (c < 0x300) return false;
     if (c >= 0x901 and c <= 0xdf7) {
@@ -248,16 +248,16 @@ pub fn isAlpha(c: u32) bool {
     return isEmoji(c);
 }
 
-pub fn isDigit09(c: u32) bool {
+pub fn isDigit09(c: u21) bool {
     return c >= '0' and c <= '9';
 }
 
-pub fn isDigit(c: u32) bool {
+pub fn isDigit(c: u21) bool {
     if (iswdigit(c)) return true;
     return c >= 0x966 and c <= 0x96f;
 }
 
-pub fn isSpace(c: u32) bool {
+pub fn isSpace(c: u21) bool {
     if (c == 0) return false;
     if (c >= 0x2500 and c < 0x25a0) return true; // box drawing characters
     if (c >= 0xfff9 and c <= 0xffff) return true; // unicode specials
@@ -265,7 +265,7 @@ pub fn isSpace(c: u32) bool {
 }
 
 /// can't use isspace() because on Windows, isspace(0xe1) gives TRUE !
-pub fn isspace2(c: u32) bool {
+pub fn isspace2(c: u21) bool {
     if ((c & 0xff) == 0 or c > ' ') return false;
     return true;
 }
@@ -292,7 +292,7 @@ pub fn stringToWord(string: CP) u32 {
 test "utf8 round trip" {
     var buf: [8]u8 = @splat(0);
     const n = utf8Out(0x2c8, &buf);
-    var c: i32 = 0;
+    var c: u21 = 0;
     try std.testing.expectEqual(n, utf8In(&c, &buf));
     try std.testing.expectEqual(@as(i32, 0x2c8), c);
 }

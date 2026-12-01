@@ -243,7 +243,7 @@ pub fn encodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
         if (max_ph == 0) {
             // not recognised: skip this character (which may be a
             // multi-byte UTF-8 sequence) and keep encoding the rest
-            var bad_c: i32 = 0;
+            var bad_c: u21 = 0;
             p += util.utf8In(&bad_c, p);
             if (bad_phoneme) |b| b.* = bad_c;
             continue;
@@ -1134,10 +1134,6 @@ inline fn pa(p: CP, n: isize) CP {
     return if (n >= 0) p + @as(usize, @intCast(n)) else p - @as(usize, @intCast(-n));
 }
 
-inline fn uw(x: i32) u32 {
-    return @bitCast(x);
-}
-
 /// $list or $p_alt
 fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usize, tr: *Translator, command: u8, failed: *i32, add_points: *i32) void {
     // make a copy of the word up to the post-match characters
@@ -1185,8 +1181,8 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
         var failed: i32 = 0;
         var unpron_ignore: u32 = word_flags & defs.FLAG_UNPRON_TEST;
         var match_type: u8 = 0;
-        var letter_w: i32 = 0;
-        var last_letter_w: i32 = 0;
+        var letter_w: u21 = 0;
+        var last_letter_w: u21 = 0;
         var letter_xbytes: isize = 0;
         var letter: u8 = 0;
 
@@ -1313,7 +1309,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             }
                         },
                         defs.RULE_DIGIT => {
-                            if (util.isDigit(uw(letter_w))) {
+                            if (util.isDigit(letter_w)) {
                                 add_points = 20 - distance_right;
                                 post_ptr = pa(post_ptr, letter_xbytes);
                             } else if (tr.langopts.tone_numbers != 0) {
@@ -1323,7 +1319,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         defs.RULE_NONALPHA => {
-                            if (!util.iswalpha(uw(letter_w))) {
+                            if (!util.iswalpha(letter_w)) {
                                 add_points = 21 - distance_right;
                                 post_ptr = pa(post_ptr, letter_xbytes);
                             } else failed = 1;
@@ -1398,7 +1394,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             // '(Jxy'  means 'skip characters until xy'
                             var p: CP = post_ptr - 1; // to allow empty jump (without letter between), go one back
                             var p2: CP = p; // pointer to the previous character in the word
-                            var rule_w: i32 = 0; // first wide character of skip rule
+                            var rule_w: u21 = 0; // first wide character of skip rule
                             _ = util.utf8In(&rule_w, rule);
                             var g_bytes: i32 = -1; // bytes of successfully found character group
                             while (letter_w != rule_w and letter_w != defs.RULE_SPACE and letter_w != 0 and g_bytes == -1) {
@@ -1506,13 +1502,13 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         defs.RULE_DIGIT => {
-                            if (util.isDigit(uw(letter_w))) {
+                            if (util.isDigit(letter_w)) {
                                 add_points = 21 - distance_left;
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
                         },
                         defs.RULE_NONALPHA => {
-                            if (!util.iswalpha(uw(letter_w))) {
+                            if (!util.iswalpha(letter_w)) {
                                 add_points = 21 - distance_right;
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
@@ -1688,12 +1684,12 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
 
     while (p[0] != ' ' and p[0] != 0) {
         const c = p[0];
-        var wc: i32 = 0;
+        var wc: u21 = 0;
         const wc_bytes = util.utf8In(&wc, p);
-        if (util.isAlpha(uw(wc))) any_alpha += 1;
+        if (util.isAlpha(wc)) any_alpha += 1;
 
         var n: i32 = tr.groups2_count[c];
-        if (util.isDigit(uw(wc)) and (tr.langopts.tone_numbers == 0 or any_alpha == 0)) {
+        if (util.isDigit(wc) and (tr.langopts.tone_numbers == 0 or any_alpha == 0)) {
             // lookup the number in *_list not *_rules
             var string: [8]u8 = @splat(0);
             var buf: [40]u8 = @splat(0);
@@ -1757,7 +1753,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                     matchRule(tr, &p, p_start, 0, tr.groups1[0], &match1, word_flags, dict_flags0);
 
                     if (match1.points == 0 and (st.option_sayas & 0x10) == 0) {
-                        var letter: i32 = 0;
+                        var letter: u21 = 0;
                         var nx: usize = util.utf8In(&letter, p - 1) - 1;
 
                         // is it a bracket ?
@@ -1827,7 +1823,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                 if (match1.points == 0) {
                     if (wc >= 0x300 and wc <= 0x36f) {
                         // combining accent inside a word, ignore
-                    } else if (util.isAlpha(uw(wc))) {
+                    } else if (util.isAlpha(wc)) {
                         if (any_alpha > 1 or p[wc_bytes - 1] > ' ') {
                             // an unrecognised character in a word, abort and then spell the word
                             phonemes[0] = 0;
@@ -1835,7 +1831,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                             break;
                         }
                     } else {
-                        numbers.lookupLetter(tr, uw(wc), -1, &ph_buf, 0);
+                        numbers.lookupLetter(tr, wc, -1, &ph_buf, 0);
                         if (ph_buf[0] != 0) {
                             match1.phonemes = &ph_buf;
                             match1.points = 1;
@@ -1916,7 +1912,7 @@ pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
     var all_alpha = true;
     var buf: [defs.N_WORD_BYTES + 1]u8 = @splat(0);
     var bufix: usize = 0;
-    var c: i32 = 0;
+    var c: u21 = 0;
     while (true) {
         p += util.utf8In(&c, p);
         if (c != 0) {
@@ -2170,9 +2166,9 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
 
         flags[0] |= defs.FLAG_FOUND; // this flag indicates word was found in dictionary
 
-        var c: i32 = 0;
+        var c: u21 = 0;
         const ix = util.utf8In(&c, word1);
-        if (word1[ix] == 0 and !util.isAlpha(uw(c))) flags[0] |= defs.FLAG_MAX3;
+        if (word1[ix] == 0 and !util.isAlpha(c)) flags[0] |= defs.FLAG_MAX3;
         return word_end;
     }
     return null;
@@ -2251,11 +2247,11 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
     } else tr.phonemes_repeat_count = 0;
 
     if (found == null and (flags[1] & defs.FLAG_ACCENT) != 0) {
-        var letter: i32 = 0;
+        var letter: u21 = 0;
         var w2: CP = &word;
         if (w2[0] == '_') w2 += 1;
         const len = util.utf8In(&letter, w2);
-        numbers.lookupAccentedLetter(tr, uw(letter), ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)]);
+        numbers.lookupAccentedLetter(tr, letter, ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)]);
         found = w2 + len;
     }
 
