@@ -227,10 +227,10 @@ fn TerminateBufWithSpaceAndZero(buf: []u8, index: usize, unget: ?*const i32) voi
 // names of characters and symbols
 
 /// Write "[\002<phoneme mnemonics>]]" to `buf` (DecodeWithPhonemeMode, single translator).
-fn DecodeWithPhonemeMode(buf: []u8, phonemes: [*]u8, tr: *Translator, flags: *[2]u32) void {
+fn DecodeWithPhonemeMode(buf: []u8, phonemes: []u8, tr: *Translator, flags: *[2]u32) void {
     dict.SetWordStress(tr, phonemes, &flags[0], -1, 0);
     var phonemes2: [N_DECODED_PHONEMES]u8 = @splat(0);
-    dict.DecodePhonemes(phonemes, &phonemes2);
+    dict.DecodePhonemes(phonemes.ptr, &phonemes2);
     var n: usize = 0;
     const lim = buf[0 .. buf.len - 1];
     appendBytes(lim, &n, "[\x02");

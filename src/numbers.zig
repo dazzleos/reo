@@ -560,7 +560,7 @@ pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: []
 
     dict_flags[0] = 0;
     dict_flags[1] = 0;
-    dict.SetWordStress(tr, ph_buf1.ptr, &dict_flags[0], -1, control & 1);
+    dict.SetWordStress(tr, ph_buf1, &dict_flags[0], -1, control & 1);
 }
 
 const L_SUB: u16 = 0x4000; // subscript

@@ -677,12 +677,12 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             joinZ(word_phonemes, &[_]CP{ &unpron_phonemes, &prefix_phonemes, &phonemes });
 
             word_phonemes[N_WORD_PHONEMES - 1] = 0;
-            dict.SetWordStress(tr, word_phonemes.ptr, &dictionary_flags[0], -1, 0);
+            dict.SetWordStress(tr, word_phonemes, &dictionary_flags[0], -1, 0);
         } else {
             // stress position affects the whole word, including prefix
             joinZ(word_phonemes, &[_]CP{ &unpron_phonemes, &prefix_phonemes, &phonemes });
             word_phonemes[N_WORD_PHONEMES - 1] = 0;
-            dict.SetWordStress(tr, word_phonemes.ptr, &dictionary_flags[0], -1, 0);
+            dict.SetWordStress(tr, word_phonemes, &dictionary_flags[0], -1, 0);
         }
     } else {
         dict.SetWordStress(tr, &phonemes, &dictionary_flags[0], -1, add_suffix_phonemes);
@@ -704,20 +704,20 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     }
 
     if ((wflags & defs.FLAG_HYPHEN) != 0 and (tr.langopts.stress_flags & defs.S_HYPEN_UNSTRESS) != 0) {
-        ChangeWordStress(tr, word_phonemes.ptr, 3);
+        ChangeWordStress(tr, word_phonemes, 3);
     } else if ((wflags & defs.FLAG_EMPHASIZED2) != 0) {
         // A word is indicated in the source text as stressed
         // Give it stress level 6 (for the intonation module)
-        ChangeWordStress(tr, word_phonemes.ptr, 6);
+        ChangeWordStress(tr, word_phonemes, 6);
 
         if ((wflags & defs.FLAG_EMPHASIZED) != 0)
             dictionary_flags[0] |= defs.FLAG_PAUSE1; // precede by short pause
     } else if (st.dictionary_skipwords < wtab_remaining and (wtab[@intCast(st.dictionary_skipwords)].flags & defs.FLAG_LAST_WORD) != 0) {
         // the word has attribute to stress or unstress when at end of clause
         if ((dictionary_flags[0] & (defs.FLAG_STRESS_END | defs.FLAG_STRESS_END2)) != 0) {
-            ChangeWordStress(tr, word_phonemes.ptr, 4);
+            ChangeWordStress(tr, word_phonemes, 4);
         } else if ((dictionary_flags[0] & defs.FLAG_UNSTRESS_END) != 0 and any_stressed_words != null) {
-            ChangeWordStress(tr, word_phonemes.ptr, 3);
+            ChangeWordStress(tr, word_phonemes, 3);
         }
     }
 
@@ -807,14 +807,13 @@ pub fn ApplySpecialAttribute2(tr: *Translator, phonemes: [*]u8, dict_flags: u32)
     }
 }
 
-pub fn ChangeWordStress(tr: *Translator, word_in: [*]u8, new_stress: i32) void {
-    var word = word_in;
+pub fn ChangeWordStress(tr: *Translator, word: []u8, new_stress: i32) void {
     var phonetic: [N_WORD_PHONEMES]u8 = @splat(0);
     var vowel_stress: [N_WORD_PHONEMES / 2]i32 = @splat(0);
     var vowel_count: i32 = 0; // num of vowels + 1
     var stressed_syllable: i32 = 0; // position of stressed syllable
 
-    cstr.copy(&phonetic, cstr.span(word));
+    cstr.copy(&phonetic, word[0..cstr.len(word)]);
     const max_stress = dict.GetVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, 0);
 
     const vc: usize = @intCast(vowel_count);
@@ -838,24 +837,23 @@ pub fn ChangeWordStress(tr: *Translator, word_in: [*]u8, new_stress: i32) void {
 
     // write out phonemes
     var ix: usize = 1;
-    var p: [*]u8 = &phonetic;
-    while (p[0] != 0) {
-        if (dict.phtab(p[0])) |ph| {
+    var o: usize = 0;
+    for (phonetic[0..cstr.len(&phonetic)]) |phcode| {
+        if (dict.phtab(phcode)) |ph| {
             if (ph.type == defs.phVOWEL and (ph.phflags & defs.phNONSYLLABIC) == 0) {
                 const vs = vowel_stress[ix];
                 if (vs == defs.STRESS_IS_DIMINISHED or vs > defs.STRESS_IS_UNSTRESSED) {
-                    word[0] = dict.stress_phonemes[@intCast(vs)];
-                    word += 1;
+                    word[o] = dict.stress_phonemes[@intCast(vs)];
+                    o += 1;
                 }
 
                 ix += 1;
             }
         }
-        word[0] = p[0];
-        word += 1;
-        p += 1;
+        word[o] = phcode;
+        o += 1;
     }
-    word[0] = 0;
+    word[o] = 0;
 }
 
 fn SpeakIndividualLetters(tr: *Translator, word_in: CP, phonemes: []u8, spell_word: i32, word_phonemes: []u8) ?CP {

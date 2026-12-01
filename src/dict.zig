@@ -476,18 +476,18 @@ pub fn IsVowel(tr: *Translator, letter: i32) bool {
 const NV = defs.N_WORD_PHONEMES / 2;
 
 /// control = 1, set stress to 1 for forced unstressed vowels
-pub fn GetVowelStress(tr: *Translator, phonemes_in: [*]u8, vowel_stress: *[NV]i32, vowel_count: *i32, stressed_syllable: *i32, control: i32) i32 {
-    var phonemes = phonemes_in;
-    var ph_out = phonemes_in;
+pub fn GetVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, vowel_count: *i32, stressed_syllable: *i32, control: i32) i32 {
+    var i: usize = 0; // read position
+    var o: usize = 0; // write position (phonemes are removed in place)
     var count: i32 = 1;
     var max_stress: i32 = -1;
     var stress: i32 = -1;
     var primary_posn: i32 = 0;
 
     vowel_stress[0] = defs.STRESS_IS_UNSTRESSED;
-    while (phonemes[0] != 0 and count < (defs.N_WORD_PHONEMES / 2) - 1) {
-        const phcode = phonemes[0];
-        phonemes += 1;
+    while (phonemes[i] != 0 and count < (defs.N_WORD_PHONEMES / 2) - 1) {
+        const phcode = phonemes[i];
+        i += 1;
         const ph = phtab(phcode) orelse continue;
 
         if (ph.type == defs.phSTRESS and ph.program == 0) {
@@ -544,11 +544,11 @@ pub fn GetVowelStress(tr: *Translator, phonemes_in: [*]u8, vowel_stress: *[NV]i3
             count += 1;
         }
 
-        ph_out[0] = phcode;
-        ph_out += 1;
+        phonemes[o] = phcode;
+        o += 1;
     }
     vowel_stress[@intCast(count)] = defs.STRESS_IS_UNSTRESSED;
-    ph_out[0] = 0;
+    phonemes[o] = 0;
 
     // has the position of the primary stress been specified by $1, $2, etc?
     if (stressed_syllable.* > 0) {
@@ -600,8 +600,7 @@ pub const stress_phonemes = [7]u8{
 ///
 /// control:  bit 0   This is an individual symbol, not a word
 ///           bit 1   Suffix phonemes are still to be added
-pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*const u32, tonic_in: i32, control: i32) void {
-    var output = output_in;
+pub fn SetWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u32, tonic_in: i32, control: i32) void {
     var tonic = tonic_in;
     var dflags: u32 = 0;
     var vowel_stress: [NV]i32 = @splat(0);
@@ -617,7 +616,7 @@ pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*cons
 
     // copy input string into internal buffer
     var ix: usize = 0;
-    while (ix < defs.N_WORD_PHONEMES) : (ix += 1) {
+    while (ix < @min(defs.N_WORD_PHONEMES, output.len)) : (ix += 1) {
         phonetic[ix] = output[ix];
         if (phonetic[ix] == 0) break;
         // check for unknown phoneme codes. A code may be out of range, or it may
@@ -628,7 +627,7 @@ pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*cons
     const final_ph = phonetic[ix - 1];
     const final_ph2 = phonetic[if (ix > 1) ix - 2 else ix - 1];
 
-    const max_output = output + (defs.N_WORD_PHONEMES - 3); // check for overrun
+    const max_o = @min(defs.N_WORD_PHONEMES, output.len) - 3; // check for overrun
 
     // any stress position marked in the xx_list dictionary ?
     var unstressed_word = false;
@@ -995,6 +994,7 @@ pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*cons
     }
 
     // produce output phoneme string
+    var o: usize = 0;
     var p: usize = 0;
     v = 1;
 
@@ -1010,17 +1010,17 @@ pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*cons
                 // word starts with a vowel
 
                 if ((tr.langopts.vowel_pause & 0x20) != 0 and vowel_stress[1] >= defs.STRESS_IS_PRIMARY)
-                    output[0] = defs.phonPAUSE_NOLINK // not to be replaced by link
+                    output[o] = defs.phonPAUSE_NOLINK // not to be replaced by link
                 else
-                    output[0] = defs.phonPAUSE_VSHORT; // break, but no pause
-                output += 1;
+                    output[o] = defs.phonPAUSE_VSHORT; // break, but no pause
+                o += 1;
             }
         }
     }
 
     p = 0;
     // Note: v progression has to strictly follow the vowel_stress production in GetVowelStress
-    while (phonetic[p] != 0 and @intFromPtr(output) < @intFromPtr(max_output)) {
+    while (phonetic[p] != 0 and o < max_o) {
         const phcode = phonetic[p];
         p += 1;
         const ph = phtab(phcode) orelse continue;
@@ -1053,8 +1053,8 @@ pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*cons
             }
 
             if (v_stress == defs.STRESS_IS_DIMINISHED or v_stress > defs.STRESS_IS_UNSTRESSED) {
-                output[0] = stress_phonemes[@intCast(v_stress)]; // mark stress of all vowels except 1 (unstressed)
-                output += 1;
+                output[o] = stress_phonemes[@intCast(v_stress)]; // mark stress of all vowels except 1 (unstressed)
+                o += 1;
             }
 
             if (vowel_stress[v] > max_stress) max_stress = vowel_stress[v];
@@ -1078,11 +1078,11 @@ pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*cons
         }
 
         if (phcode != 1) {
-            output[0] = phcode;
-            output += 1;
+            output[o] = phcode;
+            o += 1;
         }
     }
-    output[0] = 0;
+    output[o] = 0;
 }
 
 /// Add new phoneme string "ph" to "string"
