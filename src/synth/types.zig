@@ -21,16 +21,33 @@ pub const max_phoneme_list = text_types.max_phoneme_list;
 pub const max_tone_adjust = 1000;
 
 // flags set for frames within a spectrum sequence
-pub const frflag_klatt: u16 = 0x01;
-pub const frflag_vowel_centre: u16 = 0x02;
-pub const frflag_len_mod: u16 = 0x04;
-pub const frflag_break_lf: u16 = 0x08;
-pub const frflag_break: u16 = 0x10;
-pub const frflag_formant_rate: u16 = 0x20;
-pub const frflag_modulate: u16 = 0x40;
-pub const frflag_defer_wav: u16 = 0x80;
-pub const frflag_len_mod2: u16 = 0x4000;
-pub const frflag_copied: u16 = 0x8000;
+/// Flags of a spectrum frame (from phondata, and set while synthesising).
+pub const FrameFlags = packed struct(u16) {
+    /// the frame has Klatt parameters (a 64 byte record, not 44)
+    klatt: bool = false,
+    vowel_centre: bool = false,
+    len_mod: bool = false,
+    /// a break in the sequence, for the low formants
+    seq_break_lf: bool = false,
+    /// a break in the sequence: don't merge with the next frame
+    seq_break: bool = false,
+    formant_rate: bool = false,
+    modulate: bool = false,
+    defer_wav: bool = false,
+    _unused8: u6 = 0,
+    len_mod2: bool = false,
+    /// a copy, which may be changed
+    copied: bool = false,
+
+    pub fn bits(f: FrameFlags) u16 {
+        return @bitCast(f);
+    }
+};
+
+comptime {
+    std.debug.assert(@as(u16, @bitCast(FrameFlags{ .defer_wav = true })) == 0x80);
+    std.debug.assert(@as(u16, @bitCast(FrameFlags{ .copied = true })) == 0x8000);
+}
 
 /// A command passed from synthesize to wavegen through the queue.
 pub const Command = union(enum) {
@@ -125,7 +142,7 @@ pub const espeakEVENT_PHONEME = 7;
 /// decoded on first use (see `romFrame`) so that a frame keeps its identity
 /// (pointer) like the C pointer into phondata.
 pub const Frame = struct {
-    frflags: u16 = 0,
+    frflags: FrameFlags = .{},
     ffreq: [7]i16 = @splat(0),
     length: u8 = 0,
     rms: u8 = 0,
@@ -138,7 +155,7 @@ pub const Frame = struct {
 
 pub const FrameRef = struct {
     length: i16 = 0,
-    frflags: u16 = 0,
+    frflags: FrameFlags = .{},
     frame: ?*Frame = null,
 };
 
@@ -240,7 +257,7 @@ pub fn romFrame(synth: *Synth, off: usize) *Frame {
     g.rom_off[g.n_rom] = @intCast(off);
     g.n_rom += 1;
     fr.* = .{};
-    fr.frflags = phoneme_table.rd16(b, off);
+    fr.frflags = @bitCast(phoneme_table.rd16(b, off));
     for (0..7) |i| fr.ffreq[i] = @bitCast(phoneme_table.rd16(b, off + 2 + i * 2));
     fr.length = b[off + 16];
     fr.rms = b[off + 17];

@@ -375,7 +375,7 @@ fn formantsReduceHf(synth: *Synth, fr: *Frame, level: i32) void {
 
 fn copyFrame(synth: *Synth, frame1: *Frame, copy: bool) *Frame {
     // create a copy of the specified frame in temporary buffer
-    if (!copy and (frame1.frflags & types.frflag_copied) != 0) {
+    if (!copy and frame1.frflags.copied) {
         // this frame has already been copied in temporary rw memory
         return frame1;
     }
@@ -383,7 +383,7 @@ fn copyFrame(synth: *Synth, frame1: *Frame, copy: bool) *Frame {
     const frame2 = allocFrame(synth);
     frame2.* = frame1.*;
     frame2.length = 0;
-    frame2.frflags |= types.frflag_copied;
+    frame2.frflags.copied = true;
     return frame2;
 }
 
@@ -475,8 +475,8 @@ pub fn formantTransition2(synth: *Synth, seq: [*]FrameRef, n_frames: *i32, data1
         seq[0].frame = fr;
         seq[0].length = vowel_front_length;
         if (len > 0) seq[0].length = types.s16(len);
-        seq[0].frflags |= types.frflag_len_mod2; // reduce length modification
-        fr.?.frflags |= types.frflag_len_mod2;
+        seq[0].frflags.len_mod2 = true; // reduce length modification
+        fr.?.frflags.len_mod2 = true;
 
         const next_rms: i32 = seq[1].frame.?.rms;
 
@@ -538,8 +538,8 @@ pub fn formantTransition2(synth: *Synth, seq: [*]FrameRef, n_frames: *i32, data1
     }
 
     if (fr) |f| {
-        if ((flags & 4) != 0) f.frflags |= types.frflag_formant_rate;
-        if ((flags & 2) != 0) f.frflags |= types.frflag_break; // don't merge with next frame
+        if ((flags & 4) != 0) f.frflags.formant_rate = true;
+        if ((flags & 2) != 0) f.frflags.seq_break = true; // don't merge with next frame
     }
 
     if ((flags & 0x40) != 0) doPause(synth, 20, 0); // add a short pause after the consonant
@@ -585,13 +585,13 @@ fn smoothSpect(synth: *Synth) void {
             frame2 = frame;
             modified = false;
 
-            if ((frame.frflags & types.frflag_break) != 0) break;
+            if (frame.frflags.seq_break) break;
 
-            if ((frame.frflags & types.frflag_formant_rate) != 0)
+            if (frame.frflags.formant_rate)
                 len = @divTrunc(len * 12, 10); // allow slightly greater rate of change for this frame (was 12/10)
 
             for (0..6) |pk| {
-                if ((frame.frflags & types.frflag_break_lf) != 0 and pk < 3) continue;
+                if (frame.frflags.seq_break_lf and pk < 3) continue;
 
                 const f1: i32 = frame1.ffreq[pk];
                 const f2: i32 = frame.ffreq[pk];
@@ -657,9 +657,9 @@ fn smoothSpect(synth: *Synth) void {
             frame2 = fr;
             modified = false;
 
-            if ((frame1.frflags & types.frflag_break) != 0) break;
+            if (frame1.frflags.seq_break) break;
 
-            if ((frame1.frflags & types.frflag_formant_rate) != 0)
+            if (frame1.frflags.formant_rate)
                 len = @divTrunc(len * 6, 5); // allow slightly greater rate of change for this frame
 
             for (0..6) |pk| {
@@ -720,13 +720,13 @@ fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params
     synth.commands.seq_len_adjust = fmt_params.fmt2_lenadj + fmt_params.fmt_length;
     var seq_break: usize = 0;
 
-    const stride: usize = if ((phoneme_table.rd16(pd, base + 4) & types.frflag_klatt) != 0) 64 else 44;
+    const stride: usize = if (@as(types.FrameFlags, @bitCast(phoneme_table.rd16(pd, base + 4))).klatt) 64 else 44;
     for (0..@as(usize, @intCast(nf))) |ix| {
         const fr = types.romFrame(synth, base + 4 + ix * stride);
         synth.commands.frames_buf[ix].frame = fr;
         synth.commands.frames_buf[ix].frflags = fr.frflags;
         synth.commands.frames_buf[ix].length = fr.length;
-        if ((fr.frflags & types.frflag_vowel_centre) != 0) seq_break = ix;
+        if (fr.frflags.vowel_centre) seq_break = ix;
     }
 
     var frames: [*]FrameRef = @ptrCast(&synth.commands.frames_buf[0]);
@@ -754,7 +754,7 @@ fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params
         // add these spectra to the main sequence
         const base2: usize = @intCast(fmt_params.fmt2_addr);
         const n2: usize = pd[base2 + 2];
-        const stride2: usize = if ((phoneme_table.rd16(pd, base2 + 4) & types.frflag_klatt) != 0) 64 else 44;
+        const stride2: usize = if (@as(types.FrameFlags, @bitCast(phoneme_table.rd16(pd, base2 + 4))).klatt) 64 else 44;
 
         // first frame of the addition just sets the length of the last frame of the main seq
         nf -= 1;
@@ -866,11 +866,11 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
     }
 
     if (synth.commands.last_frame) |lf| {
-        if ((lf.length < 2 or (lf.frflags & types.frflag_vowel_centre) != 0) and (lf.frflags & types.frflag_break) == 0) {
+        if ((lf.length < 2 or lf.frflags.vowel_centre) and !lf.frflags.seq_break) {
             // last frame of previous sequence was zero-length, replace with first of this sequence
             setLastFrame(synth, frame1);
 
-            if ((lf.frflags & types.frflag_break_lf) != 0) {
+            if (lf.frflags.seq_break_lf) {
                 // but flag indicates keep HF peaks in last segment
                 const fr = copyFrame(synth, frame1, true);
                 for (3..8) |k| {
@@ -895,9 +895,9 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
     while (frameix < nfu) : (frameix += 1) {
         var length_factor = length_mod;
         const pf = frames[frameix - 1].frflags;
-        if ((pf & types.frflag_len_mod) != 0) // reduce effect of length mod
+        if (pf.len_mod) // reduce effect of length mod
             length_factor = @divTrunc(length_mod * (256 - synth.speed.lenmod_factor) + 256 * synth.speed.lenmod_factor, 256)
-        else if ((pf & types.frflag_len_mod2) != 0) // reduce effect of length mod, used for the start of a vowel
+        else if (pf.len_mod2) // reduce effect of length mod, used for the start of a vowel
             length_factor = @divTrunc(length_mod * (256 - synth.speed.lenmod2_factor) + 256 * synth.speed.lenmod2_factor, 256);
 
         const frame_length: i32 = frames[frameix - 1].length;
@@ -918,7 +918,7 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
     while (frameix < nfu) : (frameix += 1) {
         const frame2: *Frame = frames[frameix].frame.?;
 
-        if (fmt_params.wav_addr != 0 and (frame1.frflags & types.frflag_defer_wav) == 0) {
+        if (fmt_params.wav_addr != 0 and !frame1.frflags.defer_wav) {
             // there is a wave file to play along with this synthesis
             synth.commands.seq_len_adjust = 0;
 
@@ -935,7 +935,7 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
         }
 
         if (modulation >= 0) {
-            if ((frame1.frflags & types.frflag_modulate) != 0) modulation = 6;
+            if (frame1.frflags.modulate) modulation = 6;
             if (frameix == nfu - 1 and (synth.commands.modn_flags & 0xf00) != 0)
                 modulation |= synth.commands.modn_flags; // before or after a glottal stop
         }

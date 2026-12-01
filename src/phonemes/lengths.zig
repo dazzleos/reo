@@ -125,7 +125,7 @@ pub fn setSpeed(synth: *Synth, tr: *Translator, control: i32) void {
     const speed = &synth.speed;
     const voice = &synth.voice;
     speed.min_sample_len = espeakRATE_MAXIMUM;
-    speed.lenmod_factor = 110; // controls the effect of frflag_len_mod reduce length change
+    speed.lenmod_factor = 110; // controls the effect of a frame's len_mod: reduce length change
     speed.lenmod2_factor = 100;
 
     var wpm: i32 = synth.embedded_value[synth_types.embed_s];
