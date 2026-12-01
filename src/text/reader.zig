@@ -469,7 +469,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
 
         tr.reader.ungot_char2 = 0;
 
-        if (c2 == '\n' and translator.option_linelength == -1) {
+        if (c2 == '\n' and tr.option_linelength == -1) {
             // single-line mode, return immediately on NL
             var terminator = clauseTypeFromCodepoint(c1);
             if (terminator == c_none) {
@@ -514,7 +514,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
         if (chars.iswupper(c1)) {
             tr.clause_upper_count += 1;
 
-            if (translator.option_capitals == 2 and !chars.iswupper(cprev)) {
+            if (tr.option_capitals == 2 and !chars.iswupper(cprev)) {
                 var text_buf: [max_charname_buf]u8 = undefined;
                 if (lookupSpecial(tr, "_cap", &text_buf)) |s| {
                     if (ix + s.len < n_buf) {
@@ -543,7 +543,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
                 return (types.clause_paragraph - 30) + 30 * parag; // several blank lines, longer pause
             }
 
-            if (linelength <= translator.option_linelength) {
+            if (linelength <= tr.option_linelength) {
                 // treat lines shorter than a specified length as end-of-clause
                 terminateBufWithSpaceAndZero(tr, buf, ix, &c2);
                 return types.clause_colon;
@@ -595,10 +595,10 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             }
         }
 
-        if (translator.option_punctuation != 0 and iswpunct(c1)) {
+        if (tr.option_punctuation != 0 and iswpunct(c1)) {
             // option is set to explicitly speak punctuation characters
             // if a list of allowed punctuation has been set up, check whether the character is in it
-            if (translator.option_punctuation == 1 or inPunctList(tr, c1)) {
+            if (tr.option_punctuation == 1 or inPunctList(tr, c1)) {
                 tr.phonemes_repeat_count = 0;
                 const terminator = announcePunctuation(tr, c1, &c2, buf, &ix, is_end_clause);
                 if (terminator >= 0) return terminator;

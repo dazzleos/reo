@@ -119,7 +119,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, w
     var words_phonemes: [types.max_word_phonemes]u8 = @splat(0);
     var out = cstr.Builder{ .buf = &words_phonemes }; // snprintf into words_phonemes
 
-    const flags = translate_word.translateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &tr.clause.any_stressed_words, &translator.word_phonemes);
+    const flags = translate_word.translateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &tr.clause.any_stressed_words, &tr.word_phonemes);
     if (flags.textmode and word_out_in != null) {
         // Ensure that start of word rules match with the replaced text
         var word: [2 + types.max_word_bytes * 2]u8 = @splat(0);
@@ -142,12 +142,12 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, w
             }
 
             // dictionary_skipwords is reset by TranslateWord3, but is needed outside this scope
-            const skipwords = translator.dictionary_skipwords;
+            const skipwords = tr.dictionary_skipwords;
             if (depth < 3) {
                 var word_replacement2: [types.max_word_bytes + 1]u8 = @splat(0);
                 _ = translateWordWithBounds(tr, word_out, wtab, wtab_remaining, &word_replacement2, depth + 1);
             } else {
-                _ = translate_word.translateWord3(tr, word_out, wtab, wtab_remaining, null, &tr.clause.any_stressed_words, &translator.word_phonemes);
+                _ = translate_word.translateWord3(tr, word_out, wtab, wtab_remaining, null, &tr.clause.any_stressed_words, &tr.word_phonemes);
             }
 
             if (first_word) {
@@ -155,22 +155,22 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, w
             } else {
                 out.chr(types.phon_end_word);
             }
-            out.str(cstr.span(&translator.word_phonemes));
+            out.str(cstr.span(&tr.word_phonemes));
             out.end();
 
             // skip to the next word in a multi-word replacement. Always skip at least one word.
-            translator.dictionary_skipwords += 1;
-            while (translator.dictionary_skipwords > 0) : (translator.dictionary_skipwords -= 1) {
+            tr.dictionary_skipwords += 1;
+            while (tr.dictionary_skipwords > 0) : (tr.dictionary_skipwords -= 1) {
                 while (word_out[0] != 0 and !chars.isSpaceAscii(word_out[0])) word_out += 1;
                 while (chars.isSpaceAscii(word_out[0])) word_out += 1;
             }
-            translator.dictionary_skipwords = skipwords;
+            tr.dictionary_skipwords = skipwords;
         }
 
         // If no phonemes have been written in this loop, the phonemes have
         // already been calculated by TranslateWord3, so don't override them.
         if (out.n > 0) {
-            cstr.copy(&translator.word_phonemes, cstr.span(&words_phonemes));
+            cstr.copy(&tr.word_phonemes, cstr.span(&words_phonemes));
         }
     }
     return flags;
@@ -242,7 +242,7 @@ fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: [*]u8,
         } else {
             if (flags.bits() == 0) flags.* = flags2; // no flags for the combined word, so use flags from the second word
             flags.*.skipwords = true;
-            translator.dictionary_skipwords = 1;
+            tr.dictionary_skipwords = 1;
         }
     }
 }
@@ -293,18 +293,18 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
 
     const word_flags: types.WordFlags = wtab[0].flags;
 
-    if (translator.n_ph_list2 >= types.max_phoneme_list - 2) {
+    if (tr.n_ph_list2 >= types.max_phoneme_list - 2) {
         // No room, can't translate anything
         return .{};
     }
 
     if (word[0] == 0 or word_flags.delete_word) {
         // nothing to translate.
-        translator.word_phonemes[0] = 0;
+        tr.word_phonemes[0] = 0;
         return .{};
     }
 
-    if (translator.n_ph_list2 >= types.max_phoneme_list - 7 - 2) {
+    if (tr.n_ph_list2 >= types.max_phoneme_list - 7 - 2) {
         // We may require up to 7 phonemes, plus the 2 phonemes from the caller, can't translate safely
         return .{};
     }
@@ -312,20 +312,20 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
     // after a $pause word attribute, ignore a $pause attribute on the next two words
     if (tr.prepause_timeout > 0) tr.prepause_timeout -= 1;
 
-    if ((translator.option_sayas & 0xf0) == 0x10) {
+    if ((tr.option_sayas & 0xf0) == 0x10) {
         if (!word_flags.first_word) {
             // sayas_chars, sayas_glyphs, or SAYAS_SINGLECHARS.  Pause between each word.
             pre_pause += 4;
         }
     }
 
-    var p: [*]u8 = &translator.word_phonemes;
+    var p: [*]u8 = &tr.word_phonemes;
     if (word_flags.phonemes) {
         // The input is in phoneme mnemonics, not language text
         if (word[0] == '_' and word[1] == '^' and word[2] == '_') {
-            switchLanguage(word, &translator.word_phonemes);
+            switchLanguage(word, &tr.word_phonemes);
         } else {
-            _ = dictionary.encodePhonemes(word, &translator.word_phonemes, &bad_phoneme);
+            _ = dictionary.encodePhonemes(word, &tr.word_phonemes, &bad_phoneme);
         }
         flags = types.DictAttributes{ .found = true };
     } else {
@@ -348,14 +348,14 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
         }
 
         if (flags.combine and wtab_remaining > 1 and !(wtab + 1)[0].flags.phonemes) {
-            combineFlag(tr, wtab, wtab_remaining, word, &flags, p, &translator.word_phonemes);
+            combineFlag(tr, wtab, wtab_remaining, word, &flags, p, &tr.word_phonemes);
         }
 
         if (p[0] == types.phon_switch) {
             // This word uses a different language, which is not ported yet
             // (C translates it with translator2): name its letters instead.
             @memcpy(word[0..word_copy_len], word_copy[0..word_copy_len]);
-            translate_word.spellForeignWord(tr, word, &translator.word_phonemes);
+            translate_word.spellForeignWord(tr, word, &tr.word_phonemes);
         }
 
         if (!word_flags.hyphen) {
@@ -384,37 +384,37 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
     // Each iteration may require up to 1 phoneme
     // and after this loop we may require up to 7 phonemes
     // and our caller requires 2 phonemes
-    while (pre_pause > 0 and translator.n_ph_list2 < types.max_phoneme_list - 7 - 2) {
+    while (pre_pause > 0 and tr.n_ph_list2 < types.max_phoneme_list - 7 - 2) {
         // add pause phonemes here. Either because of punctuation (brackets or quotes) in the
         // text, or because the word is marked in the dictionary lookup as a conjunction
         if (pre_pause > 1) {
-            setPlist2(&translator.ph_list2[translator.n_ph_list2], types.phon_pause);
-            translator.n_ph_list2 += 1;
+            setPlist2(&tr.ph_list2[tr.n_ph_list2], types.phon_pause);
+            tr.n_ph_list2 += 1;
             pre_pause -= 2;
         } else {
-            setPlist2(&translator.ph_list2[translator.n_ph_list2], types.phon_pause_nolink);
-            translator.n_ph_list2 += 1;
+            setPlist2(&tr.ph_list2[tr.n_ph_list2], types.phon_pause_nolink);
+            tr.n_ph_list2 += 1;
             pre_pause -= 1;
         }
         tr.end_stressed_vowel = 0; // forget about the previous word
         tr.prev_dict_flags.attrs = .{};
         tr.prev_dict_flags.conds = .{};
     }
-    const plist2_ix = translator.n_ph_list2;
+    const plist2_ix = tr.n_ph_list2;
     // From here we may require up to 4+1+3 phonemes
 
     // This may require up to 4 phonemes
-    if (translator.option_capitals == 1 and word_flags.first_upper) {
-        setPlist2(&translator.ph_list2[translator.n_ph_list2], types.phon_pause_short);
-        translator.n_ph_list2 += 1;
-        setPlist2(&translator.ph_list2[translator.n_ph_list2], types.phon_capital);
-        translator.n_ph_list2 += 1;
+    if (tr.option_capitals == 1 and word_flags.first_upper) {
+        setPlist2(&tr.ph_list2[tr.n_ph_list2], types.phon_pause_short);
+        tr.n_ph_list2 += 1;
+        setPlist2(&tr.ph_list2[tr.n_ph_list2], types.phon_capital);
+        tr.n_ph_list2 += 1;
         if (word_flags.all_upper and chars.isAlpha(word[1])) {
             // word > 1 letter and all capitals
-            setPlist2(&translator.ph_list2[translator.n_ph_list2], types.phon_pause_short);
-            translator.n_ph_list2 += 1;
-            setPlist2(&translator.ph_list2[translator.n_ph_list2], types.phon_capital);
-            translator.n_ph_list2 += 1;
+            setPlist2(&tr.ph_list2[tr.n_ph_list2], types.phon_pause_short);
+            tr.n_ph_list2 += 1;
+            setPlist2(&tr.ph_list2[tr.n_ph_list2], types.phon_capital);
+            tr.n_ph_list2 += 1;
         }
     }
 
@@ -427,7 +427,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
     while (true) {
         const ph_code = p[0];
         p += 1;
-        if (ph_code == 0 or translator.n_ph_list2 >= types.max_phoneme_list - 3 - 2) break;
+        if (ph_code == 0 or tr.n_ph_list2 >= types.max_phoneme_list - 3 - 2) break;
 
         if (ph_code == 255) continue; // unknown phoneme
 
@@ -437,14 +437,14 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
             continue;
         };
 
-        const n = translator.n_ph_list2;
+        const n = tr.n_ph_list2;
         if (ph_code == types.phon_switch) {
-            translator.ph_list2[n].phcode = ph_code;
-            translator.ph_list2[n].stresslevel = 0;
-            translator.ph_list2[n].sourceix = 0;
-            translator.ph_list2[n].synthflags = 0;
-            translator.ph_list2[n].tone_ph = p[0];
-            translator.n_ph_list2 += 1;
+            tr.ph_list2[n].phcode = ph_code;
+            tr.ph_list2[n].stresslevel = 0;
+            tr.ph_list2[n].sourceix = 0;
+            tr.ph_list2[n].synthflags = 0;
+            tr.ph_list2[n].tone_ph = p[0];
+            tr.n_ph_list2 += 1;
             phoneme_table.selectPhonemeTable(p[0]);
             p += 1;
         } else if (ph.type == .stress) {
@@ -456,7 +456,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
             } else {
                 // for tone languages, the tone number for a syllable follows the vowel
                 if (prev_vowel >= 0) {
-                    translator.ph_list2[toUsize(prev_vowel)].tone_ph = ph_code;
+                    tr.ph_list2[toUsize(prev_vowel)].tone_ph = ph_code;
                 } else {
                     next_tone = ph_code; // no previous vowel, apply to the next vowel
                 }
@@ -464,10 +464,10 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
         } else if (ph_code == types.phon_syllabic) {
             // mark the previous phoneme as a syllabic consonant
             prev_vowel = @as(i32, @intCast(n)) - 1;
-            translator.ph_list2[toUsize(prev_vowel)].synthflags |= types.sflag_syllable;
-            translator.ph_list2[toUsize(prev_vowel)].stresslevel = @intCast(next_stress);
+            tr.ph_list2[toUsize(prev_vowel)].synthflags |= types.sflag_syllable;
+            tr.ph_list2[toUsize(prev_vowel)].stresslevel = @intCast(next_stress);
         } else if (ph_code == types.phon_lengthen) {
-            translator.ph_list2[n - 1].synthflags |= types.sflag_lengthen;
+            tr.ph_list2[n - 1].synthflags |= types.sflag_lengthen;
         } else if (ph_code == types.phon_end_word) {
             // a || symbol in a phoneme string was used to indicate a word boundary
             // Don't add this phoneme to the list, but make sure the next phoneme has
@@ -477,10 +477,10 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
             // a language specific action
             flags.doubling = true;
         } else {
-            translator.ph_list2[n].phcode = ph_code;
-            translator.ph_list2[n].tone_ph = 0;
-            translator.ph_list2[n].synthflags = found_dict_flag;
-            translator.ph_list2[n].sourceix = srcix;
+            tr.ph_list2[n].phcode = ph_code;
+            tr.ph_list2[n].tone_ph = 0;
+            tr.ph_list2[n].synthflags = found_dict_flag;
+            tr.ph_list2[n].sourceix = srcix;
             srcix = 0;
 
             if (ph.type == .vowel) {
@@ -490,10 +490,10 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
                 if (stress >= 4) tr.clause.any_stressed_words = true;
 
                 if (prev_vowel >= 0 and (@as(i32, @intCast(n)) - 1) != prev_vowel) {
-                    translator.ph_list2[n - 1].stresslevel = @intCast(stress); // set stress for previous consonant
+                    tr.ph_list2[n - 1].stresslevel = @intCast(stress); // set stress for previous consonant
                 }
 
-                translator.ph_list2[n].synthflags |= types.sflag_syllable;
+                tr.ph_list2[n].synthflags |= types.sflag_syllable;
                 prev_vowel = @intCast(n);
 
                 if (stress > max_stress) {
@@ -501,18 +501,18 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
                     max_stress_ix = n;
                 }
                 if (next_tone != 0) {
-                    translator.ph_list2[n].tone_ph = next_tone;
+                    tr.ph_list2[n].tone_ph = next_tone;
                     next_tone = 0;
                 }
             } else {
                 if (first_phoneme and tr.prev_dict_flags.attrs.doubling) {
                     // double the initial consonant if the previous word is marked with a flag
-                    translator.ph_list2[n].synthflags |= types.sflag_lengthen;
+                    tr.ph_list2[n].synthflags |= types.sflag_lengthen;
                 }
             }
 
-            translator.ph_list2[n].stresslevel = @intCast(stress);
-            translator.n_ph_list2 += 1;
+            tr.ph_list2[n].stresslevel = @intCast(stress);
+            tr.n_ph_list2 += 1;
             first_phoneme = false;
         }
     }
@@ -520,21 +520,21 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
 
     // This may require up to 1 phoneme
     if (word_flags.comma_after) {
-        setPlist2(&translator.ph_list2[translator.n_ph_list2], types.phon_pause_clause);
-        translator.n_ph_list2 += 1;
+        setPlist2(&tr.ph_list2[tr.n_ph_list2], types.phon_pause_clause);
+        tr.n_ph_list2 += 1;
     }
 
     // don't set new-word if there is a hyphen before it
-    if (!word_flags.hyphen) translator.ph_list2[plist2_ix].sourceix = source_ix;
+    if (!word_flags.hyphen) tr.ph_list2[plist2_ix].sourceix = source_ix;
 
     tr.end_stressed_vowel = 0;
-    if (stress >= 4 and phoneme_table.phoneme_tab[translator.ph_list2[translator.n_ph_list2 - 1].phcode].?.type == .vowel) {
+    if (stress >= 4 and phoneme_table.phoneme_tab[tr.ph_list2[tr.n_ph_list2 - 1].phcode].?.type == .vowel) {
         tr.end_stressed_vowel = 1; // word ends with a stressed vowel
     }
 
     if (flags.stress_end2) {
         // this's word's stress could be increased later
-        translator.ph_list2[max_stress_ix].synthflags |= types.sflag_promote_stress;
+        tr.ph_list2[max_stress_ix].synthflags |= types.sflag_promote_stress;
     }
 
     tr.prev_dict_flags.attrs = @bitCast(flags);
@@ -749,7 +749,7 @@ fn calcWordLength(tr: *Translator, source_index: i32, charix_top: i32, words: []
 // TranslateClause
 
 /// Translate the next clause of the text set with reader.setText().  The
-/// result is in translator.phoneme_list / translator.n_phoneme_list.  Same as TranslateClause
+/// result is in tr.phoneme_list / tr.n_phoneme_list.  Same as TranslateClause
 /// except we also get the clause terminator used (full stop, comma, etc.).
 pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminator_out: ?*i32) void {
     var ix: i32 = 0;
@@ -784,7 +784,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     var word_count: usize = 0; // index into words
     var tone: i32 = 0;
 
-    translator.pre_pause = 0;
+    tr.pre_pause = 0;
     tr.clause.any_stressed_words = false;
 
     tr.reader.clause_start_char = tr.reader.count_characters;
@@ -842,10 +842,10 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         }
     }
 
-    translator.ph_list2[0] = .{};
-    translator.ph_list2[0].phcode = types.phon_pause_short;
+    tr.ph_list2[0] = .{};
+    tr.ph_list2[0].phcode = types.phon_pause_short;
 
-    translator.n_ph_list2 = 1;
+    tr.n_ph_list2 = 1;
     tr.prev_last_stress = 0;
     tr.prepause_timeout = 0;
     tr.expect_verb = 0;
@@ -1211,10 +1211,10 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 if (alpha_count == 0) {
                     all_upper_case.all_upper = false;
                 }
-                words[word_count].pre_pause = @truncate(@as(u32, @intCast(translator.pre_pause)));
+                words[word_count].pre_pause = @truncate(@as(u32, @intCast(tr.pre_pause)));
                 words[word_count].flags = words[word_count].flags.with(all_upper_case.with(word_flags));
 
-                if (translator.pre_pause > 0) {
+                if (tr.pre_pause > 0) {
                     // insert an extra space before the word, to prevent influence from previous word across the pause
                     var j: i32 = ix;
                     while (j > words[word_count].start) : (j -= 1) tr.clause.sbuf[toUsize(j)] = tr.clause.sbuf[toUsize(j - 1)];
@@ -1231,7 +1231,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
                 word_flags = next_word_flags;
                 next_word_flags = .{};
-                translator.pre_pause = 0;
+                tr.pre_pause = 0;
                 all_upper_case = .{ .all_upper = true };
                 alpha_count = 0;
                 syllable_marked = false;
@@ -1245,7 +1245,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         } else {
             if (ix < types.max_tr_source - 4) ix += @intCast(chars.utf8Out(c, tr.clause.sbuf[toUsize(ix)..].ptr));
         }
-        if (pre_pause_add > translator.pre_pause) translator.pre_pause = pre_pause_add;
+        if (pre_pause_add > tr.pre_pause) tr.pre_pause = pre_pause_add;
         pre_pause_add = 0;
     }
 
@@ -1269,7 +1269,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     // Each TranslateWord2 may require up to 7 phonemes
     // and after this loop we require 2 phonemes
     var wix: usize = 0;
-    while (wix < word_count and translator.n_ph_list2 < types.max_phoneme_list - 7 - 2) : (wix += 1) {
+    while (wix < word_count and tr.n_ph_list2 < types.max_phoneme_list - 7 - 2) : (wix += 1) {
         var number_buf: [150]u8 = @splat(0);
         const num_wtab = tr.clause.num_wtab_store[1..];
 
@@ -1374,13 +1374,13 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 words[wix].pre_pause = 0;
             }
         } else {
-            translator.pre_pause = 0;
+            tr.pre_pause = 0;
 
             dict_flags = translateWord2(tr, word, words.ptr + wix, @as(i32, @intCast(word_count - wix)), words[wix].pre_pause);
 
-            if (translator.pre_pause > words[wix + 1].pre_pause) {
-                words[wix + 1].pre_pause = @truncate(@as(u32, @intCast(translator.pre_pause)));
-                translator.pre_pause = 0;
+            if (tr.pre_pause > words[wix + 1].pre_pause) {
+                words[wix + 1].pre_pause = @truncate(@as(u32, @intCast(tr.pre_pause)));
+                tr.pre_pause = 0;
             }
 
             if (dict_flags.spellword) {
@@ -1398,7 +1398,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             }
 
             if (dict_flags.any(types.DictAttributes{ .allow_dot = true, .needs_dot = true }) and
-                @as(i32, @intCast(wix)) == @as(i32, @intCast(word_count)) - 1 - translator.dictionary_skipwords and
+                @as(i32, @intCast(wix)) == @as(i32, @intCast(word_count)) - 1 - tr.dictionary_skipwords and
                 (terminator & types.clause_dot_after_last_word) != 0)
             {
                 // probably an abbreviation such as Mr. or B. rather than end of sentence
@@ -1409,12 +1409,12 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
         if (dict_flags.skipwords) {
             // dictionary indicates skip next word(s)
-            while (translator.dictionary_skipwords > 0) {
+            while (tr.dictionary_skipwords > 0) {
                 // Mark only words that exist in this clause.
-                if (@as(i32, @intCast(wix)) + translator.dictionary_skipwords < @as(i32, @intCast(word_count))) {
-                    words[wix + toUsize(translator.dictionary_skipwords)].flags.delete_word = true;
+                if (@as(i32, @intCast(wix)) + tr.dictionary_skipwords < @as(i32, @intCast(word_count))) {
+                    words[wix + toUsize(tr.dictionary_skipwords)].flags.delete_word = true;
                 }
-                translator.dictionary_skipwords -= 1;
+                tr.dictionary_skipwords -= 1;
             }
         }
     }
@@ -1423,19 +1423,19 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
     for (0..2) |k| {
         // terminate the clause with 2 PAUSE phonemes
-        const p2 = &translator.ph_list2[translator.n_ph_list2 + k];
+        const p2 = &tr.ph_list2[tr.n_ph_list2 + k];
         p2.phcode = types.phon_pause;
         p2.stresslevel = 0;
         p2.sourceix = @bitCast(@as(i16, @truncate(source_index)));
         p2.synthflags = 0;
     }
-    translator.n_ph_list2 += 2;
+    tr.n_ph_list2 += 2;
 
-    if (reader.eof(tr) and (word_count == 0 or translator.option_endpause == 0)) clause_pause = 10;
+    if (reader.eof(tr) and (word_count == 0 or tr.option_endpause == 0)) clause_pause = 10;
 
     phoneme_list.makePhonemeList(tr, clause_pause, new_sentence2);
-    translator.phoneme_list[types.max_phoneme_list].ph = null; // recognize end of phoneme_list array, in Generate()
-    translator.phoneme_list[types.max_phoneme_list].sourceix = 1;
+    tr.phoneme_list[types.max_phoneme_list].ph = null; // recognize end of phoneme_list array, in Generate()
+    tr.phoneme_list[types.max_phoneme_list].sourceix = 1;
 
     tr.clause.new_sentence = false;
     if ((terminator & types.clause_type_sentence) != 0) tr.clause.new_sentence = true; // next clause is a new sentence
@@ -1449,7 +1449,7 @@ pub fn initText(tr: *Translator) void {
     tr.clause.skip_words = 0;
     tr.clause.skipping_text = false;
     tr.clause.new_sentence = true;
-    translator.option_sayas = 0;
+    tr.option_sayas = 0;
     reader.initText2(tr);
 }
 
@@ -1587,9 +1587,9 @@ pub fn init() bool {
     const tr = &translator.current;
     newEnglishTranslator(tr);
     tr.phoneme_tab_ix = @intCast(tab);
-    @memset(&translator.dictionary_name, 0);
-    translator.dictionary_name[0] = 'e';
-    translator.dictionary_name[1] = 'n';
+    @memset(&tr.dictionary_name, 0);
+    tr.dictionary_name[0] = 'e';
+    tr.dictionary_name[1] = 'n';
 
     if (dictionary.loadDictionary(tr, "en", en_dict_bytes) != 0) return false;
 
@@ -1599,6 +1599,6 @@ pub fn init() bool {
     tr.stress_amps = .{ 17, 16, 19, 19, 19, 19, 21, 19 }; // stressAmp
 
     phoneme_list.initReplacePhonemes(tr); // replace 03 I i, replace 03 I2 i
-    translator.option_wordgap = 0;
+    tr.option_wordgap = 0;
     return true;
 }

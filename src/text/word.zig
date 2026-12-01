@@ -210,7 +210,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Wor
     }
     var wflags: types.WordFlags = wtab[0].flags;
 
-    translator.dictionary_skipwords = 0;
+    tr.dictionary_skipwords = 0;
 
     phonemes[0] = 0;
     unpron_phonemes[0] = 0;
@@ -251,7 +251,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Wor
             spell_word = 1;
     }
 
-    if (translator.option_sayas == types.sayas_key) {
+    if (tr.option_sayas == types.sayas_key) {
         if (word_length == 1) {
             spell_word = 4;
         } else {
@@ -264,9 +264,9 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Wor
 
     // try an initial lookup in the dictionary list, we may find a pronunciation specified, or
     // we may just find some flags
-    if ((translator.option_sayas & 0x10) != 0) {
+    if ((tr.option_sayas & 0x10) != 0) {
         // SAYAS_CHAR, SAYAS_GYLPH, or SAYAS_SINGLE_CHAR
-        spell_word = translator.option_sayas & 0xf; // 2,3,4
+        spell_word = tr.option_sayas & 0xf; // 2,3,4
     } else {
         if (!found)
             found = lookupList(tr, &word1, &phonemes, &dictionary_flags, types.flag_allow_textmode, wtab, wtab_remaining); // the original word
@@ -289,7 +289,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Wor
             // grouped words, but no translation.  Join the words with hyphens.
             wordx = word1;
             var n: i32 = 0;
-            while (n < translator.dictionary_skipwords) {
+            while (n < tr.dictionary_skipwords) {
                 if (wordx[0] == ' ') {
                     wordx[0] = '-';
                     n += 1;
@@ -298,13 +298,13 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Wor
             }
         }
 
-        if (word_length == 1 and translator.dictionary_skipwords == 0) {
+        if (word_length == 1 and tr.dictionary_skipwords == 0) {
             // is this a series of single letters separated by dots?
-            if (checkDottedAbbrev(word1) != 0) {
+            if (checkDottedAbbrev(tr, word1) != 0) {
                 dictionary_flags.attrs = .{};
                 dictionary_flags.conds = .{};
                 spell_word = 1;
-                if (translator.dictionary_skipwords != 0)
+                if (tr.dictionary_skipwords != 0)
                     dictionary_flags.attrs = types.DictAttributes{ .skipwords = true };
             }
         }
@@ -349,7 +349,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Wor
         }
 
         if (wflags.all_upper and word_length > 1 and chars.iswalpha(first_char)) {
-            if ((translator.option_tone_flags & option_emphasize_allcaps) != 0 and !dictionary_flags.attrs.abbrev) {
+            if ((tr.option_tone_flags & option_emphasize_allcaps) != 0 and !dictionary_flags.attrs.abbrev) {
                 // emphasize words which are in capitals
                 emphasize_allcaps = .{ .emphasized = true };
             } else if (!found and !dictionary_flags.attrs.skipwords and word_length < 4 and tr.clause_lower_count > 3 and
@@ -715,7 +715,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Wor
 
         if (wflags.emphasized)
             dictionary_flags.attrs.pause1 = true; // precede by short pause
-    } else if (translator.dictionary_skipwords < wtab_remaining and wtab[@intCast(translator.dictionary_skipwords)].flags.last_word) {
+    } else if (tr.dictionary_skipwords < wtab_remaining and wtab[@intCast(tr.dictionary_skipwords)].flags.last_word) {
         // the word has attribute to stress or unstress when at end of clause
         if (dictionary_flags.attrs.any(types.DictAttributes{ .stress_end = true, .stress_end2 = true })) {
             changeWordStress(tr, word_phonemes, 4);
@@ -1076,7 +1076,7 @@ fn addPluralSuffixes(flags: types.WordFlags, tr: *Translator, last_char_in: u21,
     }
 }
 
-fn checkDottedAbbrev(word1: [*]u8) i32 {
+fn checkDottedAbbrev(tr: *Translator, word1: [*]u8) i32 {
     var count: i32 = 0;
     var word: [*]u8 = word1;
     var word_buf: [80]u8 = @splat(0);
@@ -1128,7 +1128,7 @@ fn checkDottedAbbrev(word1: [*]u8) i32 {
             word1[ix] = ' ';
             ix += 1;
         }
-        translator.dictionary_skipwords = (count - 1) * 2;
+        tr.dictionary_skipwords = (count - 1) * 2;
     }
     return count;
 }

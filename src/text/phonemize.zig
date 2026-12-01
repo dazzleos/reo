@@ -43,11 +43,11 @@ pub fn eof(tr: *Translator) bool {
 }
 
 /// Translate the next clause and calculate its pitches (TranslateClause + CalcPitches).
-pub fn nextClause() Clause {
+pub fn nextClause(tr: *Translator) Clause {
     var tone: i32 = 0;
     var terminator: i32 = 0;
     clause.translateClauseWithTerminator(&translator.current, &tone, &terminator);
-    const list = translator.phoneme_list[0..translator.n_phoneme_list];
+    const list = tr.phoneme_list[0..tr.n_phoneme_list];
     intonation.calcPitches(&translator.current, tone, list);
     return .{ .tone = tone, .terminator = terminator, .list = list };
 }
@@ -59,7 +59,7 @@ pub fn phonemize(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out:
     var buf: [4096]u8 = undefined;
     while (true) {
         clause.translateClauseWithTerminator(&translator.current, null, null);
-        const n = dictionary.getTranslatedPhonemeString(translator.phoneme_list[0..translator.n_phoneme_list], &buf);
+        const n = dictionary.getTranslatedPhonemeString(tr.phoneme_list[0..tr.n_phoneme_list], &buf);
         try out.appendSlice(gpa, buf[0..n]);
         try out.append(gpa, '\n');
         if (reader.eof(tr)) break;
@@ -72,12 +72,12 @@ pub fn dumpPhl(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out: *
     begin(tr, text);
     var k: usize = 0;
     while (true) : (k += 1) {
-        const c = nextClause();
+        const c = nextClause(tr);
         const n = c.list.len;
         try appendFmt(gpa, out, "clause {d}\nnph {d}\n", .{ k, n });
         var ix: usize = 0;
         while (ix < n + 3 and ix <= types.max_phoneme_list) : (ix += 1) {
-            const p = &translator.phoneme_list[ix];
+            const p = &tr.phoneme_list[ix];
             try appendFmt(gpa, out, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
                 ix,       p.synthflags, p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
                 p.length, p.env,        p.type,                      p.prepause,    p.amp,      p.newword,    p.pitch1,

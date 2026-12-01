@@ -1757,18 +1757,18 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                     // no group for this letter, use default group
                     matchRule(tr, &p, p_start, 0, tr.groups1[0], &match1, word_flags, dict_flags0);
 
-                    if (match1.points == 0 and (translator.option_sayas & 0x10) == 0) {
+                    if (match1.points == 0 and (tr.option_sayas & 0x10) == 0) {
                         var letter: u21 = 0;
                         var nx: usize = chars.utf8In(&letter, p - 1) - 1;
 
                         // is it a bracket ?
                         if (letter == 0xe000 + '(') {
-                            if (translator.pre_pause < tr.langopts.param[types.lopt_bracket_pause_announced])
-                                translator.pre_pause = tr.langopts.param[types.lopt_bracket_pause_announced]; // a bracket, already spoken by announcePunctuation()
+                            if (tr.pre_pause < tr.langopts.param[types.lopt_bracket_pause_announced])
+                                tr.pre_pause = tr.langopts.param[types.lopt_bracket_pause_announced]; // a bracket, already spoken by announcePunctuation()
                         }
                         if (chars.isBracket(letter)) {
-                            if (translator.pre_pause < tr.langopts.param[types.lopt_bracket_pause])
-                                translator.pre_pause = tr.langopts.param[types.lopt_bracket_pause];
+                            if (tr.pre_pause < tr.langopts.param[types.lopt_bracket_pause])
+                                tr.pre_pause = tr.langopts.param[types.lopt_bracket_pause];
                         }
 
                         // no match, try removing the accent and re-translating the word
@@ -2066,7 +2066,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *typ
                 }
 
                 dictionary_flags.skipwords = true;
-                translator.dictionary_skipwords = skipwords;
+                tr.dictionary_skipwords = skipwords;
                 p = next;
                 word_end = word2 + n_chars;
             } else if (flag > 64) {
@@ -2215,7 +2215,7 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *types
             if (found != null) {
                 // set the skip words flag
                 flags.attrs.skipwords = true;
-                translator.dictionary_skipwords = @intCast(length);
+                tr.dictionary_skipwords = @intCast(length);
                 return 1;
             }
         }
@@ -2316,8 +2316,8 @@ pub fn lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
     cstr.copy(ph_out, cstr.span(&ph_buf));
 
     if (flags.attrs.textmode) {
-        const say_as = translator.option_sayas;
-        translator.option_sayas = 0; // don't speak replacement word as letter names
+        const say_as = tr.option_sayas;
+        tr.option_sayas = 0; // don't speak replacement word as letter names
         // NOTE: TranslateRoman checks text[-2] and IsLetterGroup looks
         // for a heading \0, so pad the start of text to prevent
         // it reading data on the stack.
@@ -2328,8 +2328,8 @@ pub fn lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
         @memcpy(text[3..][0..s.len], s);
         text[3 + s.len] = 0;
         flags0 = @as(i32, @bitCast(clause.translateWord(tr, @as([*]u8, &text) + 3, null, null)));
-        cstr.copy(ph_out, cstr.span(&translator.word_phonemes));
-        translator.option_sayas = say_as;
+        cstr.copy(ph_out, cstr.span(&tr.word_phonemes));
+        tr.option_sayas = say_as;
     }
     return flags0;
 }

@@ -1674,7 +1674,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *types
     tr.numbers.speak_missing_thousands -= 1;
 
     if (skipwords != 0)
-        translator.dictionary_skipwords = skipwords;
+        tr.dictionary_skipwords = skipwords;
     return 1;
 }
 
@@ -1685,7 +1685,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *types
 ///
 /// control: bit 0 is for the 'e' variant of numbers (lang=hu)
 pub fn translateNumber(tr: *Translator, word1: [*]u8, ph_out: []u8, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
-    if (translator.option_sayas == types.sayas_digits1 or wtab[0].flags.individual_digits)
+    if (tr.option_sayas == types.sayas_digits1 or wtab[0].flags.individual_digits)
         return 0; // speak digits individually
 
     if (tr.langopts.numbers != 0)

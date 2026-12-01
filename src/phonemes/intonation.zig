@@ -757,7 +757,7 @@ fn calcGroupPitches2(tr: *Translator, syllable_tab: []Syllable, start: i32, end:
 
     // body of tonic segment
 
-    if ((translator.option_tone_flags & option_emphasize_penultimate) != 0)
+    if ((tr.option_tone_flags & option_emphasize_penultimate) != 0)
         tr.intonation.tone_posn = tr.intonation.tone_posn2; // put tone on the penultimate stressed word
     ix = setHeadIntonation(syllable_tab, &tune, ix, tr.intonation.tone_posn);
 
@@ -807,7 +807,7 @@ fn calcGroupPitches(tr: *Translator, syllable_tab: []Syllable, control: i32, sta
 
     // body of tonic segment
 
-    if ((translator.option_tone_flags & option_emphasize_penultimate) != 0)
+    if ((tr.option_tone_flags & option_emphasize_penultimate) != 0)
         tr.intonation.tone_posn = tr.intonation.tone_posn2; // put tone on the penultimate stressed word
     ix = calcPitchSegment(syllable_tab, ix, tr.intonation.tone_posn, h, n, stress_primary, continuing);
 

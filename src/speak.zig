@@ -120,12 +120,12 @@ pub const Phonemizer = struct {
     pub fn next(self: *Phonemizer) ?Clause {
         const tr = &translator.current;
         if (self.done) return null;
-        const c = phonemize.nextClause();
+        const c = phonemize.nextClause(tr);
         const n = c.list.len;
-        lengths.calcLengths(&translator.current, translator.phoneme_list[0..], n);
+        lengths.calcLengths(&translator.current, tr.phoneme_list[0..], n);
         internal.synth_types.embedded_list = @splat(0);
         if (phonemize.eof(tr)) self.done = true;
-        return .{ .phonemes = translator.phoneme_list[0..n], .padded = translator.phoneme_list[0 .. n + 3] };
+        return .{ .phonemes = tr.phoneme_list[0..n], .padded = tr.phoneme_list[0 .. n + 3] };
     }
 };
 

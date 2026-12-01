@@ -12,7 +12,7 @@ const types = @import("types.zig");
 
 pub const Translator = struct {
     lengths: @import("../phonemes/lengths.zig").State = .{},
-    phoneme_list: @import("../phonemes/list.zig").State = .{},
+    list_builder: @import("../phonemes/list.zig").State = .{},
     intonation: @import("../phonemes/intonation.zig").State = .{},
     dictionary: @import("dictionary.zig").State = .{},
     word: @import("word.zig").State = .{},
@@ -92,35 +92,34 @@ pub const Translator = struct {
     clause_end: usize = 0,
 
     /// C's `word_end < translator->clause_end`
+    /// a word translated into phoneme codes (word_phonemes in translate.c)
+    word_phonemes: [types.max_word_phonemes]u8 = @splat(0),
+
+    // options (see translate.c)
+    option_tone_flags: i32 = 0,
+    option_capitals: i32 = 0,
+    option_punctuation: i32 = 0,
+    option_endpause: i32 = 0,
+    option_sayas: i32 = 0,
+    option_wordgap: i32 = 0,
+    option_linelength: i32 = 0,
+    dictionary_skipwords: i32 = 0,
+    pre_pause: i32 = 0,
+
+    // first stage of text->phonemes (ph_list2 in translate.c): uses the synthflags,
+    // phcode, stresslevel, sourceix, wordstress and tone_ph fields of Phoneme
+    n_ph_list2: usize = 0,
+    ph_list2: [types.max_phoneme_list]types.Phoneme = @splat(.{}),
+
+    // the phonemes of the current clause (phoneme_list in synthesize.c)
+    n_phoneme_list: usize = 0,
+    phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{}),
+
     pub fn beforeClauseEnd(tr: *Translator, p: [*]const u8) bool {
         const off = @intFromPtr(p) -% @intFromPtr(tr.clause_buf.ptr);
         return off >= tr.clause_buf.len or off < tr.clause_end;
     }
 };
 
-/// The main (and only) translator.
 /// The one translator (English).
 pub var current: Translator = .{};
-pub var dictionary_name: [40]u8 = @splat(0);
-/// a word translated into phoneme codes (word_phonemes in translate.c)
-pub var word_phonemes: [types.max_word_phonemes]u8 = @splat(0);
-
-// options (see translate.c)
-pub var option_tone_flags: i32 = 0;
-pub var option_capitals: i32 = 0;
-pub var option_punctuation: i32 = 0;
-pub var option_endpause: i32 = 0;
-pub var option_sayas: i32 = 0;
-pub var option_wordgap: i32 = 0;
-pub var option_linelength: i32 = 0;
-pub var dictionary_skipwords: i32 = 0;
-pub var pre_pause: i32 = 0;
-
-// first stage of text->phonemes (ph_list2 in translate.c): uses the synthflags,
-// phcode, stresslevel, sourceix, wordstress and tone_ph fields of Phoneme
-pub var n_ph_list2: usize = 0;
-pub var ph_list2: [types.max_phoneme_list]types.Phoneme = @splat(.{});
-
-// the phonemes of the current clause (phoneme_list in synthesize.c)
-pub var n_phoneme_list: usize = 0;
-pub var phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{});
