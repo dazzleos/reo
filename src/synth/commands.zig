@@ -743,7 +743,7 @@ fn lookupSpect(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams,
     }
 
     // do we need to modify a frame for blending with a consonant?
-    if (this_ph.type == defs.phVOWEL and fmt_params.fmt2_addr == 0 and fmt_params.use_vowelin != 0) {
+    if (this_ph.type == .vowel and fmt_params.fmt2_addr == 0 and fmt_params.use_vowelin != 0) {
         const ft = formantTransition2(frames, &nf, @bitCast(fmt_params.transition0), @bitCast(fmt_params.transition1), null, which);
         g.seq_len_adjust += ft;
     }
@@ -844,7 +844,7 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
     if (which == 1) {
         // limit the shortening of sonorants before shortened (eg. unstressed vowels)
         const pt = list[ix - 1].type;
-        if (this_ph.type == defs.phLIQUID or pt == defs.phLIQUID or pt == defs.phNASAL) {
+        if (this_ph.type == .liquid or pt == .liquid or pt == .nasal) {
             const len = types.lang_param[defs.LOPT_SONORANT_MIN];
             if (length_mod < len) length_mod = len;
         }
@@ -885,7 +885,7 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
         }
     }
 
-    if (this_ph.type == defs.phVOWEL and which == 2) {
+    if (this_ph.type == .vowel and which == 2) {
         smoothSpect(); // process previous syllable
 
         // remember the point in the output queue of the centre of the vowel
@@ -1039,7 +1039,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
     while (g.ix < n_ph.* and g.ix < types.N_PHONEME_LIST - 2) {
         const ix = g.ix;
         const p = &list[ix];
-        const free_min: i32 = if (p.type == defs.phPAUSE) 10 else if (p.type != defs.phVOWEL) 15 else types.MIN_WCMDQ;
+        const free_min: i32 = if (p.type == .pause) 10 else if (p.type != .vowel) 15 else types.MIN_WCMDQ;
 
         if (generator.wcmdqFree() <= free_min) return 1; // wait
 
@@ -1051,7 +1051,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
             doEmbedded(&g.embedded_ix, p.sourceix);
 
         if (p.newword != 0) {
-            if ((p.type == defs.phVOWEL and (types.lang_param[defs.LOPT_WORD_MERGE] & 1) != 0) or
+            if ((p.type == .vowel and (types.lang_param[defs.LOPT_WORD_MERGE] & 1) != 0) or
                 (p.ph.?.phflags & defs.phNOPAUSE) != 0)
             {} else g.last_frame = null;
 
@@ -1072,17 +1072,17 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
             doPause(p.prepause, 1);
 
         switch (p.type) {
-            defs.phPAUSE => {
+            .pause => {
                 doPause(@intCast(p.length), 0);
                 p.std_length = p.ph.?.std_length;
             },
-            defs.phSTOP => {
+            .stop => {
                 var released = false;
                 const ph = p.ph.?;
-                if (next.type == defs.phVOWEL) {
+                if (next.type == .vowel) {
                     released = true;
                 } else if (next.newword == 0) {
-                    if (next.type == defs.phLIQUID) released = true;
+                    if (next.type == .liquid) released = true;
                 }
                 if (!released) p.synthflags |= defs.SFLAG_NEXT_PAUSE;
 
@@ -1105,24 +1105,24 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 phdata.pd_control |= program.pd_DONTLENGTHEN;
                 _ = doSample3(&phdata, 0, 0);
             },
-            defs.phFRICATIVE => {
+            .fricative => {
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
 
                 if ((p.synthflags & defs.SFLAG_LENGTHEN) != 0)
                     _ = doSample3(&phdata, @intCast(p.length), 0); // play it twice for [s:] etc.
                 _ = doSample3(&phdata, @intCast(p.length), 0);
             },
-            defs.phVSTOP => {
+            .vstop => {
                 const ph = p.ph.?;
                 fmtp = .{};
                 fmtp.fmt_control = program.pd_DONTLENGTHEN;
 
                 var pre_voiced = false;
-                if (next.type == defs.phVOWEL) {
+                if (next.type == .vowel) {
                     doAmplitude(p.amp, null);
                     doPitch(env[p.env], p.pitch1, p.pitch2);
                     pre_voiced = true;
-                } else if (next.type == defs.phLIQUID and next.newword == 0) {
+                } else if (next.type == .liquid and next.newword == 0) {
                     doAmplitude(next.amp, null);
                     doPitch(env[next.env], next.pitch1, next.pitch2);
                     pre_voiced = true;
@@ -1133,7 +1133,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     }
                 }
 
-                if (prev.type == defs.phVOWEL or (ph.phflags & defs.phPREVOICE) != 0) {
+                if (prev.type == .vowel or (ph.phflags & defs.phPREVOICE) != 0) {
                     // a period of voicing before the release
                     program.interpretPhoneme(null, 0x01, list, ix, &phdata, &g.worddata);
                     fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
@@ -1161,15 +1161,15 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 _ = doSpect2(ph, 0, &fmtp, list, ix, 0);
 
                 if (p.newword == 0 and next2.newword == 0) {
-                    if (next.type == defs.phVFRICATIVE) doPause(20, 0);
-                    if (next.type == defs.phFRICATIVE) doPause(12, 0);
+                    if (next.type == .vfricative) doPause(20, 0);
+                    if (next.type == .fricative) doPause(12, 0);
                 }
             },
-            defs.phVFRICATIVE => {
-                if (next.type == defs.phVOWEL) {
+            .vfricative => {
+                if (next.type == .vowel) {
                     doAmplitude(p.amp, null);
                     doPitch(env[p.env], p.pitch1, p.pitch2);
-                } else if (next.type == defs.phLIQUID) {
+                } else if (next.type == .liquid) {
                     doAmplitude(next.amp, null);
                     doPitch(env[next.env], next.pitch1, next.pitch2);
                 } else {
@@ -1179,7 +1179,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     }
                 }
 
-                if (next.type == defs.phVOWEL or (next.type == defs.phLIQUID and next.newword == 0)) // ?? test 14.Aug.2007
+                if (next.type == .vowel or (next.type == .liquid and next.newword == 0)) // ?? test 14.Aug.2007
                     startSyllable()
                 else
                     p.synthflags |= defs.SFLAG_NEXT_PAUSE;
@@ -1195,24 +1195,24 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, 0);
                 _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, 0);
             },
-            defs.phNASAL => {
+            .nasal => {
                 fmtp = .{};
                 if ((p.synthflags & defs.SFLAG_SEQCONTINUE) == 0) {
                     doAmplitude(p.amp, null);
                     doPitch(env[p.env], p.pitch1, p.pitch2);
                 }
 
-                if (prev.type == defs.phNASAL) g.last_frame = null;
+                if (prev.type == .nasal) g.last_frame = null;
 
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
                 fmtp.std_length = phdata.pd_param[program.i_SET_LENGTH] * 2;
                 fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
                 fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
 
-                if (next.type == defs.phVOWEL) {
+                if (next.type == .vowel) {
                     startSyllable();
                     _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, 0);
-                } else if (prev.type == defs.phVOWEL and (p.synthflags & defs.SFLAG_SEQCONTINUE) != 0) {
+                } else if (prev.type == .vowel and (p.synthflags & defs.SFLAG_SEQCONTINUE) != 0) {
                     _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, 0);
                 } else {
                     g.last_frame = null; // only for nasal ?
@@ -1220,7 +1220,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     g.last_frame = null;
                 }
             },
-            defs.phLIQUID => {
+            .liquid => {
                 fmtp = .{};
                 var modulation: i32 = 0;
                 if ((p.ph.?.phflags & defs.phTRILL) != 0) modulation = 5;
@@ -1230,9 +1230,9 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     doPitch(env[p.env], p.pitch1, p.pitch2);
                 }
 
-                if (prev.type == defs.phNASAL) g.last_frame = null;
+                if (prev.type == .nasal) g.last_frame = null;
 
-                if (next.type == defs.phVOWEL) startSyllable();
+                if (next.type == .vowel) startSyllable();
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
 
                 const value = phdata.pd_param[program.i_PAUSE_BEFORE] - @as(i32, p.prepause);
@@ -1244,7 +1244,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 fmtp.wav_amp = phdata.sound_param[program.pd_ADDWAV];
                 _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, modulation);
             },
-            defs.phVOWEL => {
+            .vowel => {
                 const ph = p.ph.?;
                 const stress: i32 = p.stresslevel & 0xf;
 
@@ -1258,7 +1258,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 if (fmtp.fmt_addr != 0 and (phdata.pd_control & program.pd_FORNEXTPH) == 0) {
                     // a vowel start has been specified by the Vowel program
                     fmtp.fmt_length = phdata.sound_param[program.pd_VWLSTART];
-                } else if (prev.type != defs.phPAUSE) {
+                } else if (prev.type != .pause) {
                     // check the previous phoneme
                     program.interpretPhoneme(null, 0, list, ix - 1, &phdata_prev, null);
                     fmtp.fmt_addr = phdata_prev.sound_addr[program.pd_VWLSTART];
@@ -1297,16 +1297,16 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     modulation = 3;
                 }
 
-                if (prev.type == defs.phVSTOP or prev.type == defs.phVFRICATIVE) {
+                if (prev.type == .vstop or prev.type == .vfricative) {
                     doAmplitude(p.amp, amp_env);
                     doPitch(pitch_env, p.pitch1, p.pitch2); // don't use prevocalic rising tone
                     _ = doSpect2(ph, 1, &fmtp, list, ix, modulation);
-                } else if (prev.type == defs.phLIQUID or prev.type == defs.phNASAL) {
+                } else if (prev.type == .liquid or prev.type == .nasal) {
                     doAmplitude(p.amp, amp_env);
                     _ = doSpect2(ph, 1, &fmtp, list, ix, modulation); // continue with pre-vocalic rising tone
                     doPitch(pitch_env, p.pitch1, p.pitch2);
                 } else if (vowelstart_prev) {
-                    // VowelStart from the previous phoneme, but not phLIQUID or phNASAL
+                    // VowelStart from the previous phoneme, but not .liquid or .nasal
                     doPitch(env[2], @as(i32, p.pitch2) - 15, p.pitch2);
                     doAmplitude(@as(i32, p.amp) - 1, amp_env);
                     _ = doSpect2(ph, 1, &fmtp, list, ix, modulation); // continue with pre-vocalic rising tone
@@ -1328,7 +1328,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 fmtp.fmt2_addr = phdata.sound_addr[program.pd_VWLEND];
                 if (fmtp.fmt2_addr != 0) {
                     fmtp.fmt2_lenadj = phdata.sound_param[program.pd_VWLEND];
-                } else if (next.type != defs.phPAUSE) {
+                } else if (next.type != .pause) {
                     fmtp.fmt2_lenadj = 0;
                     program.interpretPhoneme(null, 0, list, ix + 1, &phdata_next, null);
 

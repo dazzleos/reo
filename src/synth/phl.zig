@@ -76,7 +76,7 @@ pub fn parse(arena: std.mem.Allocator, text: []const u8) !Phl {
                 .tone_ph = @truncate(@as(u64, @bitCast(a[6]))),
                 .length = @truncate(@as(u64, @bitCast(a[7]))),
                 .env = @truncate(@as(u64, @bitCast(a[8]))),
-                .type = @truncate(@as(u64, @bitCast(a[9]))),
+                .type = @fromBackingInt(@intCast(@as(u8, @truncate(@as(u64, @bitCast(a[9])))))),
                 .prepause = @truncate(@as(u64, @bitCast(a[10]))),
                 .amp = @truncate(@as(u64, @bitCast(a[11]))),
                 .newword = @truncate(@as(u64, @bitCast(a[12]))),

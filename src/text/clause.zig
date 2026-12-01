@@ -194,7 +194,7 @@ fn countSyllables(p_in: [*]const u8) i32 {
     var count: i32 = 0;
     var p = p_in;
     while (p[0] != 0) : (p += 1) {
-        if (phoneme_table.phoneme_tab[p[0]].?.type == types.phVOWEL) count += 1;
+        if (phoneme_table.phoneme_tab[p[0]].?.type == .vowel) count += 1;
     }
     return count;
 }
@@ -421,7 +421,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
     }
 
     // remove initial pause from a word if it follows a hyphen
-    if (word_flags.hyphen and phoneme_table.phoneme_tab[p[0]].?.type == types.phPAUSE) p += 1;
+    if (word_flags.hyphen and phoneme_table.phoneme_tab[p[0]].?.type == .pause) p += 1;
 
     // Each iteration may require up to 1 phoneme
     // and after this loop we may require up to 3 phonemes
@@ -449,7 +449,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
             translator.n_ph_list2 += 1;
             phoneme_table.selectPhonemeTable(p[0]);
             p += 1;
-        } else if (ph.type == types.phSTRESS) {
+        } else if (ph.type == .stress) {
             // don't add stress phonemes codes to the list, but give their stress
             // value to the next vowel phoneme
             // std_length is used to hold stress number or (if >10) a tone number for a tone language
@@ -485,7 +485,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
             translator.ph_list2[n].sourceix = srcix;
             srcix = 0;
 
-            if (ph.type == types.phVOWEL) {
+            if (ph.type == .vowel) {
                 stress = next_stress;
                 next_stress = 1; // default is 'unstressed'
 
@@ -530,7 +530,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
     if (!word_flags.hyphen) translator.ph_list2[plist2_ix].sourceix = source_ix;
 
     tr.end_stressed_vowel = 0;
-    if (stress >= 4 and phoneme_table.phoneme_tab[translator.ph_list2[translator.n_ph_list2 - 1].phcode].?.type == types.phVOWEL) {
+    if (stress >= 4 and phoneme_table.phoneme_tab[translator.ph_list2[translator.n_ph_list2 - 1].phcode].?.type == .vowel) {
         tr.end_stressed_vowel = 1; // word ends with a stressed vowel
     }
 

@@ -17,19 +17,22 @@ pub const N_PHONEME_TABS = 150;
 pub const N_PHONEME_TAB = 256;
 pub const N_PHONEME_TAB_NAME = 32;
 
-// phoneme types
-pub const phPAUSE = 0;
-pub const phSTRESS = 1;
-pub const phVOWEL = 2;
-pub const phLIQUID = 3;
-pub const phSTOP = 4;
-pub const phVSTOP = 5;
-pub const phFRICATIVE = 6;
-pub const phVFRICATIVE = 7;
-pub const phNASAL = 8;
-pub const phVIRTUAL = 9;
-pub const phDELETED = 14;
-pub const phINVALID = 15;
+/// The kind of sound a phoneme is.
+pub const PhonemeType = enum(u8) {
+    pause = 0,
+    stress = 1,
+    vowel = 2,
+    liquid = 3,
+    stop = 4,
+    vstop = 5, // voiced stop
+    fricative = 6,
+    vfricative = 7, // voiced fricative
+    nasal = 8,
+    virtual = 9,
+    deleted = 14,
+    invalid = 15,
+    _,
+};
 
 /// One entry of a phoneme table (PHONEME_TAB, 16 bytes in phontab).
 pub const PhonemeDef = struct {
@@ -37,7 +40,7 @@ pub const PhonemeDef = struct {
     phflags: u32,
     program: u16,
     code: u8,
-    type: u8,
+    type: PhonemeType,
     start_type: u8,
     end_type: u8,
     std_length: u8,
@@ -103,7 +106,7 @@ pub fn init() void {
                 .phflags = rd32(phontab_bytes, q + 4),
                 .program = std.mem.readInt(u16, phontab_bytes[q + 8 ..][0..2], .little),
                 .code = phontab_bytes[q + 10],
-                .type = phontab_bytes[q + 11],
+                .type = @fromBackingInt(@intCast(phontab_bytes[q + 11])),
                 .start_type = phontab_bytes[q + 12],
                 .end_type = phontab_bytes[q + 13],
                 .std_length = phontab_bytes[q + 14],

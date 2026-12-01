@@ -26,9 +26,9 @@ inline fn at(p: CP, off: isize) u8 {
     return (p - @as(usize, @intCast(-off)))[0];
 }
 
-fn ptype(code: u8) i32 {
-    if (dictionary.phtab(code)) |p| return @as(i32, p.type);
-    return -1;
+fn ptype(code: u8) ?types.PhonemeType {
+    if (dictionary.phtab(code)) |p| return p.type;
+    return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1112,9 +1112,9 @@ fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                 if (tl > 0 and ph_digits[0] != 0) {
                     const ix = tl - 1;
                     var next_phtype = ptype(ph_digits[0]);
-                    if (next_phtype == types.phSTRESS) next_phtype = ptype(ph_digits[1]);
+                    if (next_phtype == .stress) next_phtype = ptype(ph_digits[1]);
 
-                    if (ptype(ph_tens[ix]) == types.phVOWEL and next_phtype == types.phVOWEL)
+                    if (ptype(ph_tens[ix]) == .vowel and next_phtype == .vowel)
                         ph_tens[ix] = 0;
                 }
             }
@@ -1124,7 +1124,7 @@ fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                 o.str(cstr.span(&ph_tens));
                 o.str(cstr.span(&ph_digits));
                 var ix = o.n;
-                if (ix > 0 and ptype(ph_out[ix - 1]) == types.phVOWEL) ix -= 1;
+                if (ix > 0 and ptype(ph_out[ix - 1]) == .vowel) ix -= 1;
                 o.n = ix;
                 o.str(cstr.span(&ph_ordinal));
             } else {

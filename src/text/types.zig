@@ -473,19 +473,7 @@ pub const LanguageOptions = struct {
     lowercase_sentence: bool = false,
 };
 
-// phoneme types
-pub const phPAUSE = 0;
-pub const phSTRESS = 1;
-pub const phVOWEL = 2;
-pub const phLIQUID = 3;
-pub const phSTOP = 4;
-pub const phVSTOP = 5;
-pub const phFRICATIVE = 6;
-pub const phVFRICATIVE = 7;
-pub const phNASAL = 8;
-pub const phVIRTUAL = 9;
-pub const phDELETED = 14;
-pub const phINVALID = 15;
+pub const PhonemeType = @import("../phonemes/table.zig").PhonemeType;
 
 // phoneme flags
 pub const phUNSTRESSED: u32 = 1 << 1;
@@ -577,7 +565,7 @@ pub const Phoneme = struct {
     tone_ph_data: ?*const PhonemeDef = null,
     length: u32 = 0,
     env: u8 = 0,
-    type: u8 = 0,
+    type: PhonemeType = .pause,
     prepause: u8 = 0,
     amp: u8 = 0,
     newword: u8 = 0,

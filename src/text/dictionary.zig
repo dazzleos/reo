@@ -228,7 +228,7 @@ pub fn encodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
         var ix: usize = 1;
         while (ix < nPhonemeTab()) : (ix += 1) {
             const ph = phtab(ix) orelse continue;
-            if (ph.type == types.phINVALID) continue; // this phoneme is not defined for this language
+            if (ph.type == .invalid) continue; // this phoneme is not defined for this language
 
             var count: u5 = 0;
             const mnemonic_word = ph.mnemonic;
@@ -291,7 +291,7 @@ pub fn decodePhonemes(inptr_in: CP, out: []u8) void {
         if (phcode == 255) continue; // indicates unrecognised phoneme
         const ph = phtab(phcode) orelse continue;
 
-        if (ph.type == types.phSTRESS and ph.std_length <= 4 and ph.program == 0) {
+        if (ph.type == .stress and ph.std_length <= 4 and ph.program == 0) {
             if (ph.std_length > 1) decodePut(out, &pos, stress_chars[ph.std_length]);
         } else {
             var mnem = ph.mnemonic;
@@ -375,7 +375,7 @@ pub fn getTranslatedPhonemeString(list: []const types.Phoneme, out: []u8) usize 
 
         if (ph.code != types.phonSWITCH) {
             if ((plist.synthflags & types.SFLAG_LENGTHEN) != 0) writePhMnemonic(&buf, &n, phtab(types.phonLENGTHEN).?, plist);
-            if ((plist.synthflags & types.SFLAG_SYLLABLE) != 0 and plist.type != types.phVOWEL) {
+            if ((plist.synthflags & types.SFLAG_SYLLABLE) != 0 and plist.type != .vowel) {
                 // syllablic consonant
                 writePhMnemonic(&buf, &n, phtab(types.phonSYLLABIC).?, plist);
             }
@@ -490,7 +490,7 @@ pub fn getVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, v
         i += 1;
         const ph = phtab(phcode) orelse continue;
 
-        if (ph.type == types.phSTRESS and ph.program == 0) {
+        if (ph.type == .stress and ph.program == 0) {
             // stress marker, use this for the following vowel
             if (phcode == types.phonSTRESS_PREV) {
                 // primary stress on preceding vowel
@@ -524,7 +524,7 @@ pub fn getVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, v
             continue;
         }
 
-        if (ph.type == types.phVOWEL and (ph.phflags & types.phNONSYLLABIC) == 0) {
+        if (ph.type == .vowel and (ph.phflags & types.phNONSYLLABIC) == 0) {
             vowel_stress[@intCast(count)] = stress;
             if (stress >= types.STRESS_IS_PRIMARY and stress >= max_stress) {
                 primary_posn = count;
@@ -648,7 +648,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
     {
         var pi: usize = 0;
         while (phonetic[pi] != 0) : (pi += 1) {
-            if (pt(phonetic[pi]).type == types.phVOWEL and (pt(phonetic[pi]).phflags & types.phNONSYLLABIC) == 0) {
+            if (pt(phonetic[pi]).type == .vowel and (pt(phonetic[pi]).phflags & types.phNONSYLLABIC) == 0) {
                 var weight: i32 = 0;
                 var lengthened = false;
 
@@ -662,8 +662,8 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
 
                 if (lengthened) pi += 1; // advance over phonLENGTHEN
 
-                if (consonant_types[pt(phonetic[pi + 1]).type] != 0 and
-                    (pt(phonetic[pi + 2]).type != types.phVOWEL or (pt(phonetic[pi + 1]).phflags & types.phLONG) != 0))
+                if (consonant_types[@backingInt(pt(phonetic[pi + 1]).type)] != 0 and
+                    (pt(phonetic[pi + 2]).type != .vowel or (pt(phonetic[pi + 1]).phflags & types.phLONG) != 0))
                 {
                     // followed by two consonants, a long consonant, or consonant and end-of-word
                     weight += 1;
@@ -699,19 +699,19 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
 
                     if ((stressflags & types.S_FINAL_SPANISH) != 0) {
                         // LANG=Spanish, stress on last vowel if the word ends in a consonant other than 'n' or 's'
-                        if (pt(final_ph).type != types.phVOWEL) {
+                        if (pt(final_ph).type != .vowel) {
                             const mnem = pt(final_ph).mnemonic;
 
                             if (tr.translator_name == langCode('a', 'n') or tr.translator_name == langCode('c', 'a')) {
-                                if ((mnem != 's' and mnem != 'n') or pt(final_ph2).type != types.phVOWEL)
+                                if ((mnem != 's' and mnem != 'n') or pt(final_ph2).type != .vowel)
                                     stressed_syllable = vowel_count - 1; // stress on last syllable
                             } else if (tr.translator_name == langCode('i', 'a')) {
-                                if (mnem != 's' or pt(final_ph2).type != types.phVOWEL)
+                                if (mnem != 's' or pt(final_ph2).type != .vowel)
                                     stressed_syllable = vowel_count - 1; // stress on last syllable
                             } else {
-                                if (mnem == 's' and pt(final_ph2).type == types.phNASAL) {
+                                if (mnem == 's' and pt(final_ph2).type == .nasal) {
                                     // -ns  stress remains on penultimate syllable
-                                } else if ((pt(final_ph).type != types.phNASAL and mnem != 's') or pt(final_ph2).type != types.phVOWEL)
+                                } else if ((pt(final_ph).type != .nasal and mnem != 's') or pt(final_ph2).type != .vowel)
                                     stressed_syllable = vowel_count - 1;
                             }
                         }
@@ -773,9 +773,9 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
 
                 stressed_syllable = vowel_count - 3;
                 if (vowel_count < 16) {
-                    if (pt(final_ph).type == types.phVOWEL)
+                    if (pt(final_ph).type == .vowel)
                         stressed_syllable = guess_ru_v[vc]
-                    else if (pt(final_ph).type == types.phSTOP)
+                    else if (pt(final_ph).type == .stop)
                         stressed_syllable = guess_ru_t[vc]
                     else
                         stressed_syllable = guess_ru[vc];
@@ -887,7 +887,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
     {
         // Don't allow stress on a word-final vowel
         // Only do this if there is no suffix phonemes to be added, and if a stress position was not given explicitly
-        if (pt(final_ph).type == types.phVOWEL) {
+        if (pt(final_ph).type == .vowel) {
             vowel_stress[vc - 1] = types.STRESS_IS_UNSTRESSED;
             vowel_stress[vc - 2] = types.STRESS_IS_PRIMARY;
         }
@@ -1001,12 +1001,12 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
     if ((control & 1) == 0) {
         if (phtab(phonetic[p])) |ph0| {
             var ph = ph0;
-            while (ph.type == types.phSTRESS or phonetic[p] == types.phonEND_WORD) {
+            while (ph.type == .stress or phonetic[p] == types.phonEND_WORD) {
                 p += 1;
                 ph = pt(phonetic[p]);
             }
 
-            if ((tr.langopts.vowel_pause & 0x30) != 0 and ph.type == types.phVOWEL) {
+            if ((tr.langopts.vowel_pause & 0x30) != 0 and ph.type == .vowel) {
                 // word starts with a vowel
 
                 if ((tr.langopts.vowel_pause & 0x20) != 0 and vowel_stress[1] >= types.STRESS_IS_PRIMARY)
@@ -1025,9 +1025,9 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
         p += 1;
         const ph = phtab(phcode) orelse continue;
 
-        if (ph.type == types.phPAUSE)
+        if (ph.type == .pause)
             tr.prev_last_stress = 0
-        else if ((ph.type == types.phVOWEL and (ph.phflags & types.phNONSYLLABIC) == 0) or phonetic[p] == types.phonSYLLABIC) {
+        else if ((ph.type == .vowel and (ph.phflags & types.phNONSYLLABIC) == 0) or phonetic[p] == types.phonSYLLABIC) {
             // a vowel, or a consonant followed by a syllabic consonant marker
 
             var v_stress = vowel_stress[v];
@@ -1100,10 +1100,10 @@ pub fn appendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
         if (c >= nPhonemeTab()) continue;
         const t = phtab(c) orelse continue;
 
-        if (t.type == types.phSTRESS) {
+        if (t.type == .stress) {
             if (t.std_length < 4) unstress_mark = true;
         } else {
-            if (t.type == types.phVOWEL) {
+            if (t.type == .vowel) {
                 if ((t.phflags & types.phUNSTRESSED) == 0 and !unstress_mark) {
                     tr.word_stressed_count += 1;
                 }

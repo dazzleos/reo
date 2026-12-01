@@ -277,14 +277,14 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
 
         if ((p.synthflags & types.SFLAG_EMBEDDED) != 0) doEmbedded2(&embedded_ix);
 
-        var typ: i32 = p.type;
-        if ((p.synthflags & types.SFLAG_SYLLABLE) != 0) typ = types.phVOWEL;
+        var typ: types.PhonemeType = p.type;
+        if ((p.synthflags & types.SFLAG_SYLLABLE) != 0) typ = .vowel;
 
         switch (typ) {
-            types.phPAUSE => last_pitch = 0,
-            types.phSTOP => {
+            .pause => last_pitch = 0,
+            .stop => {
                 last_pitch = 0;
-                if (prev.type == types.phFRICATIVE) {
+                if (prev.type == .fricative) {
                     p.prepause = 25;
                 } else if (g.more_syllables > 0 or stress < 4) {
                     p.prepause = 48;
@@ -292,7 +292,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                     p.prepause = 60;
                 }
 
-                if (prev.type == types.phSTOP) p.prepause = 60;
+                if (prev.type == .stop) p.prepause = 60;
 
                 if ((lo.word_gap & 0x10) != 0 and p.newword != 0) p.prepause = 60;
 
@@ -300,44 +300,44 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
 
                 if ((p.synthflags & types.SFLAG_LENGTHEN) != 0) p.prepause = u8of(@as(i32, p.prepause) + lo.long_stop);
             },
-            types.phVFRICATIVE, types.phFRICATIVE => {
+            .vfricative, .fricative => {
                 if (p.newword != 0) {
-                    if (prev.type == types.phVOWEL and (phflags(p) & types.phNOPAUSE) != 0) {} else p.prepause = 15;
+                    if (prev.type == .vowel and (phflags(p) & types.phNOPAUSE) != 0) {} else p.prepause = 15;
                 }
 
-                if (next.type == types.phPAUSE and prev.type == types.phNASAL and (phflags(p) & types.phVOICELESS) == 0)
+                if (next.type == .pause and prev.type == .nasal and (phflags(p) & types.phVOICELESS) == 0)
                     p.prepause = 25;
 
                 if ((phflags(prev) & types.phBRKAFTER) != 0) p.prepause = 30;
 
                 if ((lo.word_gap & 0x10) != 0 and p.newword != 0) p.prepause = 30;
 
-                if ((phflags(p) & types.phSIBILANT) != 0 and next.type == types.phSTOP and next.newword == 0) {
-                    if (prev.type == types.phVOWEL) {
+                if ((phflags(p) & types.phSIBILANT) != 0 and next.type == .stop and next.newword == 0) {
+                    if (prev.type == .vowel) {
                         p.length = 200; // ?? should do this if it's from a prefix
                     } else {
                         p.length = 150;
                     }
                 } else p.length = 256;
 
-                if (typ == types.phVFRICATIVE) {
-                    if (next.type == types.phVOWEL) pre_voiced = true;
-                    if (prev.type == types.phVOWEL or prev.type == types.phLIQUID)
+                if (typ == .vfricative) {
+                    if (next.type == .vowel) pre_voiced = true;
+                    if (prev.type == .vowel or prev.type == .liquid)
                         p.length = (255 + prev.length) / 2;
                 }
             },
-            types.phVSTOP => {
-                if (prev.type == types.phVFRICATIVE or prev.type == types.phFRICATIVE or (phflags(prev) & types.phSIBILANT) != 0 or prev.type == types.phLIQUID)
+            .vstop => {
+                if (prev.type == .vfricative or prev.type == .fricative or (phflags(prev) & types.phSIBILANT) != 0 or prev.type == .liquid)
                     p.prepause = 30;
 
-                if (next.type == types.phVOWEL or next.type == types.phLIQUID) {
-                    if (next.type == types.phVOWEL or next.newword == 0) pre_voiced = true;
+                if (next.type == .vowel or next.type == .liquid) {
+                    if (next.type == .vowel or next.newword == 0) pre_voiced = true;
 
                     p.prepause = 40;
 
-                    if (prev.type == types.phVOWEL) {
+                    if (prev.type == .vowel) {
                         p.prepause = 0; // use murmur instead to link from the preceding vowel
-                    } else if (prev.type == types.phPAUSE) {
+                    } else if (prev.type == .pause) {
                         // reduce by the length of the preceding pause
                         if (prev.length < p.prepause) {
                             p.prepause -= @intCast(prev.length);
@@ -345,43 +345,43 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                             p.prepause = 0;
                         }
                     } else if (p.newword == 0) {
-                        if (prev.type == types.phLIQUID) p.prepause = 20;
-                        if (prev.type == types.phNASAL) p.prepause = 12;
+                        if (prev.type == .liquid) p.prepause = 20;
+                        if (prev.type == .nasal) p.prepause = 12;
 
-                        if (prev.type == types.phSTOP and (phflags(prev) & types.phVOICELESS) == 0)
+                        if (prev.type == .stop and (phflags(prev) & types.phVOICELESS) == 0)
                             p.prepause = 0;
                     }
                 }
                 if ((lo.word_gap & 0x10) != 0 and p.newword != 0 and p.prepause < 20)
                     p.prepause = 20;
             },
-            types.phLIQUID, types.phNASAL => {
+            .liquid, .nasal => {
                 p.amp = tr.stress_amps[0]; // unless changed later
                 p.length = 256; //  TEMPORARY
 
                 if (p.newword != 0) {
-                    if (prev.type == types.phLIQUID) p.prepause = 25;
-                    if (prev.type == types.phVOWEL) {
+                    if (prev.type == .liquid) p.prepause = 25;
+                    if (prev.type == .vowel) {
                         if ((phflags(p) & types.phNOPAUSE) == 0) p.prepause = 12;
                     }
                 }
 
-                if (next.type == types.phVOWEL) {
+                if (next.type == .vowel) {
                     pre_sonorant = true;
                 } else {
                     p.pitch2 = u8of(last_pitch);
 
-                    if (prev.type == types.phVOWEL or prev.type == types.phLIQUID) {
+                    if (prev.type == .vowel or prev.type == .liquid) {
                         p.length = prev.length;
 
-                        if (p.type == types.phLIQUID) p.length = lengthOf(g.len_speeds[0]);
+                        if (p.type == .liquid) p.length = lengthOf(g.len_speeds[0]);
 
-                        if (next.type == types.phVSTOP) p.length = (p.length * 160) / 100;
-                        if (next.type == types.phVFRICATIVE) p.length = (p.length * 120) / 100;
+                        if (next.type == .vstop) p.length = (p.length * 160) / 100;
+                        if (next.type == .vfricative) p.length = (p.length * 120) / 100;
                     } else {
                         var ix2 = ix;
                         while (ix2 < n) : (ix2 += 1) {
-                            if (list[ix2].type == types.phVOWEL) {
+                            if (list[ix2].type == .vowel) {
                                 p.pitch2 = list[ix2].pitch2;
                                 break;
                             }
@@ -394,7 +394,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                     pre_voiced = false;
                 }
             },
-            types.phVOWEL => {
+            .vowel => {
                 var min_drop: i32 = 0;
                 var next2 = &list[ix + 2];
                 var next3 = &list[ix + 3];
@@ -420,7 +420,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                 var end_of_clause: i32 = 0;
                 var j = ix + 1;
                 while (list[j].newword == 0) : (j += 1) {
-                    if (list[j].type == types.phVOWEL and (phflags(&list[j]) & types.phNONSYLLABIC) == 0)
+                    if (list[j].type == .vowel and (phflags(&list[j]) & types.phNONSYLLABIC) == 0)
                         g.more_syllables += 1;
 
                     if (list[j].ph.?.code == types.phonPAUSE_CLAUSE) end_of_clause = 2;
@@ -432,7 +432,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                     end_of_clause = 2;
 
                 // calc length modifier
-                if (next.ph.?.code == types.phonPAUSE_VSHORT and next2.type == types.phPAUSE) {
+                if (next.ph.?.code == types.phonPAUSE_VSHORT and next2.type == .pause) {
                     // if PAUSE_VSHORT is followed by a pause, then use that
                     next = next2;
                     next2 = next3;
@@ -456,7 +456,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                 } else {
                     length_mod = g.length_mods[next2type * 10 + next.ph.?.length_mod];
 
-                    if (next.type == types.phNASAL and (next2.type == types.phSTOP or next2.type == types.phVSTOP) and (phflags(next3) & types.phVOICELESS) != 0)
+                    if (next.type == .nasal and (next2.type == .stop or next2.type == .vstop) and (phflags(next3) & types.phVOICELESS) != 0)
                         length_mod -= 15;
                 }
 
@@ -507,7 +507,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
 
                 length_mod = @divTrunc(length_mod, 128);
 
-                if (p.type != types.phVOWEL) {
+                if (p.type != .vowel) {
                     length_mod = 256; // syllabic consonant
                     min_drop = 16;
                 }
@@ -546,20 +546,20 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                     prev.length = lengthOf(length_mod);
 
                     prev.amp = p.amp;
-                    if (prev.type != types.phLIQUID and prev.amp > 18) prev.amp = 18;
+                    if (prev.type != .liquid and prev.amp > 18) prev.amp = 18;
                 }
 
                 // vowel & post-vocalic part
                 next.synthflags &= ~@as(u16, types.SFLAG_SEQCONTINUE);
-                if (next.type == types.phNASAL and next2.type != types.phVOWEL)
+                if (next.type == .nasal and next2.type != .vowel)
                     next.synthflags |= types.SFLAG_SEQCONTINUE;
 
-                if (next.type == types.phLIQUID) {
+                if (next.type == .liquid) {
                     next.synthflags |= types.SFLAG_SEQCONTINUE;
 
-                    if (next2.type == types.phVOWEL) next.synthflags &= ~@as(u16, types.SFLAG_SEQCONTINUE);
+                    if (next2.type == .vowel) next.synthflags &= ~@as(u16, types.SFLAG_SEQCONTINUE);
 
-                    if (next2.type != types.phVOWEL) {
+                    if (next2.type != .vowel) {
                         if (next.ph.?.mnemonic == ('/' * 256 + 'r'))
                             next.synthflags &= ~@as(u16, types.SFLAG_SEQCONTINUE);
                     }

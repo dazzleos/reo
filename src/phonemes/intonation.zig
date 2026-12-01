@@ -27,7 +27,7 @@ const Syllable = struct {
     stress: u8 = 0,
     env: u8 = 0,
     flags: u8 = 0, // bit 0=pitch rising, bit1=emphasized, bit2=end of clause
-    nextph_type: u8 = 0,
+    nextph_type: types.PhonemeType = .pause,
     pitch1: u8 = 0,
     pitch2: u8 = 0,
 };
