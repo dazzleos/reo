@@ -166,7 +166,7 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAt
 
 /// word1 is terminated by space (0x20) character
 ///
-/// Returns the dictionary flags (plus FLAG_WAS_UNPRONOUNCABLE etc.) of the word.
+/// Returns the dictionary attributes (plus was_unpronouncable etc.) of the word.
 /// `any_stressed_words` is only tested for being non-null (as in C).
 pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.WordTab, wtab_remaining_in: i32, word_out: ?[*]u8, any_stressed_words: ?*const bool, word_phonemes: []u8) defs.DictAttributes {
     var ix: usize = 0;

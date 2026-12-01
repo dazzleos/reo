@@ -2151,7 +2151,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *def
                 continue;
             }
         }
-        // FLAG_NATIVE: only one translator, so it always matches
+        // native: only one translator, so it always matches
         if (dictionary_flags.alt2) {
             // language specific
             if (tr.translator_name == langCode('h', 'u') and !tr.prev_dict_flags.attrs.alt1) continue;
