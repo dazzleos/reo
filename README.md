@@ -58,7 +58,7 @@ synthesised before the next is read. From the command line:
   definitions), `list` (building the list), `program` (phoneme programs),
   `intonation` (pitch) and `lengths`.
 - `src/synth/`: phonemes to samples: `commands` turns the phoneme list into
-  commands for `generator`, the formant synthesiser.
+  commands for `generator`, the formant synthesiser, with the `voice`.
 - `tools/`: the `speak` command line, and tools for checking against eSpeak
   NG: `phonemes`, `phl`, `speak-bench`.
 
