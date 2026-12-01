@@ -386,7 +386,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                 return 0;
             }
 
-            found = numbers.TranslateNumber(tr, word1, &phonemes, N_WORD_PHONEMES, &dictionary_flags, wtab, wtab_remaining, 0) != 0;
+            found = numbers.TranslateNumber(tr, word1, &phonemes, N_WORD_PHONEMES, &dictionary_flags, wtab, wtab_remaining) != 0;
         }
 
         if (!found and (wflags & defs.FLAG_UPPERS) != defs.FLAG_FIRST_UPPER) {
@@ -464,7 +464,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             length = 0;
             while (wordx[@intCast(length)] != ' ') length += 1;
         }
-        numbers.SetSpellingStress(tr, &unpron_phonemes, 0, posn);
+        numbers.SetSpellingStress(&unpron_phonemes, 0, posn);
 
         // anything left ?
         if (wordx[0] != ' ') {
@@ -936,7 +936,7 @@ fn SpeakIndividualLetters(tr: *Translator, word_in: CP, phonemes: [*]u8, spell_w
             return null;
         }
     }
-    numbers.SetSpellingStress(tr, phonemes, spell_word, posn);
+    numbers.SetSpellingStress(phonemes, spell_word, posn);
     return word;
 }
 
