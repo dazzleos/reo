@@ -79,9 +79,9 @@ pub fn dumpPhl(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out: *
         while (ix < n + 3 and ix <= types.max_phoneme_list) : (ix += 1) {
             const p = &tr.phoneme_list[ix];
             try appendFmt(gpa, out, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
-                ix,       p.synthflags, p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
-                p.length, p.env,        p.type,                      p.prepause,    p.amp,      p.newword,    p.pitch1,
-                p.pitch2, p.std_length, if (p.ph) |q| q.code else 0,
+                ix,       p.synthflags.bits(), p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
+                p.length, p.env,               p.type,                      p.prepause,    p.amp,      p.newword,    p.pitch1,
+                p.pitch2, p.std_length,        if (p.ph) |q| q.code else 0,
             });
         }
         if (reader.eof(tr)) break;

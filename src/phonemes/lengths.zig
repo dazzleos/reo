@@ -275,10 +275,10 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
 
         var next = &list[ix + 1];
 
-        if ((p.synthflags & types.sflag_embedded) != 0) doEmbedded2(synth, tr, &embedded_ix);
+        if (p.synthflags.embedded) doEmbedded2(synth, tr, &embedded_ix);
 
         var typ: types.PhonemeType = p.type;
-        if ((p.synthflags & types.sflag_syllable) != 0) typ = .vowel;
+        if (p.synthflags.syllable) typ = .vowel;
 
         switch (typ) {
             .pause => last_pitch = 0,
@@ -298,7 +298,7 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
 
                 if ((phflags(p) & types.ph_lengthenstop) != 0) p.prepause +%= 30;
 
-                if ((p.synthflags & types.sflag_lengthen) != 0) p.prepause = u8of(@as(i32, p.prepause) + lo.long_stop);
+                if (p.synthflags.lengthen) p.prepause = u8of(@as(i32, p.prepause) + lo.long_stop);
             },
             .vfricative, .fricative => {
                 if (p.newword != 0) {
@@ -550,18 +550,18 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
                 }
 
                 // vowel & post-vocalic part
-                next.synthflags &= ~@as(u16, types.sflag_seqcontinue);
+                next.synthflags.seqcontinue = false;
                 if (next.type == .nasal and next2.type != .vowel)
-                    next.synthflags |= types.sflag_seqcontinue;
+                    next.synthflags.seqcontinue = true;
 
                 if (next.type == .liquid) {
-                    next.synthflags |= types.sflag_seqcontinue;
+                    next.synthflags.seqcontinue = true;
 
-                    if (next2.type == .vowel) next.synthflags &= ~@as(u16, types.sflag_seqcontinue);
+                    if (next2.type == .vowel) next.synthflags.seqcontinue = false;
 
                     if (next2.type != .vowel) {
                         if (next.ph.?.mnemonic == ('/' * 256 + 'r'))
-                            next.synthflags &= ~@as(u16, types.sflag_seqcontinue);
+                            next.synthflags.seqcontinue = false;
                     }
                 }
 

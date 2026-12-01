@@ -127,7 +127,7 @@ fn stressCondition(tr: ?*translator.Translator, cur: *const Phoneme, next: ?*con
     var stress_level: i32 = pl.stresslevel & 0xf;
 
     if (tr) |t| {
-        if ((control & 1) != 0 and (cur.synthflags & types.sflag_dictionary) != 0 and (t.langopts.param[types.lopt_reduce] & 1) == 0) {
+        if ((control & 1) != 0 and cur.synthflags.dictionary and (t.langopts.param[types.lopt_reduce] & 1) == 0) {
             // change phoneme.  Don't change phonemes which are given for the word in the dictionary.
             return false;
         }
@@ -316,7 +316,7 @@ fn interpretCondition(tr: ?*translator.Translator, control: u32, list: []Phoneme
                 types.stress_is_secondary,
                 types.stress_is_primary,
                 => return stressCondition(tr, cur, next_ptr, data, 0),
-                isBreak => return ph.type == .pause or (list[this_ix].synthflags & types.sflag_next_pause) != 0,
+                isBreak => return ph.type == .pause or list[this_ix].synthflags.next_pause,
                 isWordStart => return cur.sourceix != 0,
                 isWordEnd => {
                     // a phoneme from another table (NULL ph) after a phoneme-table
@@ -358,7 +358,7 @@ fn interpretCondition(tr: ?*translator.Translator, control: u32, list: []Phoneme
                 isVoiced => return ph.type == .vowel or ph.type == .liquid or (ph.phflags & types.ph_voiced) != 0,
                 isFirstVowel => return !pv and countVowelPosition(list, ix) == 1,
                 isSecondVowel => return !pv and countVowelPosition(list, ix) == 2,
-                isTranslationGiven => return (cur.synthflags & types.sflag_dictionary) != 0,
+                isTranslationGiven => return cur.synthflags.dictionary,
                 else => {},
             },
             else => {},

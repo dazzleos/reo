@@ -859,7 +859,7 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
     while (ix < (n_phoneme_list - 1)) : (ix += 1) {
         const p = &list[ux(ix)];
         syllable_tab[ux(ix)].flags = 0;
-        if ((p.synthflags & types.sflag_syllable) != 0) {
+        if (p.synthflags.syllable) {
             syllable_tab[ux(n_st)].env = PITCHfall;
             syllable_tab[ux(n_st)].nextph_type = list[ux(ix + 1)].type;
             syllable_tab[ux(n_st)].stress = p.stresslevel;
@@ -982,7 +982,7 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
         const p = &list[ux(ix)];
         p.stresslevel = syllable_tab[ux(st_ix)].stress;
 
-        if ((p.synthflags & types.sflag_syllable) != 0) {
+        if (p.synthflags.syllable) {
             const syl = &syllable_tab[ux(st_ix)];
 
             p.pitch1 = syl.pitch1;

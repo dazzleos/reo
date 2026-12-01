@@ -250,9 +250,9 @@ pub fn dumpPhl(speaker: *Speaker, gpa: std.mem.Allocator, text: []const u8, out:
         try out.appendSlice(gpa, try std.fmt.bufPrint(&buf, "clause {d}\n", .{k}));
         for (clause.padded, 0..) |ph, ix| {
             try out.appendSlice(gpa, try std.fmt.bufPrint(&buf, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
-                ix,        ph.synthflags, ph.phcode,                    ph.stresslevel, ph.sourceix, ph.wordstress, ph.tone_ph,
-                ph.length, ph.env,        ph.type,                      ph.prepause,    ph.amp,      ph.newword,    ph.pitch1,
-                ph.pitch2, ph.std_length, if (ph.ph) |q| q.code else 0,
+                ix,        ph.synthflags.bits(), ph.phcode,                    ph.stresslevel, ph.sourceix, ph.wordstress, ph.tone_ph,
+                ph.length, ph.env,               ph.type,                      ph.prepause,    ph.amp,      ph.newword,    ph.pitch1,
+                ph.pitch2, ph.std_length,        if (ph.ph) |q| q.code else 0,
             }));
         }
     }

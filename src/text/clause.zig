@@ -184,7 +184,7 @@ fn setPlist2(p: *types.Phoneme, phcode: u8) void {
     p.phcode = phcode;
     p.stresslevel = 0;
     p.tone_ph = 0;
-    p.synthflags = 0; // (embedded_flag)
+    p.synthflags = .{}; // (embedded_flag)
     p.sourceix = 0;
 }
 
@@ -278,7 +278,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
     var next_stress: i32 = 1;
     var next_tone: u8 = 0;
     var srcix: u16 = 0;
-    var found_dict_flag: u16 = 0;
+    var found_dict_flag: types.SynthFlags = .{};
     var max_stress: i32 = -1;
     var max_stress_ix: usize = 0;
     var prev_vowel: i32 = -1;
@@ -378,8 +378,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
     srcix = 0;
     max_stress = -1;
 
-    found_dict_flag = 0;
-    if (flags.found and !flags.textmode) found_dict_flag = types.sflag_dictionary;
+    found_dict_flag = .{ .dictionary = flags.found and !flags.textmode };
 
     // Each iteration may require up to 1 phoneme
     // and after this loop we may require up to 7 phonemes
@@ -442,7 +441,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
             tr.ph_list2[n].phcode = ph_code;
             tr.ph_list2[n].stresslevel = 0;
             tr.ph_list2[n].sourceix = 0;
-            tr.ph_list2[n].synthflags = 0;
+            tr.ph_list2[n].synthflags = .{};
             tr.ph_list2[n].tone_ph = p[0];
             tr.n_ph_list2 += 1;
             phoneme_table.selectPhonemeTable(p[0]);
@@ -464,10 +463,10 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
         } else if (ph_code == types.phon_syllabic) {
             // mark the previous phoneme as a syllabic consonant
             prev_vowel = @as(i32, @intCast(n)) - 1;
-            tr.ph_list2[toUsize(prev_vowel)].synthflags |= types.sflag_syllable;
+            tr.ph_list2[toUsize(prev_vowel)].synthflags.syllable = true;
             tr.ph_list2[toUsize(prev_vowel)].stresslevel = @intCast(next_stress);
         } else if (ph_code == types.phon_lengthen) {
-            tr.ph_list2[n - 1].synthflags |= types.sflag_lengthen;
+            tr.ph_list2[n - 1].synthflags.lengthen = true;
         } else if (ph_code == types.phon_end_word) {
             // a || symbol in a phoneme string was used to indicate a word boundary
             // Don't add this phoneme to the list, but make sure the next phoneme has
@@ -493,7 +492,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
                     tr.ph_list2[n - 1].stresslevel = @intCast(stress); // set stress for previous consonant
                 }
 
-                tr.ph_list2[n].synthflags |= types.sflag_syllable;
+                tr.ph_list2[n].synthflags.syllable = true;
                 prev_vowel = @intCast(n);
 
                 if (stress > max_stress) {
@@ -507,7 +506,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
             } else {
                 if (first_phoneme and tr.prev_dict_flags.attrs.doubling) {
                     // double the initial consonant if the previous word is marked with a flag
-                    tr.ph_list2[n].synthflags |= types.sflag_lengthen;
+                    tr.ph_list2[n].synthflags.lengthen = true;
                 }
             }
 
@@ -534,7 +533,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
 
     if (flags.stress_end2) {
         // this's word's stress could be increased later
-        tr.ph_list2[max_stress_ix].synthflags |= types.sflag_promote_stress;
+        tr.ph_list2[max_stress_ix].synthflags.promote_stress = true;
     }
 
     tr.prev_dict_flags.attrs = @bitCast(flags);
@@ -1426,7 +1425,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         p2.phcode = types.phon_pause;
         p2.stresslevel = 0;
         p2.sourceix = @bitCast(@as(i16, @truncate(source_index)));
-        p2.synthflags = 0;
+        p2.synthflags = .{};
     }
     tr.n_ph_list2 += 2;
 

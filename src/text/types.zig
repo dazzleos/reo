@@ -587,14 +587,33 @@ pub const stress_is_secondary = 3;
 pub const stress_is_primary = 4;
 pub const stress_is_priority = 5;
 
-pub const sflag_seqcontinue = 0x01;
-pub const sflag_embedded = 0x02;
-pub const sflag_syllable = 0x04;
-pub const sflag_lengthen = 0x08;
-pub const sflag_dictionary = 0x10;
-pub const sflag_switched_lang = 0x20;
-pub const sflag_promote_stress = 0x40;
-pub const sflag_next_pause = 0x2000;
+/// How a phoneme of a clause is to be synthesised.
+pub const SynthFlags = packed struct(u16) {
+    /// the next phoneme continues this one's formant sequence
+    seqcontinue: bool = false,
+    /// embedded commands come before this phoneme
+    embedded: bool = false,
+    /// a syllabic consonant
+    syllable: bool = false,
+    lengthen: bool = false,
+    /// the word's pronunciation came from the dictionary
+    dictionary: bool = false,
+    switched_lang: bool = false,
+    promote_stress: bool = false,
+    _unused7: u6 = 0,
+    /// a pause follows
+    next_pause: bool = false,
+    _unused14: u2 = 0,
+
+    pub fn bits(f: SynthFlags) u16 {
+        return @bitCast(f);
+    }
+};
+
+comptime {
+    std.debug.assert(@as(u16, @bitCast(SynthFlags{ .promote_stress = true })) == 0x40);
+    std.debug.assert(@as(u16, @bitCast(SynthFlags{ .next_pause = true })) == 0x2000);
+}
 
 pub const phlist_start_of_word = 1;
 pub const phlist_end_of_clause = 2;
@@ -607,7 +626,7 @@ pub const max_phoneme_list = 1000;
 /// `ph` is the phoneme code's table entry; `tone_ph_data` is resolved by the
 /// front end while the word's phoneme table is active.
 pub const Phoneme = struct {
-    synthflags: u16 = 0,
+    synthflags: SynthFlags = .{},
     phcode: u8 = 0,
     stresslevel: u8 = 0,
     sourceix: u16 = 0,

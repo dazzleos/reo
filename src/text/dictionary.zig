@@ -367,7 +367,7 @@ pub fn getTranslatedPhonemeString(list: []const types.Phoneme, out: []u8) usize 
             n += 1;
         }
 
-        if ((plist.synthflags & types.sflag_syllable) != 0) {
+        if (plist.synthflags.syllable) {
             var stress = plist.stresslevel;
             if (stress > 1) {
                 if (stress > types.stress_is_priority) stress = types.stress_is_priority;
@@ -379,8 +379,8 @@ pub fn getTranslatedPhonemeString(list: []const types.Phoneme, out: []u8) usize 
         writePhMnemonic(&buf, &n, ph, plist);
 
         if (ph.code != types.phon_switch) {
-            if ((plist.synthflags & types.sflag_lengthen) != 0) writePhMnemonic(&buf, &n, phtab(types.phon_lengthen).?, plist);
-            if ((plist.synthflags & types.sflag_syllable) != 0 and plist.type != .vowel) {
+            if (plist.synthflags.lengthen) writePhMnemonic(&buf, &n, phtab(types.phon_lengthen).?, plist);
+            if (plist.synthflags.syllable and plist.type != .vowel) {
                 // syllablic consonant
                 writePhMnemonic(&buf, &n, phtab(types.phon_syllabic).?, plist);
             }
