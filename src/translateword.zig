@@ -936,6 +936,19 @@ fn SpeakIndividualLetters(tr: *Translator, word_in: CP, phonemes: [*]u8, spell_w
     return word;
 }
 
+/// Stand-in for translating a word in another language (only English is
+/// ported): name each letter as an unknown character of its alphabet.
+pub fn SpellForeignWord(tr: *Translator, word_in: CP, phonemes: [*]u8) void {
+    var word = word_in;
+    var posn: i32 = 0;
+    phonemes[0] = 0;
+    while (word[0] != ' ' and word[0] != 0) {
+        word += TranslateLetter(tr, word, phonemes, 8 | @as(i32, @intFromBool(posn > 0)));
+        posn += 1;
+    }
+    numbers.SetSpellingStress(phonemes, 0, posn);
+}
+
 const hex_letters = [6][:0]const u8{ "'e:j", "b'i:", "s'i:", "d'i:", "'i:", "'ef" };
 const letter_modifiers = [4]?[:0]const u8{ null, "_sub", "_sup", null };
 // unicode ranges for non-ascii digits 0-9 (these must be in ascending order)
@@ -951,6 +964,10 @@ const number_ranges = [_]i32{
 /// control bit 0:  a non-initial letter in a word
 ///         bit 1:  say 'capital'
 ///         bit 2:  say character code for unknown letters
+/// control bit 0: a non-initial letter in a word
+///         bit 1: say 'capital'
+///         bit 2: say character code for unknown letters
+///         bit 3: a letter of another language is an unknown letter
 pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: [*]u8, control: i32) usize {
     var letter: i32 = 0;
     var capital: [30]u8 = @splat(0);
@@ -959,9 +976,7 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: [*]u8, control: i32)
     var hexbuf: [12]u8 = @splat(0);
     const pause_string = [2]u8{ defs.phonPAUSE, 0 };
 
-    // The alphabet (AlphabetFromChar) is always null and there is no
-    // translator3, so the alphabet name and other-language parts are omitted.
-    const ph_alphabet = [1]u8{0};
+    var ph_alphabet: [80]u8 = @splat(0);
 
     const n_bytes = util.utf8_in(&letter, word);
     // next byte as a (signed) C char
@@ -996,8 +1011,11 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: [*]u8, control: i32)
     }
 
     if (ph_buf[0] == defs.phonSWITCH) {
-        cstrcpy(phonemes, &ph_buf);
-        return 0;
+        if ((control & 8) == 0) {
+            cstrcpy(phonemes, &ph_buf);
+            return 0;
+        }
+        ph_buf[0] = 0; // that language is not available: an unknown letter
     }
 
     if (ph_buf[0] == 0) {
@@ -1008,36 +1026,75 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: [*]u8, control: i32)
         }
     }
 
+    var al_offset: u32 = 0;
+    var al_flags: u8 = 0;
+    const alphabet = util.AlphabetFromChar(@intCast(letter));
+    if (alphabet) |a| {
+        al_offset = a.offset;
+        al_flags = a.flags;
+    }
+
+    // speak the name of the alphabet (current_alphabet is always null in C)
+    if (alphabet != null and (al_flags & util.AL_DONT_NAME) == 0 and al_offset != 0) {
+        // if English has no name for it either, nothing is said
+        _ = dict.Lookup(tr, alphabet.?.name.ptr, &ph_alphabet, ph_alphabet.len);
+    }
+
     // caution: SetWordStress() etc don't expect phonSWITCH + phoneme table number
+
+    // (A letter of an alphabet with its own language would be named by that
+    // language here; only English is ported, so it is treated as unknown.)
 
     if (ph_buf[0] == 0) {
         // character name not found
-        // (al_flags == 0, so symbols are allowed and the character code is spoken)
-        if (util.iswalpha(@intCast(letter)))
-            _ = dict.Lookup(tr, "_?A", &ph_buf, ph_buf.len);
+        var speak_letter_number = true;
+        if ((al_flags & util.AL_NO_SYMBOL) == 0) {
+            if (util.iswalpha(@intCast(letter)))
+                _ = dict.Lookup(tr, "_?A", &ph_buf, ph_buf.len);
 
-        if (ph_buf[0] == 0 and !util.iswspace(@intCast(letter)))
-            _ = dict.Lookup(tr, "_??", &ph_buf, ph_buf.len);
+            if (ph_buf[0] == 0 and !util.iswspace(@intCast(letter)))
+                _ = dict.Lookup(tr, "_??", &ph_buf, ph_buf.len);
 
-        if (ph_buf[0] == 0)
-            _ = dict.EncodePhonemes("l'et@", &ph_buf, null);
-
-        // speak the hexadecimal number of the character code
-        const hex = std.fmt.bufPrint(&hexbuf, "{x}", .{@as(u32, @intCast(letter))}) catch unreachable;
-        hexbuf[hex.len] = 0;
-
-        var pbuf: [*]u8 = &ph_buf;
-        for (hex) |hc| {
-            pbuf += util.strlen(pbuf);
-            pbuf[0] = defs.phonPAUSE_VSHORT;
-            pbuf += 1;
-            numbers.LookupLetter(tr, hc, 0, pbuf, ph_buf.len - (@intFromPtr(pbuf) - @intFromPtr(&ph_buf)), 1);
-            if ((pbuf[0] == 0 or pbuf[0] == defs.phonSWITCH) and hc >= 'a') {
-                // This language has no translation for 'a' to 'f', speak English names using base phonemes
-                _ = dict.EncodePhonemes(hex_letters[hc - 'a'].ptr, pbuf, null);
-            }
+            if (ph_buf[0] == 0)
+                _ = dict.EncodePhonemes("l'et@", &ph_buf, null);
         }
-        cstrcpy(pbuf + util.strlen(pbuf), &pause_string);
+
+        if ((control & 4) == 0 and (al_flags & util.AL_NOT_CODE) != 0) {
+            // don't speak the character code number, unless we want full details of this character
+            speak_letter_number = false;
+        }
+
+        if (speak_letter_number) {
+            var hex: []const u8 = undefined;
+            if (al_offset == 0x2800) {
+                // braille dots symbol, list the numbered dots
+                var n: usize = 0;
+                for (0..8) |ix| {
+                    if ((letter & (@as(i32, 1) << @intCast(ix))) != 0) {
+                        hexbuf[n] = '1' + @as(u8, @intCast(ix));
+                        n += 1;
+                    }
+                }
+                hex = hexbuf[0..n];
+            } else {
+                // speak the hexadecimal number of the character code
+                hex = std.fmt.bufPrint(&hexbuf, "{x}", .{@as(u32, @intCast(letter))}) catch unreachable;
+            }
+            hexbuf[hex.len] = 0;
+
+            var pbuf: [*]u8 = &ph_buf;
+            for (hex) |hc| {
+                pbuf += util.strlen(pbuf);
+                pbuf[0] = defs.phonPAUSE_VSHORT;
+                pbuf += 1;
+                numbers.LookupLetter(tr, hc, 0, pbuf, ph_buf.len - (@intFromPtr(pbuf) - @intFromPtr(&ph_buf)), 1);
+                if ((pbuf[0] == 0 or pbuf[0] == defs.phonSWITCH) and hc >= 'a') {
+                    // This language has no translation for 'a' to 'f', speak English names using base phonemes
+                    _ = dict.EncodePhonemes(hex_letters[hc - 'a'].ptr, pbuf, null);
+                }
+            }
+            cstrcpy(pbuf + util.strlen(pbuf), &pause_string);
+        }
     }
 
     const len = util.strlen(phonemes);
@@ -1158,7 +1215,10 @@ pub fn Unpronouncable(tr: *Translator, word: [*]u8, posn: i32) bool {
         return false; // so we can re-translate the word as English
     }
 
-    // AlphabetFromChar() is always null: the character is in our alphabet
+    if (util.AlphabetFromChar(@bitCast(c)) != null) {
+        // Character is not in our alphabet
+        return false;
+    }
 
     if (tr.langopts.param[defs.LOPT_UNPRONOUNCABLE] == 1)
         return false;

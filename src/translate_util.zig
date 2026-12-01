@@ -181,6 +181,72 @@ pub fn IsEmojiTag(c: u32) bool {
     return c >= 0xe0020 and c <= 0xe007f;
 }
 
+pub const AL_DONT_NAME = 0x01; // don't speak the alphabet name
+pub const AL_NOT_LETTERS = 0x02; // don't use the language for speaking letters
+pub const AL_WORDS = 0x04; // use the language to speak words
+pub const AL_NOT_CODE = 0x08; // don't speak the character code
+pub const AL_NO_SYMBOL = 0x10; // don't repeat "symbol" or "character"
+pub const AL_IDEOGRAPHS = 0x20; // split this alphabet into individual dictionary words
+
+pub const Alphabet = struct {
+    name: [:0]const u8,
+    offset: u32,
+    range_min: u32,
+    range_max: u32,
+    /// language used for words in this alphabet (0: none, spelled in English)
+    language: u32,
+    flags: u8,
+};
+
+fn L(a: u8, b: u8) u32 {
+    return (@as(u32, a) << 8) | b;
+}
+
+/// tr_languages.c alphabets[], in ascending unicode order
+pub const alphabets = [_]Alphabet{
+    .{ .name = "_el", .offset = 0x380, .range_min = 0x380, .range_max = 0x3ff, .language = L('e', 'l'), .flags = AL_DONT_NAME | AL_NOT_LETTERS | AL_WORDS },
+    .{ .name = "_cyr", .offset = 0x420, .range_min = 0x400, .range_max = 0x52f, .language = 0, .flags = 0 },
+    .{ .name = "_hy", .offset = 0x530, .range_min = 0x530, .range_max = 0x58f, .language = L('h', 'y'), .flags = AL_WORDS },
+    .{ .name = "_he", .offset = 0x590, .range_min = 0x590, .range_max = 0x5ff, .language = L('h', 'e'), .flags = 0 },
+    .{ .name = "_ar", .offset = 0x600, .range_min = 0x600, .range_max = 0x6ff, .language = L('a', 'r'), .flags = AL_WORDS },
+    .{ .name = "_syc", .offset = 0x700, .range_min = 0x700, .range_max = 0x74f, .language = 0, .flags = 0 },
+    .{ .name = "_hi", .offset = 0x900, .range_min = 0x900, .range_max = 0x97f, .language = L('h', 'i'), .flags = AL_WORDS },
+    .{ .name = "_bn", .offset = 0x980, .range_min = 0x980, .range_max = 0x9ff, .language = L('b', 'n'), .flags = AL_WORDS },
+    .{ .name = "_gur", .offset = 0xa00, .range_min = 0xa00, .range_max = 0xa7f, .language = L('p', 'a'), .flags = AL_WORDS },
+    .{ .name = "_gu", .offset = 0xa80, .range_min = 0xa80, .range_max = 0xaff, .language = L('g', 'u'), .flags = AL_WORDS },
+    .{ .name = "_or", .offset = 0xb00, .range_min = 0xb00, .range_max = 0xb7f, .language = 0, .flags = 0 },
+    .{ .name = "_ta", .offset = 0xb80, .range_min = 0xb80, .range_max = 0xbff, .language = L('t', 'a'), .flags = AL_WORDS },
+    .{ .name = "_te", .offset = 0xc00, .range_min = 0xc00, .range_max = 0xc7f, .language = L('t', 'e'), .flags = 0 },
+    .{ .name = "_kn", .offset = 0xc80, .range_min = 0xc80, .range_max = 0xcff, .language = L('k', 'n'), .flags = AL_WORDS },
+    .{ .name = "_ml", .offset = 0xd00, .range_min = 0xd00, .range_max = 0xd7f, .language = L('m', 'l'), .flags = AL_WORDS },
+    .{ .name = "_si", .offset = 0xd80, .range_min = 0xd80, .range_max = 0xdff, .language = L('s', 'i'), .flags = AL_WORDS },
+    .{ .name = "_th", .offset = 0xe00, .range_min = 0xe00, .range_max = 0xe7f, .language = 0, .flags = 0 },
+    .{ .name = "_lo", .offset = 0xe80, .range_min = 0xe80, .range_max = 0xeff, .language = 0, .flags = 0 },
+    .{ .name = "_ti", .offset = 0xf00, .range_min = 0xf00, .range_max = 0xfff, .language = 0, .flags = 0 },
+    .{ .name = "_my", .offset = 0x1000, .range_min = 0x1000, .range_max = 0x109f, .language = 0, .flags = 0 },
+    .{ .name = "_ka", .offset = 0x10a0, .range_min = 0x10a0, .range_max = 0x10ff, .language = L('k', 'a'), .flags = AL_WORDS },
+    .{ .name = "_ko", .offset = 0x1100, .range_min = 0x1100, .range_max = 0x11ff, .language = L('k', 'o'), .flags = AL_WORDS },
+    .{ .name = "_eth", .offset = 0x1200, .range_min = 0x1200, .range_max = 0x139f, .language = 0, .flags = 0 },
+    .{ .name = "_braille", .offset = 0x2800, .range_min = 0x2800, .range_max = 0x28ff, .language = 0, .flags = AL_NO_SYMBOL },
+    .{ .name = "_ja", .offset = 0x3040, .range_min = 0x3040, .range_max = 0x30ff, .language = 0, .flags = AL_NOT_CODE },
+    .{ .name = "_zh", .offset = 0x3100, .range_min = 0x3100, .range_max = 0x9fff, .language = 0, .flags = AL_NOT_CODE | AL_IDEOGRAPHS },
+    .{ .name = "_ko", .offset = 0xa700, .range_min = 0xa700, .range_max = 0xd7ff, .language = L('k', 'o'), .flags = AL_NOT_CODE | AL_WORDS },
+    .{ .name = "_shaw", .offset = 0x10450, .range_min = 0x10450, .range_max = 0x1047f, .language = L('e', 'n'), .flags = 0 },
+};
+
+/// Find the alphabet of a character.
+pub fn AlphabetFromChar(c: u32) ?*const Alphabet {
+    for (&alphabets) |*a| {
+        if (c <= a.range_max) return if (c >= a.range_min) a else null;
+    }
+    return null;
+}
+
+/// Is `c` in an alphabet that is foreign to English?  (letter_bits_offset is 0)
+pub fn isForeignAlphabet(c: u32) bool {
+    return AlphabetFromChar(c) != null;
+}
+
 /// Replacement for iswalpha() which also checks for some in-word symbols.
 pub fn IsAlpha(c: u32) bool {
     if (iswalpha(c)) return true;

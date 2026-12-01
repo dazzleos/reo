@@ -1836,7 +1836,25 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
                                 continue; // start again at the beginning of the word
                             }
                         }
-                        // (alphabet switching is not supported: English only)
+                        if (util.AlphabetFromChar(@bitCast(letter))) |alphabet| {
+                            if ((alphabet.flags & util.AL_WORDS) != 0) {
+                                // switch to the nominated language for this alphabet
+                                // (only English is ported: the caller spells the word)
+                                phonemes[0] = defs.phonSWITCH;
+                                var ix: usize = 1;
+                                var shift: u5 = 24;
+                                while (true) : (shift -= 8) {
+                                    const b: u8 = @truncate(alphabet.language >> shift);
+                                    if (b != 0) {
+                                        phonemes[ix] = b;
+                                        ix += 1;
+                                    }
+                                    if (shift == 0) break;
+                                }
+                                phonemes[ix] = 0;
+                                return 0;
+                            }
+                        }
                     }
                 }
 

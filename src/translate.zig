@@ -47,6 +47,16 @@ inline fn U(x: i32) usize {
     return @intCast(x);
 }
 
+inline fn isEmoji(c: i32) bool {
+    return util.IsEmoji(@bitCast(c));
+}
+inline fn isEmojiTag(c: i32) bool {
+    return util.IsEmojiTag(@bitCast(c));
+}
+inline fn isRegionalIndicator(c: i32) bool {
+    return c >= 0x1f1e6 and c <= 0x1f1ff;
+}
+
 inline fn isAlpha(c: i32) bool {
     return util.IsAlpha(@bitCast(c));
 }
@@ -417,9 +427,10 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
         }
 
         if (p[0] == defs.phonSWITCH) {
-            // this word uses a different language, but there is only one translator
+            // This word uses a different language, which is not ported yet
+            // (C translates it with translator2): name its letters instead.
             @memcpy(word[0..word_copy_len], word_copy[0..word_copy_len]);
-            return defs.FLAG_SPELLWORD;
+            tw.SpellForeignWord(tr, word, &st.word_phonemes);
         }
 
         if ((word_flags & defs.FLAG_HYPHEN) == 0) {
@@ -1019,6 +1030,12 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 if (isAlpha(prev_out)) {
                     if (tr.langopts.tone_numbers != 0 and isDigit09(c) and !isDigit09(next_in)) {
                         // allow a tone number as part of the word
+                    } else if (c == 0x200d and isEmoji(prev_out) and isEmoji(next_in)) {
+                        // keep U+200D ZERO WIDTH JOINER between two emoji in the word,
+                        // so the sequence can match a multi-codepoint emoji dictionary entry
+                    } else if (isEmojiTag(c) and isEmoji(prev_out)) {
+                        // keep the tag characters of an emoji tag sequence in the word
+                        // (black flag + tag letters "gbsct" + cancel tag = flag of Scotland)
                     } else {
                         c = ' '; // ensure we have an end-of-word terminator
                         space_inserted = true;
@@ -1050,9 +1067,45 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             }
 
             if (isAlpha(c)) {
-                alpha_count += 1;
+                var emoji_join = false;
+                var emoji_break = false;
 
-                if (!isAlpha(prev_out)) {
+                alpha_count += 1;
+                if (prev_out == 0x200d and isEmoji(c)) {
+                    // ZWJ: continue the emoji sequence only if the current word began with an emoji
+                    var wc_first: i32 = 0;
+                    _ = util.utf8_in(&wc_first, sbuf[words[word_count].start..].ptr);
+                    emoji_join = isEmoji(wc_first);
+                } else if (isEmoji(c) and isEmoji(prev_out)) {
+                    // Two adjacent emoji only share a token when they form a sequence
+                    // that the emoji dictionary has a key for.
+                    if (util.IsEmojiModifier(@bitCast(c))) {
+                        // skin tone modifier, part of the preceding emoji
+                    } else if (isRegionalIndicator(c) and isRegionalIndicator(prev_out)) {
+                        // A flag is exactly two regional indicators: an odd count in
+                        // the word so far completes a flag, an even one starts the next.
+                        var n_ri: u32 = 0;
+                        var j: i32 = ix;
+                        while (j > words[word_count].start) {
+                            var wc_ri: i32 = 0;
+                            _ = util.utf8_in2(&wc_ri, sbuf[U(j - 1)..].ptr, true);
+                            if (!isRegionalIndicator(wc_ri)) break;
+                            n_ri += 1;
+                            j -= 4; // a regional indicator is 4 bytes in UTF-8
+                        }
+                        emoji_break = (n_ri & 1) == 0;
+                    } else {
+                        emoji_break = true;
+                    }
+                }
+                // Start a new word where an adjacent letter's script is foreign to
+                // English, so each run is translated on its own.
+                const c_foreign = util.isForeignAlphabet(@bitCast(c));
+                const prev_foreign = util.isForeignAlphabet(@bitCast(prev_out));
+
+                if (emoji_join) {
+                    // continuation of a ZWJ emoji sequence: not a word boundary
+                } else if (emoji_break or !isAlpha(prev_out) or isEmoji(c) != isEmoji(prev_out) or c_foreign != prev_foreign) {
                     if (!inWList(tr.punct_within_word, prev_out)) letter_count = 0; // don't reset count for an apostrophy within a word
 
                     if (prev_out != ' ' and !inWList(tr.punct_within_word, prev_out)) {
