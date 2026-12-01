@@ -371,7 +371,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
         if ((wflags & defs.FLAG_TRANSLATOR2) != 0)
             return 0;
 
-        addPluralSuffixes(wflags, tr, last_char, word_phonemes.ptr);
+        addPluralSuffixes(wflags, tr, last_char, word_phonemes);
         return dictionary_flags[0] & defs.FLAG_SKIPWORDS; // for "b.c.d"
     } else if (!found) {
         // word's pronunciation is not given in the dictionary list, although
@@ -420,7 +420,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             }
 
             // Translate the stem
-            end_type = dict.TranslateRules(tr, wordx, &phonemes, N_WORD_PHONEMES, &end_phonemes, wflags, &dictionary_flags);
+            end_type = dict.TranslateRules(tr, wordx, &phonemes, &end_phonemes, wflags, &dictionary_flags);
 
             if (phonemes[0] == defs.phonSWITCH) {
                 // change to another language in order to translate this word
@@ -452,10 +452,10 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                 if (confirm_prefix and (end_type & defs.SUFX_B) == 0) {
                     // remove any standard suffix and confirm that the prefix is still recognised
                     phonemes2[0] = 0;
-                    const end2 = dict.TranslateRules(tr, wordx, &phonemes2, N_WORD_PHONEMES, &end_phonemes2, wflags | defs.FLAG_NO_PREFIX | defs.FLAG_NO_TRACE, &dictionary_flags);
+                    const end2 = dict.TranslateRules(tr, wordx, &phonemes2, &end_phonemes2, wflags | defs.FLAG_NO_PREFIX | defs.FLAG_NO_TRACE, &dictionary_flags);
                     if (end2 != 0) {
                         _ = dict.RemoveEnding(tr, wordx, @bitCast(end2), &word_copy);
-                        end_type = dict.TranslateRules(tr, wordx, &phonemes, N_WORD_PHONEMES, &end_phonemes, wflags | defs.FLAG_NO_TRACE, &dictionary_flags);
+                        end_type = dict.TranslateRules(tr, wordx, &phonemes, &end_phonemes, wflags | defs.FLAG_NO_TRACE, &dictionary_flags);
                         restoreWord(wordx, &word_copy);
                         if ((end_type & defs.SUFX_P) == 0) {
                             // after removing the suffix, the prefix is no longer recognised.
@@ -532,7 +532,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                     dictionary_flags[1] = dictionary_flags2[1];
                 } else prefix_flags = 1;
                 if (!found) {
-                    end_type = dict.TranslateRules(tr, wordx, &phonemes, N_WORD_PHONEMES, &end_phonemes, wflags & (defs.FLAG_HYPHEN_AFTER | defs.FLAG_PREFIX_REMOVED), &dictionary_flags);
+                    end_type = dict.TranslateRules(tr, wordx, &phonemes, &end_phonemes, wflags & (defs.FLAG_HYPHEN_AFTER | defs.FLAG_PREFIX_REMOVED), &dictionary_flags);
 
                     if (phonemes[0] == defs.phonSWITCH) {
                         // change to another language in order to translate this word
@@ -603,7 +603,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                             if ((end_type & defs.SUFX_M) != 0) {
                                 // allow more suffixes before this suffix
                                 cstr.copy(&end_phonemes2, cstr.span(&end_phonemes));
-                                end_type = dict.TranslateRules(tr, wordx, &phonemes, N_WORD_PHONEMES, &end_phonemes, wflags, &dictionary_flags);
+                                end_type = dict.TranslateRules(tr, wordx, &phonemes, &end_phonemes, wflags, &dictionary_flags);
                                 // add the phonemes for the previous suffixes after this one.
                                 // A word can carry any number of suffixes (e.g. "s's's'..."), so
                                 // truncate rather than overflow end_phonemes.
@@ -616,7 +616,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                                 }
                             } else {
                                 // don't remove any previous suffix
-                                _ = dict.TranslateRules(tr, wordx, &phonemes, N_WORD_PHONEMES, null, wflags, &dictionary_flags);
+                                _ = dict.TranslateRules(tr, wordx, &phonemes, null, wflags, &dictionary_flags);
                                 end_type = 0;
                             }
 
@@ -633,7 +633,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
 
                 if ((end_type1 & defs.SUFX_T) == 0) {
                     // the default is to add the suffix and then determine the word's stress pattern
-                    dict.AppendPhonemes(tr, &phonemes, N_WORD_PHONEMES, &end_phonemes);
+                    dict.AppendPhonemes(tr, &phonemes, &end_phonemes);
                     end_phonemes[0] = 0;
                 }
                 restoreWord(wordx, &word_copy);
@@ -643,7 +643,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
         }
     }
 
-    addPluralSuffixes(wflags, tr, last_char, word_phonemes.ptr);
+    addPluralSuffixes(wflags, tr, last_char, word_phonemes);
     wflags |= emphasize_allcaps;
 
     // determine stress pattern for this word
@@ -1058,7 +1058,7 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
 }
 
 /// append plural suffixes depending on preceding letter
-fn addPluralSuffixes(flags: u32, tr: *Translator, last_char_in: i32, word_phonemes: [*]u8) void {
+fn addPluralSuffixes(flags: u32, tr: *Translator, last_char_in: i32, word_phonemes: []u8) void {
     // the C parameter is a `char`, so the character code is truncated
     const last_char: u8 = @truncate(@as(u32, @bitCast(last_char_in)));
     var word_zz = [5]u8{ 0, ' ', 'z', 'z', 0 };
@@ -1067,11 +1067,11 @@ fn addPluralSuffixes(flags: u32, tr: *Translator, last_char_in: i32, word_phonem
     if ((flags & defs.FLAG_HAS_PLURAL) != 0) {
         // s or 's suffix, append [s], [z] or [Iz] depending on previous letter
         if (last_char == 'f') {
-            _ = dict.TranslateRules(tr, word_ss[2..].ptr, word_phonemes, N_WORD_PHONEMES, null, 0, null);
+            _ = dict.TranslateRules(tr, word_ss[2..].ptr, word_phonemes, null, 0, null);
         } else if (last_char == 0 or std.mem.indexOfScalar(u8, "hsx", last_char) == null) {
-            _ = dict.TranslateRules(tr, word_zz[2..].ptr, word_phonemes, N_WORD_PHONEMES, null, 0, null);
+            _ = dict.TranslateRules(tr, word_zz[2..].ptr, word_phonemes, null, 0, null);
         } else {
-            _ = dict.TranslateRules(tr, word_iz[2..].ptr, word_phonemes, N_WORD_PHONEMES, null, 0, null);
+            _ = dict.TranslateRules(tr, word_iz[2..].ptr, word_phonemes, null, 0, null);
         }
     }
 }
@@ -1220,7 +1220,7 @@ fn Unpronouncable2(tr: *Translator, word: [*]u8) bool {
     ph_buf[0] = 0;
     const c = prevByte(word).*;
     prevByte(word).* = ' '; // ensure there is a space before the "word"
-    const end_flags = dict.TranslateRules(tr, word, &ph_buf, ph_buf.len, null, defs.FLAG_UNPRON_TEST, null);
+    const end_flags = dict.TranslateRules(tr, word, &ph_buf, null, defs.FLAG_UNPRON_TEST, null);
     prevByte(word).* = c;
     if (end_flags == 0 or (end_flags & defs.SUFX_UNPRON) != 0)
         return true;

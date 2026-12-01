@@ -276,7 +276,7 @@ fn LookupCharName(buf: []u8, tr: *Translator, c: u32, only: bool) []const u8 {
             if (dict.LookupDictList(tr, &string, &phonemes, &flags, 0, null, 0) == 0) {
                 // now try the rules
                 single_letter[1] = ' ';
-                _ = dict.TranslateRules(tr, single_letter[2..].ptr, &phonemes, phonemes.len, null, 0, null);
+                _ = dict.TranslateRules(tr, single_letter[2..].ptr, &phonemes, null, 0, null);
             }
         }
     }

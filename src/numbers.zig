@@ -400,7 +400,7 @@ const letter_accents_250 = [_]u16{
 };
 
 comptime {
-    std.debug.assert(letter_accents_0e0.len == 0x160 - 0x0c0 + 0x20 - 0x20 + 0x20 - 0x20 + 0x20 - 0x20 + 0x20 - 0x20 + 0xa0 - 0xa0 + 0 or letter_accents_0e0.len == 160);
+    std.debug.assert(letter_accents_0e0.len == 160);
     std.debug.assert(letter_accents_250.len == 89);
 }
 
@@ -416,7 +416,7 @@ fn LookupLetter2(tr: *Translator, letter: u32, ph_buf: []u8) i32 {
     if (dict.Lookup(tr, single_letter[1..].ptr, ph_buf) == 0) {
         single_letter[1] = ' ';
         if (dict.Lookup(tr, single_letter[2..].ptr, ph_buf) == 0)
-            _ = dict.TranslateRules(tr, single_letter[2..].ptr, ph_buf.ptr, 20, null, 0, null);
+            _ = dict.TranslateRules(tr, single_letter[2..].ptr, ph_buf[0..20], null, 0, null);
     }
     return ph_buf[0];
 }
@@ -550,7 +550,7 @@ pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: []
     if (dict.Lookup(tr, single_letter[1..].ptr, &ph_buf3) == 0) {
         single_letter[1] = ' ';
         if (dict.Lookup(tr, single_letter[2..].ptr, &ph_buf3) == 0)
-            _ = dict.TranslateRules(tr, single_letter[2..].ptr, &ph_buf3, ph_buf3.len, null, defs.FLAG_NO_TRACE, null);
+            _ = dict.TranslateRules(tr, single_letter[2..].ptr, &ph_buf3, null, defs.FLAG_NO_TRACE, null);
     }
 
     if (ph_buf3[0] == 0) LookupAccentedLetter(tr, letter, &ph_buf3);

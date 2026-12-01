@@ -1088,9 +1088,9 @@ pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*cons
 /// Add new phoneme string "ph" to "string"
 /// Keeps count of the number of vowel phonemes in the word, and whether these
 /// can be stressed syllables.  These values can be used in translation rules
-pub fn AppendPhonemes(tr: *Translator, string: [*]u8, size: usize, ph: CP) void {
-    const length = util.strlen(ph) + util.strlen(string);
-    if (length >= size) return;
+pub fn AppendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
+    const length = util.strlen(ph) + cstr.len(string);
+    if (length >= string.len) return;
 
     // any stressable vowel ?
     var unstress_mark = false;
@@ -1113,7 +1113,7 @@ pub fn AppendPhonemes(tr: *Translator, string: [*]u8, size: usize, ph: CP) void 
         }
     }
 
-    const sl = util.strlen(string);
+    const sl = cstr.len(string);
     @memcpy(string[sl..][0 .. i + 1], ph[0 .. i + 1]);
 }
 
@@ -1661,7 +1661,7 @@ fn appendByte(buf: [*]u8, b: u8) void {
 
 /// Translate a word bounded by space characters.
 /// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
-pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size: usize, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
+pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
     var any_alpha: i32 = 0;
     var digit_count: u32 = 0;
     var match1 = MatchRecord{};
@@ -1712,7 +1712,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
                 appendByte(&buf, str_pause[0]);
                 digit_count = 0;
             }
-            AppendPhonemes(tr, phonemes, ph_size, &buf);
+            AppendPhonemes(tr, phonemes, &buf);
             p += wc_bytes;
             continue;
         } else {
@@ -1857,7 +1857,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
 
             if (match1.phonemes[0] == defs.phonSWITCH and (word_flags & defs.FLAG_DONT_SWITCH_TRANSLATOR) == 0) {
                 // an instruction to switch language, return immediately so we can re-translate
-                cstr.copy(phonemes[0..ph_size], cstr.span(match1.phonemes));
+                cstr.copy(phonemes, cstr.span(match1.phonemes));
                 return 0;
             }
 
@@ -1878,7 +1878,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
                 }
             }
             if (match1.del_fwd) |d| d[0] = defs.REPLACED_E;
-            AppendPhonemes(tr, phonemes, ph_size, match1.phonemes);
+            AppendPhonemes(tr, phonemes, match1.phonemes);
         }
         n = 0;
     }
