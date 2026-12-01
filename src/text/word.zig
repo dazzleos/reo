@@ -12,6 +12,11 @@ const dictionary = @import("dictionary.zig");
 const numbers = @import("numbers.zig");
 const phoneme_table = @import("../phonemes/table.zig");
 
+/// This module's state, in the translator (`tr.word`).
+pub const State = struct {
+    replacement: [max_word_bytes]u8 = @splat(0),
+};
+
 const Translator = translator.Translator;
 const CP = chars.CP;
 
@@ -69,8 +74,6 @@ fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: []u8, flags: *types.DictFlags
 
 // ---------------------------------------------------------------------------
 
-var replacement: [max_word_bytes]u8 = @splat(0);
-
 fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *types.DictAttributes, wtab: ?[*]const types.Word, wtab_remaining: i32) bool {
     // An emoji sequence carrying skin tone modifiers (U+1F3FB..toUsize+1F3FF) or tag
     // characters (U+E0020..toUsize+E007F) often has no dictionary entry of its own.
@@ -119,10 +122,10 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *types.DictA
     var wp: [*]u8 = &stripped;
     _ = lookupList(tr, &wp, &ph_buf, &flags2, types.flag_allow_textmode, wtab, wtab_remaining);
     if (!flags2.attrs.textmode) {
-        if (n_modifiers > 0) return false; // the base sequence has no replacement text either
+        if (n_modifiers > 0) return false; // the base sequence has no tr.word.replacement text either
 
         // Only tag characters were removed, and the base emoji has no entry in
-        // this language. Hand the base back as the replacement text so that an
+        // this language. Hand the base back as the tr.word.replacement text so that an
         // unlisted subdivision flag is read the way the bare base emoji is read
         // here, rather than falling silent. The retranslation cannot come back
         // through this function, as the base carries no tag characters.
@@ -130,12 +133,12 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *types.DictA
     }
 
     // wp now points into a static buffer which the modifier lookups below
-    // will overwrite, so copy the base replacement text out immediately
+    // will overwrite, so copy the base tr.word.replacement text out immediately
     length = chars.strlen(wp);
     if (length > max_word_bytes - 4) return false;
-    replacement[0] = 0;
-    replacement[1] = ' ';
-    @memcpy(replacement[2..][0 .. length + 1], wp[0 .. length + 1]);
+    tr.word.replacement[0] = 0;
+    tr.word.replacement[1] = ' ';
+    @memcpy(tr.word.replacement[2..][0 .. length + 1], wp[0 .. length + 1]);
     length += 2;
 
     var ix: usize = 0;
@@ -150,16 +153,16 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *types.DictA
         wp = &modifier_word;
         _ = lookupList(tr, &wp, &ph_buf, &flags2, types.flag_allow_textmode, wtab, wtab_remaining);
         if (!flags2.attrs.textmode)
-            continue; // no replacement text for the modifier in this language
+            continue; // no tr.word.replacement text for the modifier in this language
 
         const len3 = chars.strlen(wp);
         if (length + len3 >= max_word_bytes - 1)
             break;
-        @memcpy(replacement[length..][0 .. len3 + 1], wp[0 .. len3 + 1]);
+        @memcpy(tr.word.replacement[length..][0 .. len3 + 1], wp[0 .. len3 + 1]);
         length += len3;
     }
 
-    wordptr.* = replacement[2..].ptr;
+    wordptr.* = tr.word.replacement[2..].ptr;
     flags.*.textmode = true;
     return true;
 }
