@@ -247,7 +247,7 @@ fn lookupSpecial(tr: *Translator, string: CP, text_out: []u8) ?[]const u8 {
     var flags: types.DictFlags = .{};
     var phonemes: [types.max_phoneme_bytes]u8 = @splat(0);
     var string1: CP = string;
-    if (dictionary.lookupDictList(tr, &string1, &phonemes, &flags, 0, null, 0) != 0) {
+    if (dictionary.lookupDictList(tr, &string1, &phonemes, &flags, .{}, null, 0) != 0) {
         decodeWithPhonemeMode(text_out, &phonemes, tr, &flags);
         return std.mem.sliceTo(text_out, 0);
     }
@@ -269,13 +269,13 @@ fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
 
     if (only) {
         var string: CP = single_letter[2..].ptr;
-        _ = dictionary.lookupDictList(tr, &string, &phonemes, &flags, 0, null, 0);
+        _ = dictionary.lookupDictList(tr, &string, &phonemes, &flags, .{}, null, 0);
     } else {
         var string: CP = single_letter[1..].ptr;
-        if (dictionary.lookupDictList(tr, &string, &phonemes, &flags, 0, null, 0) == 0) {
+        if (dictionary.lookupDictList(tr, &string, &phonemes, &flags, .{}, null, 0) == 0) {
             // try _* then *
             string = single_letter[2..].ptr;
-            if (dictionary.lookupDictList(tr, &string, &phonemes, &flags, 0, null, 0) == 0) {
+            if (dictionary.lookupDictList(tr, &string, &phonemes, &flags, .{}, null, 0) == 0) {
                 // now try the rules
                 single_letter[1] = ' ';
                 _ = dictionary.translateRules(tr, single_letter[2..].ptr, &phonemes, null, .{}, null);

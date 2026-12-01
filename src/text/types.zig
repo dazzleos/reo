@@ -194,25 +194,77 @@ comptime {
     std.debug.assert(@as(u32, @bitCast(WordFlags{ .suffix_vowel = true })) == 0x08000000);
 }
 
-// prefix/suffix flags
-pub const sufx_e = 0x0100;
-pub const sufx_i = 0x0200;
-pub const sufx_p = 0x0400;
-pub const sufx_v = 0x0800;
-pub const sufx_d = 0x1000;
-pub const sufx_f = 0x2000;
-pub const sufx_q = 0x4000;
-pub const sufx_t = 0x10000;
-pub const sufx_b = 0x20000;
-pub const sufx_a = 0x40000;
-pub const sufx_m = 0x80000;
+/// A suffix (or prefix) matched by the spelling rules: how many letters it
+/// has and what removing it means (the letters of the rules' S/P options).
+pub const Suffix = packed struct(u32) {
+    /// the number of letters (bits 0-5; bit 6 is kept as eSpeak NG keeps it)
+    length: u7 = 0,
+    _unused7: u1 = 0,
+    /// an 'e' was removed: try adding it back
+    e: bool = false,
+    /// 'y' became 'i'
+    i: bool = false,
+    /// a prefix, not a suffix
+    prefix: bool = false,
+    /// the word is a verb
+    verb: bool = false,
+    /// the last letter was doubled
+    doubled: bool = false,
+    f: bool = false,
+    q: bool = false,
+    /// $unpron
+    unpron: bool = false,
+    t: bool = false,
+    b: bool = false,
+    a: bool = false,
+    m: bool = false,
+    _unused20: u12 = 0,
 
-pub const sufx_unpron = 0x8000;
+    pub fn bits(s: Suffix) u32 {
+        return @bitCast(s);
+    }
 
-pub const flag_allow_textmode = 0x02;
-pub const flag_sufx = 0x04;
-pub const flag_sufx_s = 0x08;
-pub const flag_sufx_e_added = 0x10;
+    pub fn isNone(s: Suffix) bool {
+        return s.bits() == 0;
+    }
+};
+
+/// How a word is looked up in the dictionary: after removing a suffix (and
+/// that suffix's properties, bits 8-15 of its Suffix), or allowing $textmode.
+pub const LookupFlags = packed struct(u32) {
+    _unused0: bool = false,
+    allow_textmode: bool = false,
+    suffix_removed: bool = false,
+    /// the suffix removed was "s" or "es"
+    suffix_s: bool = false,
+    /// an 'e' was added back after removing the suffix
+    e_added: bool = false,
+    _unused5: u3 = 0,
+    e: bool = false,
+    i: bool = false,
+    prefix: bool = false,
+    verb: bool = false,
+    doubled: bool = false,
+    f: bool = false,
+    q: bool = false,
+    unpron: bool = false,
+    _unused16: u16 = 0,
+
+    /// The lookup after removing `suffix` (eSpeak NG's (end_type & 0xfff0) | FLAG_SUFX).
+    pub fn afterSuffix(suffix: Suffix) LookupFlags {
+        return @bitCast((suffix.bits() & 0xfff0) | 0x04);
+    }
+};
+
+comptime {
+    std.debug.assert(@as(u32, @bitCast(Suffix{ .e = true })) == 0x100);
+    std.debug.assert(@as(u32, @bitCast(Suffix{ .unpron = true })) == 0x8000);
+    std.debug.assert(@as(u32, @bitCast(Suffix{ .m = true })) == 0x80000);
+    std.debug.assert(@as(u32, @bitCast(LookupFlags{ .allow_textmode = true })) == 0x02);
+    std.debug.assert(@as(u32, @bitCast(LookupFlags{ .suffix_removed = true })) == 0x04);
+    std.debug.assert(@as(u32, @bitCast(LookupFlags{ .e_added = true })) == 0x10);
+    std.debug.assert(@as(u32, @bitCast(LookupFlags{ .prefix = true })) == 0x400);
+}
 
 // codes in dictionary rules
 pub const rule_pre = 1;

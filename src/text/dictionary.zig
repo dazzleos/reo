@@ -1131,7 +1131,7 @@ const empty_cp: CP = &empty_str;
 pub const RuleMatch = struct {
     points: i32 = 0,
     phonemes: CP = empty_cp,
-    end_type: i32 = 0,
+    end_type: types.Suffix = .{},
     del_fwd: ?[*]u8 = null,
 };
 
@@ -1340,7 +1340,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             const command = rule[0];
                             rule += 1;
                             if (command == types.dollar_unpr) {
-                                match.end_type = types.sufx_unpron; // $unpron
+                                match.end_type = .{ .unpron = true }; // $unpron
                             } else if (command == types.dollar_noprefix) { // $noprefix
                                 if (word_flags.prefix_removed) failed = 1 // a prefix has been removed
                                 else add_points = 1;
@@ -1430,9 +1430,9 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         },
                         types.rule_ending => {
                             // next 3 bytes are a (non-zero) ending type. 2 bytes of flags + suffix length
-                            const end_type: i32 = (@as(i32, rule[0]) << 16) + (@as(i32, rule[1] & 0x7f) << 8) + @as(i32, rule[2] & 0x7f);
+                            const end_type: types.Suffix = @bitCast((@as(u32, rule[0]) << 16) + (@as(u32, rule[1] & 0x7f) << 8) + @as(u32, rule[2] & 0x7f));
 
-                            if (tr.word_vowel_count == 0 and (end_type & types.sufx_p) == 0 and (tr.langopts.param[types.lopt_suffix] & 1) != 0) {
+                            if (tr.word_vowel_count == 0 and !end_type.prefix and (tr.langopts.param[types.lopt_suffix] & 1) != 0) {
                                 failed = 1; // don't match a suffix rule if there are no previous syllables (needed for lang=tr).
                             } else {
                                 match.end_type = end_type;
@@ -1656,7 +1656,7 @@ fn lookupwchar(list: []const u16, c: i32) i32 {
 
 /// Translate a word bounded by space characters.
 /// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
-pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[types.max_word_phonemes]u8, word_flags: types.WordFlags, dict_flags: ?*types.DictFlags) i32 {
+pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[types.max_word_phonemes]u8, word_flags: types.WordFlags, dict_flags: ?*types.DictFlags) types.Suffix {
     var any_alpha: i32 = 0;
     var digit_count: u32 = 0;
     var match1 = RuleMatch{};
@@ -1665,7 +1665,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
     var word_copy: [types.max_word_bytes]u8 = @splat(0);
     const str_pause = [2]u8{ types.phon_pause_nolink, 0 };
 
-    if (tr.data_dictrules == null) return 0;
+    if (tr.data_dictrules == null) return .{};
 
     const dict_flags0: types.DictAttributes = if (dict_flags) |d| d.attrs else .{};
 
@@ -1819,7 +1819,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                                     if (shift == 0) break;
                                 }
                                 phonemes[ix] = 0;
-                                return 0;
+                                return .{};
                             }
                         }
                     }
@@ -1848,24 +1848,28 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
         }
 
         if (match1.points > 0) {
-            if (word_flags.unpron_test) return match1.end_type | 1;
+            if (word_flags.unpron_test) {
+                var e = match1.end_type;
+                e.length |= 1;
+                return e;
+            }
 
             if (match1.phonemes[0] == types.phon_switch and !word_flags.dont_switch_translator) {
                 // an instruction to switch language, return immediately so we can re-translate
                 cstr.copy(phonemes, cstr.span(match1.phonemes));
-                return 0;
+                return .{};
             }
 
-            match1.end_type &= ~@as(i32, types.sufx_unpron);
+            match1.end_type.unpron = false;
 
-            if (match1.end_type != 0 and end_phonemes != null) {
+            if (!match1.end_type.isNone() and end_phonemes != null) {
                 // a standard ending has been found, re-translate the word without it
-                if ((match1.end_type & types.sufx_p) != 0 and word_flags.no_prefix) {
+                if (match1.end_type.prefix and word_flags.no_prefix) {
                     // ignore the match on a prefix
                 } else {
-                    if ((match1.end_type & types.sufx_p) != 0 and (match1.end_type & 0x7f) == 0) {
+                    if (match1.end_type.prefix and match1.end_type.length == 0) {
                         // no prefix length specified
-                        match1.end_type |= @as(i32, @intCast(@intFromPtr(p) - @intFromPtr(p_start)));
+                        match1.end_type.length = @intCast(@intFromPtr(p) - @intFromPtr(p_start));
                     }
                     cstr.copy(end_phonemes.?, cstr.span(match1.phonemes));
                     @memcpy(p_start[0..wc_len], word_copy[0..wc_len]);
@@ -1879,7 +1883,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
     }
 
     @memcpy(p_start[0..wc_len], word_copy[0..wc_len]);
-    return 0;
+    return .{};
 }
 
 // ---------------------------------------------------------------------------
@@ -1970,7 +1974,7 @@ pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
     return chars.strlen(text);
 }
 
-fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *types.DictFlags, end_flags: u32, wtab: ?[*]const types.Word, wtab_remaining: i32) ?CP {
+fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *types.DictFlags, end_flags: types.LookupFlags, wtab: ?[*]const types.Word, wtab_remaining: i32) ?CP {
     var condition_failed = false;
     var wflags: types.WordFlags = .{};
 
@@ -2086,19 +2090,19 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *typ
             continue;
         }
 
-        if ((end_flags & types.flag_sufx) == 0) {
+        if (!end_flags.suffix_removed) {
             // no suffix has been removed
             if (dictionary_flags2.stem) continue; // this word must have a suffix
         }
 
-        if ((end_flags & types.sufx_p) != 0 and dictionary_flags2.any(types.DictConditions{ .only = true, .only_s = true }))
+        if (end_flags.prefix and dictionary_flags2.any(types.DictConditions{ .only = true, .only_s = true }))
             continue; // $only or $onlys, don't match if a prefix has been removed
 
-        if ((end_flags & types.flag_sufx) != 0) {
+        if (end_flags.suffix_removed) {
             // a suffix was removed from the word
             if (dictionary_flags2.only) continue; // no match if any suffix
 
-            if (dictionary_flags2.only_s and (end_flags & types.flag_sufx_s) == 0) {
+            if (dictionary_flags2.only_s and !end_flags.suffix_s) {
                 // only a 's' suffix allowed, but the suffix wasn't 's'
                 continue;
             }
@@ -2133,9 +2137,9 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *typ
 
         if (dictionary_flags2.verb) {
             // this is a verb-form pronunciation
-            if (tr.expect_verb != 0 or (tr.expect_verb_s != 0 and (end_flags & types.flag_sufx_s) != 0)) {
+            if (tr.expect_verb != 0 or (tr.expect_verb_s != 0 and end_flags.suffix_s)) {
                 // OK, we are expecting a verb
-                if (tr.translator_name == langCode('e', 'n') and tr.prev_dict_flags.attrs.alt7 and (end_flags & types.flag_sufx_s) != 0) {
+                if (tr.translator_name == langCode('e', 'n') and tr.prev_dict_flags.attrs.alt7 and end_flags.suffix_s) {
                     // lang=en, don't use verb form after 'to' if the word has 's' suffix
                     continue;
                 }
@@ -2151,7 +2155,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *typ
             }
         }
         if (dictionary_flags2.noun) {
-            if (tr.expect_noun == 0 or (end_flags & types.sufx_v) != 0) {
+            if (tr.expect_noun == 0 or end_flags.verb) {
                 // don't use the 'noun' pronunciation unless we are expecting a noun
                 continue;
             }
@@ -2183,7 +2187,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *typ
 /// Returns phonetic data in 'phonetic' and bits in 'flags'
 ///
 /// end_flags:  indicates if a suffix has been removed
-pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *types.DictFlags, end_flags: u32, wtab: ?[*]const types.Word, wtab_remaining: i32) i32 {
+pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *types.DictFlags, end_flags: types.LookupFlags, wtab: ?[*]const types.Word, wtab_remaining: i32) i32 {
     var length: usize = 0;
     var word: [types.max_word_bytes]u8 = @splat(0);
     var word1: CP = wordptr.*;
@@ -2262,11 +2266,11 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *types
         ph_out[0] = 0;
 
         // try modifications to find a recognised word
-        if ((end_flags & types.flag_sufx_e_added) != 0 and word[length - 1] == 'e') {
+        if (end_flags.e_added and word[length - 1] == 'e') {
             // try removing an 'e' which has been added by RemoveEnding
             word[length - 1] = 0;
             found = lookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
-        } else if ((end_flags & types.sufx_d) != 0 and word[length - 1] == word[length - 2]) {
+        } else if (end_flags.doubled and word[length - 1] == word[length - 2]) {
             // try removing a double letter
             word[length - 1] = 0;
             found = lookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
@@ -2280,7 +2284,7 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *types
         if (flags.attrs.textmode) {
             // the word translates to replacement text, not to phonemes
 
-            if ((end_flags & types.flag_allow_textmode) != 0) {
+            if (end_flags.allow_textmode) {
                 // only use replacement text if this is the original word, not if a prefix or suffix has been removed
                 tr.dictionary.word_replacement[0] = 0;
                 tr.dictionary.word_replacement[1] = ' ';
@@ -2311,7 +2315,7 @@ pub fn lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
     var word1: CP = word;
     var ph_buf: [types.max_word_phonemes]u8 = @splat(0);
 
-    flags0 = lookupDictList(tr, &word1, &ph_buf, &flags, types.flag_allow_textmode, null, 0);
+    flags0 = lookupDictList(tr, &word1, &ph_buf, &flags, .{ .allow_textmode = true }, null, 0);
     if (flags0 != 0) flags0 = @bitCast(flags.attrs);
     cstr.copy(ph_out, cstr.span(&ph_buf));
 
@@ -2339,7 +2343,7 @@ fn lookupFlags(tr: *Translator, word: CP, flags_out: *types.DictFlags) types.Dic
     var flags: types.DictFlags = .{};
     var word1: CP = word;
 
-    _ = lookupDictList(tr, &word1, &buf, &flags, 0, null, 0);
+    _ = lookupDictList(tr, &word1, &buf, &flags, .{}, null, 0);
     flags_out.* = flags;
     return flags.attrs;
 }
@@ -2354,7 +2358,7 @@ const add_e_additions = [_][]const u8{ "c", "rs", "ir", "ur", "ath", "ns", "u", 
 /// word_copy: make a copy of the original word
 /// This routine is language specific.  In English it deals with reversing y->i and e-dropping
 /// that were done when the suffix was added to the original word.
-pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]u8) u32 {
+pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: types.Suffix, word_copy: ?[*]u8) types.LookupFlags {
     var word_end: [*]u8 = word;
     var ending: [50]u8 = @splat(0);
 
@@ -2371,7 +2375,7 @@ pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
     }
 
     // look for multibyte characters to increase the number of bytes to remove
-    var len_ending: usize = end_type & 0x3f; // num.of characters of the suffix
+    var len_ending: usize = end_type.length & 0x3f; // num.of characters of the suffix
     {
         var k: usize = len_ending;
         while (k > 0) : (k -= 1) {
@@ -2392,17 +2396,17 @@ pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
     ending[i] = 0;
     word_end -= 1; // now pointing at last character of stem
 
-    var end_flags: u32 = (end_type & 0xfff0) | types.flag_sufx;
+    var end_flags = types.LookupFlags.afterSuffix(end_type);
 
     // add an 'e' to the stem if appropriate,
     // if  stem ends in vowel+consonant
     // or  stem ends in 'c'  (add 'e' to soften it)
 
-    if ((end_type & types.sufx_i) != 0) {
+    if (end_type.i) {
         if (word_end[0] == 'i') word_end[0] = 'y';
     }
 
-    if ((end_type & types.sufx_e) != 0) {
+    if (end_type.e) {
         if (tr.translator_name == langCode('e', 'n')) {
             // add 'e' to end of stem
             if (isLetter(tr, (word_end - 1)[0], types.lettergp_vowel2) and isLetter(tr, word_end[0], 1)) {
@@ -2415,31 +2419,31 @@ pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
                         break;
                     }
                 }
-                if (!excepted) end_flags |= types.flag_sufx_e_added; // no exception found
+                if (!excepted) end_flags.e_added = true; // no exception found
             } else {
                 for (add_e_additions) |p| {
                     const len = p.len;
                     if (@intFromPtr(word_end) + 1 >= @intFromPtr(word) + len and std.mem.eql(u8, p, (word_end + 1 - len)[0..len])) {
-                        end_flags |= types.flag_sufx_e_added;
+                        end_flags.e_added = true;
                         break;
                     }
                 }
             }
-        } else if (tr.langopts.suffix_add_e != 0) end_flags |= types.flag_sufx_e_added;
+        } else if (tr.langopts.suffix_add_e != 0) end_flags.e_added = true;
 
-        if ((end_flags & types.flag_sufx_e_added) != 0) {
+        if (end_flags.e_added) {
             _ = chars.utf8Out(@intCast(tr.langopts.suffix_add_e), word_end + 1);
         }
     }
 
-    if ((end_type & types.sufx_v) != 0 and tr.expect_verb == 0) {
+    if (end_type.verb and tr.expect_verb == 0) {
         tr.expect_verb = 1; // this suffix indicates the verb pronunciation
     }
 
     const ending_s = std.mem.sliceTo(&ending, 0);
-    if (std.mem.eql(u8, ending_s, "s") or std.mem.eql(u8, ending_s, "es")) end_flags |= types.flag_sufx_s;
+    if (std.mem.eql(u8, ending_s, "s") or std.mem.eql(u8, ending_s, "es")) end_flags.suffix_s = true;
 
-    if (ending[0] == '\'') end_flags &= ~@as(u32, types.flag_sufx); // don't consider 's as an added suffix
+    if (ending[0] == '\'') end_flags.suffix_removed = false; // don't consider 's as an added suffix
 
     return end_flags;
 }

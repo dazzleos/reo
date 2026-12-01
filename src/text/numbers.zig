@@ -1560,7 +1560,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *types
         while (chars.isDigit09(p[1])) p += 1; // just use the last digit
         if (chars.isDigit09(at(p, -1))) {
             var p2: CP = p - 1;
-            if (dictionary.lookupDictList(tr, &p2, &tr.numbers.digit_lookup_buf, flags, types.flag_sufx, wtab, wtab_remaining) != 0) // lookup 2 digits
+            if (dictionary.lookupDictList(tr, &p2, &tr.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining) != 0) // lookup 2 digits
                 tr.numbers.n_digit_lookup = 2;
         }
 
@@ -1568,7 +1568,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *types
             // LANG=hu ?
             // not found, lookup only the last digit (?? but not if dot-ordinal has been found)
             var p3: CP = p;
-            if (dictionary.lookupDictList(tr, &p3, &tr.numbers.digit_lookup_buf, flags, types.flag_sufx, wtab, wtab_remaining) != 0) // don't match '0', or entries with $only
+            if (dictionary.lookupDictList(tr, &p3, &tr.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining) != 0) // don't match '0', or entries with $only
                 tr.numbers.n_digit_lookup = 1;
         }
 
