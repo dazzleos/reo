@@ -16,56 +16,113 @@ pub const N_HASH_DICT = 1024;
 pub const N_LETTER_GROUPS = 95;
 
 // dictionary flags, word 1
-pub const FLAG_SKIPWORDS = 0x80;
-pub const FLAG_PREPAUSE = 0x100;
-pub const FLAG_STRESS_END = 0x200;
-pub const FLAG_STRESS_END2 = 0x400;
-pub const FLAG_UNSTRESS_END = 0x800;
-pub const FLAG_SPELLWORD = 0x1000;
+/// Flags of accented letter data (numbers.zig): the accent is said first.
 pub const FLAG_ACCENT_BEFORE = 0x1000;
-pub const FLAG_ABBREV = 0x2000;
-pub const FLAG_DOUBLING = 0x4000;
-pub const BITNUM_FLAG_ALT = 14;
-pub const FLAG_ALT_TRANS = 0x8000;
-pub const FLAG_ALT2_TRANS = 0x10000;
-pub const FLAG_ALT3_TRANS = 0x20000;
-pub const FLAG_ALT7_TRANS = 0x200000;
-pub const FLAG_COMBINE = 0x800000;
-pub const FLAG_ALLOW_DOT = 0x01000000;
-pub const FLAG_NEEDS_DOT = 0x02000000;
-pub const FLAG_WAS_UNPRONOUNCABLE = 0x04000000;
-pub const FLAG_MAX3 = 0x08000000;
-pub const FLAG_PAUSE1 = 0x10000000;
-pub const FLAG_TEXTMODE = 0x20000000;
-pub const BITNUM_FLAG_TEXTMODE = 29;
-pub const FLAG_FOUND_ATTRIBUTES = 0x40000000;
-pub const FLAG_FOUND = 0x80000000;
 
-// dictionary flags, word 2
-pub const FLAG_VERBF = 0x1;
-pub const FLAG_VERBSF = 0x2;
-pub const FLAG_NOUNF = 0x4;
-pub const FLAG_PASTF = 0x8;
-pub const FLAG_VERB = 0x10;
-pub const FLAG_NOUN = 0x20;
-pub const FLAG_PAST = 0x40;
-pub const FLAG_VERB_EXT = 0x100;
-pub const FLAG_CAPITAL = 0x200;
-pub const FLAG_ALLCAPS = 0x400;
-pub const FLAG_ACCENT = 0x800;
-pub const FLAG_SENTENCE = 0x2000;
-pub const FLAG_ONLY = 0x4000;
-pub const FLAG_ONLY_S = 0x8000;
-pub const FLAG_STEM = 0x10000;
-pub const FLAG_ATEND = 0x20000;
-pub const FLAG_ATSTART = 0x40000;
-pub const FLAG_NATIVE = 0x80000;
-pub const FLAG_LOOKUP_SYMBOL = 0x40000000;
+/// The first word of a dictionary entry's flags: how to say the word.
+pub const DictAttributes = packed struct(u32) {
+    /// bits 0-2: the stressed syllable, if not 0; 8: a word with no primary stress
+    stress: u4 = 0,
+    _unused4: u3 = 0,
+    skipwords: bool = false,
+    prepause: bool = false,
+    stress_end: bool = false,
+    stress_end2: bool = false,
+    unstress_end: bool = false,
+    spellword: bool = false,
+    abbrev: bool = false,
+    doubling: bool = false,
+    /// $alt1 .. $alt7
+    alt1: bool = false,
+    alt2: bool = false,
+    alt3: bool = false,
+    alt4: bool = false,
+    alt5: bool = false,
+    alt6: bool = false,
+    alt7: bool = false,
+    _unused22: bool = false,
+    combine: bool = false,
+    allow_dot: bool = false,
+    needs_dot: bool = false,
+    was_unpronouncable: bool = false,
+    max3: bool = false,
+    pause1: bool = false,
+    textmode: bool = false,
+    found_attributes: bool = false,
+    found: bool = false,
 
-pub const BITNUM_FLAG_ALLCAPS = 0x2a;
-pub const BITNUM_FLAG_HYPHENATED = 0x2c;
-pub const BITNUM_FLAG_ONLY = 0x2e;
-pub const BITNUM_FLAG_ONLY_S = 0x2f;
+    pub const none: DictAttributes = .{};
+
+    pub fn bits(f: DictAttributes) u32 {
+        return @bitCast(f);
+    }
+
+    pub fn any(f: DictAttributes, mask: DictAttributes) bool {
+        return f.bits() & mask.bits() != 0;
+    }
+
+    pub fn with(f: DictAttributes, other: DictAttributes) DictAttributes {
+        return @bitCast(f.bits() | other.bits());
+    }
+
+    /// $alt<n> (bit 14 + n, as eSpeak NG numbers them)
+    pub fn hasAlt(f: DictAttributes, n: u4) bool {
+        return (f.bits() >> (14 + @as(u5, n))) & 1 != 0;
+    }
+};
+
+/// The second word of a dictionary entry's flags: when the entry applies.
+pub const DictConditions = packed struct(u32) {
+    verbf: bool = false,
+    verbsf: bool = false,
+    nounf: bool = false,
+    pastf: bool = false,
+    verb: bool = false,
+    noun: bool = false,
+    past: bool = false,
+    _unused7: bool = false,
+    verb_ext: bool = false,
+    capital: bool = false,
+    allcaps: bool = false,
+    accent: bool = false,
+    hyphenated: bool = false,
+    sentence: bool = false,
+    only: bool = false,
+    only_s: bool = false,
+    stem: bool = false,
+    atend: bool = false,
+    atstart: bool = false,
+    native: bool = false,
+    _unused20: u10 = 0,
+    lookup_symbol: bool = false,
+    _unused31: bool = false,
+
+    pub fn bits(f: DictConditions) u32 {
+        return @bitCast(f);
+    }
+
+    pub fn any(f: DictConditions, mask: DictConditions) bool {
+        return f.bits() & mask.bits() != 0;
+    }
+};
+
+/// A dictionary entry's flags.
+pub const DictFlags = struct {
+    attrs: DictAttributes = .{},
+    conds: DictConditions = .{},
+};
+
+comptime {
+    std.debug.assert(@as(u32, @bitCast(DictAttributes{ .skipwords = true })) == 0x80);
+    std.debug.assert(@as(u32, @bitCast(DictAttributes{ .alt1 = true })) == 0x8000);
+    std.debug.assert(@as(u32, @bitCast(DictAttributes{ .alt7 = true })) == 0x200000);
+    std.debug.assert(@as(u32, @bitCast(DictAttributes{ .combine = true })) == 0x800000);
+    std.debug.assert(@as(u32, @bitCast(DictAttributes{ .found = true })) == 0x80000000);
+    std.debug.assert(@as(u32, @bitCast(DictConditions{ .verb_ext = true })) == 0x100);
+    std.debug.assert(@as(u32, @bitCast(DictConditions{ .hyphenated = true })) == 1 << (0x2c - 32));
+    std.debug.assert(@as(u32, @bitCast(DictConditions{ .native = true })) == 0x80000);
+    std.debug.assert(@as(u32, @bitCast(DictConditions{ .lookup_symbol = true })) == 0x40000000);
+}
 
 /// What is known about a word of the source text, and how to translate it.
 pub const WordFlags = packed struct(u32) {

@@ -75,7 +75,7 @@ pub const Translator = struct {
 
     prepause_timeout: i32 = 0,
     end_stressed_vowel: i32 = 0,
-    prev_dict_flags: [2]i32 = .{ 0, 0 },
+    prev_dict_flags: defs.DictFlags = .{},
     clause_terminator: i32 = 0,
     /// the clause text being translated, up to translator->clause_end.
     /// In C this buffer is a local of TranslateClause, so text in any buffer

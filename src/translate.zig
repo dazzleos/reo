@@ -117,12 +117,12 @@ fn segmentReplacement(tr: *Translator, text: CP, out: []u8) void {
     out[out_ix] = 0;
 }
 
-fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab, wtab_remaining: i32, word_out_in: ?[*]u8, depth: i32) u32 {
+fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab, wtab_remaining: i32, word_out_in: ?[*]u8, depth: i32) defs.DictAttributes {
     var words_phonemes: [defs.N_WORD_PHONEMES]u8 = @splat(0);
     var out = cstr.Builder{ .buf = &words_phonemes }; // snprintf into words_phonemes
 
     const flags = tw.translateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &g.any_stressed_words, &st.word_phonemes);
-    if ((flags & defs.FLAG_TEXTMODE) != 0 and word_out_in != null) {
+    if (flags.textmode and word_out_in != null) {
         // Ensure that start of word rules match with the replaced text
         var word: [2 + defs.N_WORD_BYTES * 2]u8 = @splat(0);
         word[0] = 0;
@@ -178,7 +178,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
     return flags;
 }
 
-pub fn translateWord(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab, word_out: ?[*]u8) u32 {
+pub fn translateWord(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab, word_out: ?[*]u8) defs.DictAttributes {
     return translateWordWithBounds(tr, word_start, wtab, 0, word_out, 0);
 }
 
@@ -200,7 +200,7 @@ fn countSyllables(p_in: [*]const u8) i32 {
 }
 
 /// combine a preposition with the following word
-fn combineFlag(tr: *Translator, wtab: [*]WordTab, wtab_remaining: i32, word: [*]u8, flags: *u32, p: [*]u8, word_phonemes: [*]u8) void {
+fn combineFlag(tr: *Translator, wtab: [*]WordTab, wtab_remaining: i32, word: [*]u8, flags: *defs.DictAttributes, p: [*]u8, word_phonemes: [*]u8) void {
     const sylimit = tr.langopts.param[defs.LOPT_COMBINE_WORDS];
 
     var p2 = word;
@@ -213,16 +213,16 @@ fn combineFlag(tr: *Translator, wtab: [*]WordTab, wtab_remaining: i32, word: [*]
     _ = util.utf8In(&c_word2, p2 + 1); // first character of the next word
     if (!util.iswalpha(c_word2)) ok = false;
 
-    var flags2: u32 = 0;
+    var flags2: defs.DictAttributes = .{};
 
     if (ok) {
         var ph_buf: [defs.N_WORD_PHONEMES]u8 = undefined;
         cstr.copy(&ph_buf, cstr.span(word_phonemes));
 
         flags2 = translateWordWithBounds(tr, p2 + 1, wtab + 1, wtab_remaining - 1, null, 0);
-        if ((flags2 & defs.FLAG_WAS_UNPRONOUNCABLE) != 0 or word_phonemes[0] == defs.phonSWITCH) ok = false;
+        if (flags2.was_unpronouncable or word_phonemes[0] == defs.phonSWITCH) ok = false;
 
-        if ((sylimit & 0x100) != 0 and (flags2 & defs.FLAG_ALT_TRANS) == 0) {
+        if ((sylimit & 0x100) != 0 and !flags2.alt1) {
             // only if the second word has $alt attribute
             ok = false;
         }
@@ -242,8 +242,8 @@ fn combineFlag(tr: *Translator, wtab: [*]WordTab, wtab_remaining: i32, word: [*]
             p2[0] = ' ';
             flags.* = translateWordWithBounds(tr, word, wtab, wtab_remaining, null, 0);
         } else {
-            if (flags.* == 0) flags.* = flags2; // no flags for the combined word, so use flags from the second word
-            flags.* |= defs.FLAG_SKIPWORDS;
+            if (flags.bits() == 0) flags.* = flags2; // no flags for the combined word, so use flags from the second word
+            flags.*.skipwords = true;
             st.dictionary_skipwords = 1;
         }
     }
@@ -273,9 +273,9 @@ fn switchLanguage(word_in: [*]const u8, word_phonemes: [*]u8) void {
     }
 }
 
-fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining: i32, pre_pause_in: i32) u32 {
+fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining: i32, pre_pause_in: i32) defs.DictAttributes {
     var pre_pause = pre_pause_in;
-    var flags: u32 = 0;
+    var flags: defs.DictAttributes = .{};
     var stress: i32 = 0;
     var next_stress: i32 = 1;
     var next_tone: u8 = 0;
@@ -297,18 +297,18 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
 
     if (st.n_ph_list2 >= defs.N_PHONEME_LIST - 2) {
         // No room, can't translate anything
-        return 0;
+        return .{};
     }
 
     if (word[0] == 0 or word_flags.delete_word) {
         // nothing to translate.
         st.word_phonemes[0] = 0;
-        return 0;
+        return .{};
     }
 
     if (st.n_ph_list2 >= defs.N_PHONEME_LIST - 7 - 2) {
         // We may require up to 7 phonemes, plus the 2 phonemes from the caller, can't translate safely
-        return 0;
+        return .{};
     }
 
     // after a $pause word attribute, ignore a $pause attribute on the next two words
@@ -329,7 +329,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
         } else {
             _ = dict.encodePhonemes(word, &st.word_phonemes, &bad_phoneme);
         }
-        flags = defs.FLAG_FOUND;
+        flags = defs.DictAttributes{ .found = true };
     } else {
         var ix: usize = 0;
         while (true) {
@@ -343,13 +343,13 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
         word_replaced[2] = 0;
         flags = translateWordWithBounds(tr, word, wtab, wtab_remaining, word_replaced[2..].ptr, 0);
 
-        if ((flags & defs.FLAG_SPELLWORD) != 0) {
+        if (flags.spellword) {
             // re-translate the word as individual letters, separated by spaces
             @memcpy(word[0..word_copy_len], word_copy[0..word_copy_len]);
             return flags;
         }
 
-        if ((flags & defs.FLAG_COMBINE) != 0 and wtab_remaining > 1 and !(wtab + 1)[0].flags.phonemes) {
+        if (flags.combine and wtab_remaining > 1 and !(wtab + 1)[0].flags.phonemes) {
             combineFlag(tr, wtab, wtab_remaining, word, &flags, p, &st.word_phonemes);
         }
 
@@ -361,10 +361,10 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
         }
 
         if (!word_flags.hyphen) {
-            if ((flags & defs.FLAG_PAUSE1) != 0) {
+            if (flags.pause1) {
                 if (pre_pause < 1) pre_pause = 1;
             }
-            if ((flags & defs.FLAG_PREPAUSE) != 0 and !word_flags.any(.{ .last_word = true, .first_word = true }) and
+            if (flags.prepause and !word_flags.any(.{ .last_word = true, .first_word = true }) and
                 !(wtab - 1)[0].flags.first_word and tr.prepause_timeout == 0)
             {
                 // the word is marked in the dictionary list with $pause
@@ -381,7 +381,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
     max_stress = -1;
 
     found_dict_flag = 0;
-    if ((flags & defs.FLAG_FOUND) != 0 and (flags & defs.FLAG_TEXTMODE) == 0) found_dict_flag = defs.SFLAG_DICTIONARY;
+    if (flags.found and !flags.textmode) found_dict_flag = defs.SFLAG_DICTIONARY;
 
     // Each iteration may require up to 1 phoneme
     // and after this loop we may require up to 7 phonemes
@@ -399,8 +399,8 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
             pre_pause -= 1;
         }
         tr.end_stressed_vowel = 0; // forget about the previous word
-        tr.prev_dict_flags[0] = 0;
-        tr.prev_dict_flags[1] = 0;
+        tr.prev_dict_flags.attrs = .{};
+        tr.prev_dict_flags.conds = .{};
     }
     const plist2_ix = st.n_ph_list2;
     // From here we may require up to 4+1+3 phonemes
@@ -477,7 +477,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
             srcix = source_ix + 1;
         } else if (ph_code == defs.phonX1) {
             // a language specific action
-            flags |= defs.FLAG_DOUBLING;
+            flags.doubling = true;
         } else {
             st.ph_list2[n].phcode = ph_code;
             st.ph_list2[n].tone_ph = 0;
@@ -507,7 +507,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
                     next_tone = 0;
                 }
             } else {
-                if (first_phoneme and (tr.prev_dict_flags[0] & defs.FLAG_DOUBLING) != 0) {
+                if (first_phoneme and tr.prev_dict_flags.attrs.doubling) {
                     // double the initial consonant if the previous word is marked with a flag
                     st.ph_list2[n].synthflags |= defs.SFLAG_LENGTHEN;
                 }
@@ -534,12 +534,12 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
         tr.end_stressed_vowel = 1; // word ends with a stressed vowel
     }
 
-    if ((flags & defs.FLAG_STRESS_END2) != 0) {
+    if (flags.stress_end2) {
         // this's word's stress could be increased later
         st.ph_list2[max_stress_ix].synthflags |= defs.SFLAG_PROMOTE_STRESS;
     }
 
-    tr.prev_dict_flags[0] = @bitCast(flags);
+    tr.prev_dict_flags.attrs = @bitCast(flags);
     return flags;
 }
 
@@ -772,7 +772,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     var finished = false;
     var single_quoted = false;
     var phoneme_mode = false;
-    var dict_flags: u32 = 0; // returned from dictionary lookup
+    var dict_flags: defs.DictAttributes = .{}; // returned from dictionary lookup
     var word_flags: defs.WordFlags = .{}; // set here
     var next_word_flags: defs.WordFlags = .{};
     var new_sentence2: bool = false;
@@ -856,8 +856,8 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     tr.expect_verb_s = 0;
     tr.phonemes_repeat_count = 0;
     tr.end_stressed_vowel = 0;
-    tr.prev_dict_flags[0] = 0;
-    tr.prev_dict_flags[1] = 0;
+    tr.prev_dict_flags.attrs = .{};
+    tr.prev_dict_flags.conds = .{};
 
     word_count = 0;
     word_flags = .{};
@@ -1385,7 +1385,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 st.pre_pause = 0;
             }
 
-            if ((dict_flags & defs.FLAG_SPELLWORD) != 0) {
+            if (dict_flags.spellword) {
                 // redo the word, speaking single letters
                 pw = word;
                 while (pw[0] != ' ') {
@@ -1399,7 +1399,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 }
             }
 
-            if ((dict_flags & (defs.FLAG_ALLOW_DOT | defs.FLAG_NEEDS_DOT)) != 0 and
+            if (dict_flags.any(defs.DictAttributes{ .allow_dot = true, .needs_dot = true }) and
                 @as(i32, @intCast(wix)) == @as(i32, @intCast(word_count)) - 1 - st.dictionary_skipwords and
                 (terminator & defs.CLAUSE_DOT_AFTER_LAST_WORD) != 0)
             {
@@ -1409,7 +1409,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             }
         }
 
-        if ((dict_flags & defs.FLAG_SKIPWORDS) != 0) {
+        if (dict_flags.skipwords) {
             // dictionary indicates skip next word(s)
             while (st.dictionary_skipwords > 0) {
                 // Mark only words that exist in this clause.

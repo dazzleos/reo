@@ -233,8 +233,8 @@ fn terminateBufWithSpaceAndZero(buf: []u8, index: usize, unget: ?*const u21) voi
 // names of characters and symbols
 
 /// Write "[\002<phoneme mnemonics>]]" to `buf` (DecodeWithPhonemeMode, single translator).
-fn decodeWithPhonemeMode(buf: []u8, phonemes: []u8, tr: *Translator, flags: *[2]u32) void {
-    dict.setWordStress(tr, phonemes, &flags[0], -1, 0);
+fn decodeWithPhonemeMode(buf: []u8, phonemes: []u8, tr: *Translator, flags: *defs.DictFlags) void {
+    dict.setWordStress(tr, phonemes, &flags.attrs, -1, 0);
     var phonemes2: [N_DECODED_PHONEMES]u8 = @splat(0);
     dict.decodePhonemes(phonemes.ptr, &phonemes2);
     var n: usize = 0;
@@ -248,7 +248,7 @@ fn decodeWithPhonemeMode(buf: []u8, phonemes: []u8, tr: *Translator, flags: *[2]
 /// Look up a special dictionary entry such as "_cap" or "_.p" and return its
 /// pronunciation in the "[\002...]]" phoneme-mode form, or null.
 fn lookupSpecial(tr: *Translator, string: CP, text_out: []u8) ?[]const u8 {
-    var flags: [2]u32 = .{ 0, 0 };
+    var flags: defs.DictFlags = .{};
     var phonemes: [defs.N_PHONEME_BYTES]u8 = @splat(0);
     var string1: CP = string;
     if (dict.lookupDictList(tr, &string1, &phonemes, &flags, 0, null, 0) != 0) {
@@ -261,7 +261,7 @@ fn lookupSpecial(tr: *Translator, string: CP, text_out: []u8) ?[]const u8 {
 /// Find the phoneme string (in ascii) to speak the name of character c.
 /// Used for punctuation characters and symbols.  `buf` must hold N_CHARNAME_BUF bytes.
 fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
-    var flags: [2]u32 = .{ 0, 0 };
+    var flags: defs.DictFlags = .{};
     var single_letter: [24]u8 = @splat(0);
     var phonemes: [defs.N_PHONEME_BYTES]u8 = @splat(0);
 

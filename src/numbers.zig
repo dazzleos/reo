@@ -510,7 +510,7 @@ pub fn lookupAccentedLetter(tr: *Translator, letter: u21, ph_buf: []u8) void {
 pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: []u8, control: i32) void {
     var next_byte = next_byte_in;
     var single_letter: [10]u8 = @splat(0);
-    var dict_flags: [2]u32 = .{ 0, 0 };
+    var dict_flags: defs.DictFlags = .{};
     var ph_buf3: [defs.N_PHONEME_BYTES]u8 = @splat(0);
 
     ph_buf1[0] = 0;
@@ -541,7 +541,7 @@ pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: []
     single_letter[1] = '_';
 
     // if the $accent flag is set for this letter, use the accents table (below)
-    dict_flags[1] = 0;
+    dict_flags.conds = .{};
 
     if (dict.lookup(tr, single_letter[1..].ptr, &ph_buf3) == 0) {
         single_letter[1] = ' ';
@@ -554,9 +554,9 @@ pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: []
     cstr.copy(ph_buf1, cstr.span(&ph_buf3));
     if (ph_buf1[0] == 0 or ph_buf1[0] == defs.phonSWITCH) return;
 
-    dict_flags[0] = 0;
-    dict_flags[1] = 0;
-    dict.setWordStress(tr, ph_buf1, &dict_flags[0], -1, control & 1);
+    dict_flags.attrs = .{};
+    dict_flags.conds = .{};
+    dict.setWordStress(tr, ph_buf1, &dict_flags.attrs, -1, control & 1);
 }
 
 const L_SUB: u16 = 0x4000; // subscript
@@ -750,7 +750,7 @@ pub fn translateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
     var prev: i32 = 0;
     var subtract: i32 = 0x7fff;
     var repeat: i32 = 0;
-    var flags: [2]u32 = .{ 0, 0 };
+    var flags: defs.DictFlags = .{};
     var ph_roman: [30]u8 = @splat(0);
     var number_chars: [defs.N_WORD_BYTES + 3]u8 = @splat(' ');
 
@@ -828,8 +828,7 @@ pub fn translateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
         wtab[0].flags.ordinal = true;
 
     _ = word_start;
-    tr.prev_dict_flags[0] = 0;
-    tr.prev_dict_flags[1] = 0;
+    tr.prev_dict_flags = .{};
     _ = translateNumber(tr, number_chars[3..].ptr, ph_out[p_off..@max(out_size, p_off)], &flags, wtab, wtab_remaining, 0);
 
     if ((tr.langopts.numbers & defs.NUM_ROMAN_AFTER) != 0)
@@ -1380,7 +1379,7 @@ fn checkThousandsGroup(word: CP, group_len: usize) bool {
 /// Number translation with various options
 /// the "word" may be up to 4 digits
 /// "words" of 3 digits may be preceded by another number "word" for thousands or millions
-fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
+fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *defs.DictFlags, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
     var ph_out = ph_out_in;
     var n_digits: usize = 0;
     var suppress_null = false;
@@ -1398,7 +1397,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
     var ph_zeros: [50]u8 = @splat(0);
     var suffix: [30]u8 = @splat(0); // string[] must be long enough for sizeof(suffix)+2
 
-    flags[0] = 0;
+    flags.attrs = .{};
     g.n_digit_lookup = 0;
     g.digit_lookup_buf[0] = 0;
     g.number_control = control;
@@ -1465,13 +1464,13 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
             if (tr.langopts.ordinal_indicator.len > 0 and std.mem.eql(u8, sfx, tr.langopts.ordinal_indicator)) {
                 // the indicator is part of the ordinal (Dutch 21e: eenentwintigste), don't speak it as a word
                 ordinal = 2;
-                flags[0] |= defs.FLAG_SKIPWORDS;
+                flags.attrs.skipwords = true;
                 skipwords = 1;
             } else if (!util.isDigit09(suffix[0])) { // not _#9 (tab)
                 if (dict.lookup(tr, cstr.print(&string, "_#{s}", .{sfx}).ptr, &g.ph_ordinal2) != 0) {
                     // this is an ordinal suffix
                     ordinal = 2;
-                    flags[0] |= defs.FLAG_SKIPWORDS;
+                    flags.attrs.skipwords = true;
                     skipwords = 1;
                     _ = dict.lookup(tr, cstr.print(&string, "_x#{s}", .{sfx}).ptr, &g.ph_ordinal2x); // is there an alternate pronunciation?
                 }
@@ -1489,7 +1488,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
             // looks like a time 02:30, omit the leading zero
         } else {
             if (n_digits > 3) {
-                flags[0] &= ~@as(u32, defs.FLAG_SKIPWORDS);
+                flags.attrs.skipwords = false;
                 return 0; // long number string with leading zero, speak as individual digits
             }
 
@@ -1673,7 +1672,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
         }
     }
 
-    flags[0] |= defs.FLAG_FOUND;
+    flags.attrs.found = true;
     g.speak_missing_thousands -= 1;
 
     if (skipwords != 0)
@@ -1687,7 +1686,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
 /// should be spoken as individual digits.
 ///
 /// control: bit 0 is for the 'e' variant of numbers (lang=hu)
-pub fn translateNumber(tr: *Translator, word1: [*]u8, ph_out: []u8, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
+pub fn translateNumber(tr: *Translator, word1: [*]u8, ph_out: []u8, flags: *defs.DictFlags, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
     if (st.option_sayas == defs.SAYAS_DIGITS1 or wtab[0].flags.individual_digits)
         return 0; // speak digits individually
 

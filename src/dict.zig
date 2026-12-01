@@ -600,7 +600,7 @@ pub const stress_phonemes = [7]u8{
 ///
 /// control:  bit 0   This is an individual symbol, not a word
 ///           bit 1   Suffix phonemes are still to be added
-pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u32, tonic_in: i32, control: i32) void {
+pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const defs.DictAttributes, tonic_in: i32, control: i32) void {
     var tonic = tonic_in;
     var dflags: u32 = 0;
     var vowel_stress: [NV]i32 = @splat(0);
@@ -612,7 +612,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u3
 
     const stressflags = tr.langopts.stress_flags;
 
-    if (dictionary_flags) |f| dflags = f.*;
+    if (dictionary_flags) |f| dflags = f.bits();
 
     // copy input string into internal buffer
     var ix: usize = 0;
@@ -1146,12 +1146,12 @@ fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usi
     @memcpy(word_buf[0..ix], (word_start - 1)[0..ix]);
     word_buf[ix] = ' ';
     word_buf[ix + 1] = 0;
-    var flags: [2]u32 = undefined;
+    var flags: defs.DictFlags = undefined;
     _ = lookupFlags(tr, @as(CP, &word_buf) + 1, &flags);
 
-    if (command == defs.DOLLAR_LIST and (flags[0] & defs.FLAG_FOUND) != 0 and (flags[1] & defs.FLAG_ONLY) == 0) {
+    if (command == defs.DOLLAR_LIST and flags.attrs.found and !flags.conds.only) {
         add_points.* = 23;
-    } else if ((flags[0] & (@as(u32, 1) << @intCast(defs.BITNUM_FLAG_ALT + (command & 0xf)))) != 0) {
+    } else if (flags.attrs.hasAlt(@intCast(command & 0xf))) {
         add_points.* = 23;
     } else {
         failed.* = 1;
@@ -1161,7 +1161,7 @@ fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usi
 /// Checks a specified word against dictionary rules.
 /// `word` points to the current character group within the input word; it is
 /// advanced as characters are consumed.  `match_out` returns the best match.
-fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *MatchRecord, word_flags: defs.WordFlags, dict_flags: u32) void {
+fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *MatchRecord, word_flags: defs.WordFlags, dict_flags: defs.DictAttributes) void {
     var rule: CP = rule_in orelse {
         match_out.points = 0;
         word.* += 1;
@@ -1341,7 +1341,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 else add_points = 1;
                             } else if ((command & 0xf0) == 0x10) {
                                 // $w_alt
-                                if ((dict_flags & (@as(u32, 1) << @intCast(defs.BITNUM_FLAG_ALT + (command & 0xf)))) != 0)
+                                if (dict_flags.hasAlt(@intCast(command & 0xf)))
                                     add_points = 23
                                 else
                                     failed = 1;
@@ -1651,7 +1651,7 @@ fn lookupwchar(list: []const u16, c: i32) i32 {
 
 /// Translate a word bounded by space characters.
 /// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
-pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: defs.WordFlags, dict_flags: ?*[2]u32) i32 {
+pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: defs.WordFlags, dict_flags: ?*defs.DictFlags) i32 {
     var any_alpha: i32 = 0;
     var digit_count: u32 = 0;
     var match1 = MatchRecord{};
@@ -1662,7 +1662,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
 
     if (tr.data_dictrules == null) return 0;
 
-    const dict_flags0: u32 = if (dict_flags) |d| d[0] else 0;
+    const dict_flags0: defs.DictAttributes = if (dict_flags) |d| d.attrs else .{};
 
     {
         var ix: usize = 0;
@@ -1827,7 +1827,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                         if (any_alpha > 1 or p[wc_bytes - 1] > ' ') {
                             // an unrecognised character in a word, abort and then spell the word
                             phonemes[0] = 0;
-                            if (dict_flags) |d| d[0] |= defs.FLAG_SPELLWORD;
+                            if (dict_flags) |d| d.attrs.spellword = true;
                             break;
                         }
                     } else {
@@ -1965,13 +1965,13 @@ pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
     return util.strlen(text);
 }
 
-fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
+fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
     var condition_failed = false;
     var wflags: defs.WordFlags = .{};
 
     if (wtab) |w| wflags = w[0].flags;
 
-    const lookup_symbol = flags[1] & defs.FLAG_LOOKUP_SYMBOL;
+    const lookup_symbol = flags.conds.lookup_symbol;
     const word1 = word;
     var word_buf: [defs.N_WORD_BYTES + 1]u8 = @splat(0);
     var wlen: usize = undefined;
@@ -1988,7 +1988,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
 
     const hash: usize = @intCast(hashDictionary(word_t));
     var p: CP = tr.dict_hashtab[hash] orelse {
-        flags[0] = 0;
+        flags.attrs = .{};
         return null;
     };
 
@@ -2006,8 +2006,8 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
         // found matching entry. Decode the phonetic string
         var word_end: CP = word2;
 
-        var dictionary_flags: u32 = 0;
-        var dictionary_flags2: u32 = 0;
+        var dictionary_flags: defs.DictAttributes = .{};
+        var dictionary_flags2: defs.DictConditions = .{};
         const no_phonemes = (p[1] & 0x80) != 0;
 
         p += (p[1] & 0x3f) + 2;
@@ -2060,18 +2060,18 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
                     break;
                 }
 
-                dictionary_flags |= defs.FLAG_SKIPWORDS;
+                dictionary_flags.skipwords = true;
                 st.dictionary_skipwords = skipwords;
                 p = next;
                 word_end = word2 + n_chars;
             } else if (flag > 64) {
                 // stressed syllable information, put in bits 0-3
-                dictionary_flags = (dictionary_flags & ~@as(u32, 0xf)) | (flag & 0xf);
-                if ((flag & 0xc) == 0xc) dictionary_flags |= defs.FLAG_STRESS_END;
+                dictionary_flags.stress = @truncate(flag);
+                if ((flag & 0xc) == 0xc) dictionary_flags.stress_end = true;
             } else if (flag >= 32) {
-                dictionary_flags2 |= bit(flag - 32);
+                dictionary_flags2 = @bitCast(dictionary_flags2.bits() | bit(flag - 32));
             } else {
-                dictionary_flags |= bit(flag);
+                dictionary_flags = @bitCast(dictionary_flags.bits() | bit(flag));
             }
         }
         next = p; // (unused after this point)
@@ -2083,54 +2083,54 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
 
         if ((end_flags & defs.FLAG_SUFX) == 0) {
             // no suffix has been removed
-            if ((dictionary_flags2 & defs.FLAG_STEM) != 0) continue; // this word must have a suffix
+            if (dictionary_flags2.stem) continue; // this word must have a suffix
         }
 
-        if ((end_flags & defs.SUFX_P) != 0 and (dictionary_flags2 & (defs.FLAG_ONLY | defs.FLAG_ONLY_S)) != 0)
+        if ((end_flags & defs.SUFX_P) != 0 and dictionary_flags2.any(defs.DictConditions{ .only = true, .only_s = true }))
             continue; // $only or $onlys, don't match if a prefix has been removed
 
         if ((end_flags & defs.FLAG_SUFX) != 0) {
             // a suffix was removed from the word
-            if ((dictionary_flags2 & defs.FLAG_ONLY) != 0) continue; // no match if any suffix
+            if (dictionary_flags2.only) continue; // no match if any suffix
 
-            if ((dictionary_flags2 & defs.FLAG_ONLY_S) != 0 and (end_flags & defs.FLAG_SUFX_S) == 0) {
+            if (dictionary_flags2.only_s and (end_flags & defs.FLAG_SUFX_S) == 0) {
                 // only a 's' suffix allowed, but the suffix wasn't 's'
                 continue;
             }
         }
 
-        if ((dictionary_flags2 & defs.FLAG_CAPITAL) != 0) {
+        if (dictionary_flags2.capital) {
             if (!wflags.first_upper) continue;
         }
-        if ((dictionary_flags2 & defs.FLAG_ALLCAPS) != 0) {
+        if (dictionary_flags2.allcaps) {
             if (!wflags.all_upper) continue;
         }
-        if ((dictionary_flags & defs.FLAG_NEEDS_DOT) != 0) {
+        if (dictionary_flags.needs_dot) {
             if (!wflags.has_dot) continue;
         }
 
-        if ((dictionary_flags2 & defs.FLAG_ATEND) != 0 and lookup_symbol == 0) {
+        if (dictionary_flags2.atend and !lookup_symbol) {
             if (tr.beforeClauseEnd(word_end)) {
                 // only use this pronunciation if it's the last word of the clause, or called from lookup()
                 continue;
             }
         }
 
-        if ((dictionary_flags2 & defs.FLAG_ATSTART) != 0 and !wflags.first_word) {
+        if (dictionary_flags2.atstart and !wflags.first_word) {
             // only use this pronunciation if it's the first word of a clause
             continue;
         }
 
-        if ((dictionary_flags2 & defs.FLAG_SENTENCE) != 0 and (tr.clause_terminator & defs.CLAUSE_TYPE_SENTENCE) == 0) {
+        if (dictionary_flags2.sentence and (tr.clause_terminator & defs.CLAUSE_TYPE_SENTENCE) == 0) {
             // only if this clause is a sentence , i.e. terminator is {. ? !} not {, : :}
             continue;
         }
 
-        if ((dictionary_flags2 & defs.FLAG_VERB) != 0) {
+        if (dictionary_flags2.verb) {
             // this is a verb-form pronunciation
             if (tr.expect_verb != 0 or (tr.expect_verb_s != 0 and (end_flags & defs.FLAG_SUFX_S) != 0)) {
                 // OK, we are expecting a verb
-                if (tr.translator_name == langCode('e', 'n') and (tr.prev_dict_flags[0] & defs.FLAG_ALT7_TRANS) != 0 and (end_flags & defs.FLAG_SUFX_S) != 0) {
+                if (tr.translator_name == langCode('e', 'n') and tr.prev_dict_flags.attrs.alt7 and (end_flags & defs.FLAG_SUFX_S) != 0) {
                     // lang=en, don't use verb form after 'to' if the word has 's' suffix
                     continue;
                 }
@@ -2139,36 +2139,36 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
                 continue;
             }
         }
-        if ((dictionary_flags2 & defs.FLAG_PAST) != 0) {
+        if (dictionary_flags2.past) {
             if (tr.expect_past == 0) {
                 // don't use the 'past' pronunciation unless we are expecting past tense
                 continue;
             }
         }
-        if ((dictionary_flags2 & defs.FLAG_NOUN) != 0) {
+        if (dictionary_flags2.noun) {
             if (tr.expect_noun == 0 or (end_flags & defs.SUFX_V) != 0) {
                 // don't use the 'noun' pronunciation unless we are expecting a noun
                 continue;
             }
         }
         // FLAG_NATIVE: only one translator, so it always matches
-        if ((dictionary_flags & defs.FLAG_ALT2_TRANS) != 0) {
+        if (dictionary_flags.alt2) {
             // language specific
-            if (tr.translator_name == langCode('h', 'u') and (tr.prev_dict_flags[0] & defs.FLAG_ALT_TRANS) == 0) continue;
+            if (tr.translator_name == langCode('h', 'u') and !tr.prev_dict_flags.attrs.alt1) continue;
         }
 
-        flags[0] = dictionary_flags | defs.FLAG_FOUND_ATTRIBUTES;
-        flags[1] = dictionary_flags2;
+        flags.attrs = dictionary_flags.with(.{ .found_attributes = true });
+        flags.conds = dictionary_flags2;
 
         if (phoneme_len == 0) {
             return null; // no phoneme translation found here, only flags. So use rules
         }
 
-        flags[0] |= defs.FLAG_FOUND; // this flag indicates word was found in dictionary
+        flags.attrs.found = true; // this flag indicates word was found in dictionary
 
         var c: u21 = 0;
         const ix = util.utf8In(&c, word1);
-        if (word1[ix] == 0 and !util.isAlpha(c)) flags[0] |= defs.FLAG_MAX3;
+        if (word1[ix] == 0 and !util.isAlpha(c)) flags.attrs.max3 = true;
         return word_end;
     }
     return null;
@@ -2180,7 +2180,7 @@ var word_replacement: [defs.N_WORD_BYTES]u8 = @splat(0);
 /// Returns phonetic data in 'phonetic' and bits in 'flags'
 ///
 /// end_flags:  indicates if a suffix has been removed
-pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) i32 {
+pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) i32 {
     var length: usize = 0;
     var word: [defs.N_WORD_BYTES]u8 = @splat(0);
     var word1: CP = wordptr.*;
@@ -2211,7 +2211,7 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
             const found = lookupDict2(tr, &word, word2, ph_out, flags, end_flags, wtab, wtab_remaining);
             if (found != null) {
                 // set the skip words flag
-                flags[0] |= defs.FLAG_SKIPWORDS;
+                flags.attrs.skipwords = true;
                 st.dictionary_skipwords = @intCast(length);
                 return 1;
             }
@@ -2232,7 +2232,7 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
 
     var found = lookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
 
-    if ((flags[0] & defs.FLAG_MAX3) != 0) {
+    if (flags.attrs.max3) {
         const repeat = std.mem.sliceTo(&tr.phonemes_repeat, 0);
         if (std.mem.eql(u8, std.mem.sliceTo(ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)], 0), repeat)) {
             tr.phonemes_repeat_count += 1;
@@ -2246,7 +2246,7 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
         }
     } else tr.phonemes_repeat_count = 0;
 
-    if (found == null and (flags[1] & defs.FLAG_ACCENT) != 0) {
+    if (found == null and flags.conds.accent) {
         var letter: u21 = 0;
         var w2: CP = &word;
         if (w2[0] == '_') w2 += 1;
@@ -2272,9 +2272,9 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
 
     if (found) |fnd| {
         // if textmode is the default, then words which have phonemes are marked.
-        if (tr.langopts.textmode) flags[0] ^= defs.FLAG_TEXTMODE;
+        if (tr.langopts.textmode) flags.attrs.textmode = !flags.attrs.textmode;
 
-        if ((flags[0] & defs.FLAG_TEXTMODE) != 0) {
+        if (flags.attrs.textmode) {
             // the word translates to replacement text, not to phonemes
 
             if ((end_flags & defs.FLAG_ALLOW_TEXTMODE) != 0) {
@@ -2301,18 +2301,18 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
     return 0;
 }
 
-/// Look up in *_list, returns dictionary flags[0] and phonemes
+/// Look up in *_list, returns dictionary flags.attrs and phonemes
 pub fn lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
     var flags0: i32 = 0;
-    var flags: [2]u32 = .{ 0, defs.FLAG_LOOKUP_SYMBOL };
+    var flags: defs.DictFlags = .{ .conds = .{ .lookup_symbol = true } };
     var word1: CP = word;
     var ph_buf: [defs.N_WORD_PHONEMES]u8 = @splat(0);
 
     flags0 = lookupDictList(tr, &word1, &ph_buf, &flags, defs.FLAG_ALLOW_TEXTMODE, null, 0);
-    if (flags0 != 0) flags0 = @bitCast(flags[0]);
+    if (flags0 != 0) flags0 = @bitCast(flags.attrs);
     cstr.copy(ph_out, cstr.span(&ph_buf));
 
-    if ((flags[0] & defs.FLAG_TEXTMODE) != 0) {
+    if (flags.attrs.textmode) {
         const say_as = st.option_sayas;
         st.option_sayas = 0; // don't speak replacement word as letter names
         // NOTE: TranslateRoman checks text[-2] and IsLetterGroup looks
@@ -2331,14 +2331,14 @@ pub fn lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
     return flags0;
 }
 
-fn lookupFlags(tr: *Translator, word: CP, flags_out: *[2]u32) u32 {
+fn lookupFlags(tr: *Translator, word: CP, flags_out: *defs.DictFlags) defs.DictAttributes {
     var buf: [100]u8 = @splat(0);
-    var flags: [2]u32 = .{ 0, 0 };
+    var flags: defs.DictFlags = .{};
     var word1: CP = word;
 
     _ = lookupDictList(tr, &word1, &buf, &flags, 0, null, 0);
     flags_out.* = flags;
-    return flags[0];
+    return flags.attrs;
 }
 
 const add_e_exceptions = [_][]const u8{"ion"};
