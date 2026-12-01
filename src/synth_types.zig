@@ -213,8 +213,6 @@ pub var embedded_list: [64]u32 = @splat(0);
 pub var formant_rate: [9]i32 = .{ 240, 170, 170, 170, 170, 170, 170, 170, 170 };
 
 /// the phonemes of the clause being generated
-pub var n_phoneme_list: usize = 0;
-pub var phoneme_list: [N_PHONEME_LIST + 4]PhonemeList = @splat(.{});
 
 // ---- spectrum frames decoded from phondata ----
 

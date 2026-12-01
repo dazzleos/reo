@@ -994,11 +994,11 @@ pub fn doEmbedded(embix: *usize, sourceix: i32) void {
     }
 }
 
-/// Generate the wavegen commands for the phoneme list `t.phoneme_list[1 .. n_ph]`.
+/// Generate the wavegen commands for the phoneme list `list[1 .. n_ph]`
+/// (`list` holds at least n_ph + 3 entries and must not change until done).
 /// Returns 1 if it must wait for the queue to drain (call again with
 /// resume = true), 0 when the phoneme list is finished.
-pub fn generate(n_ph: *usize, resume_: bool) i32 {
-    const list: []PhonemeList = t.phoneme_list[0..];
+pub fn generate(list: []PhonemeList, n_ph: *usize, resume_: bool) i32 {
     var phdata: PhonemeData = .{};
     var phdata_prev: PhonemeData = .{};
     var phdata_next: PhonemeData = .{};

@@ -11,6 +11,8 @@ const t = back.t;
 const voice_hdr = @embedFile("voice_hdr");
 
 var initialised = false;
+/// phonemes of the current clause, in st.phoneme_list, still to synthesise
+var n_phoneme_list: usize = 0;
 
 /// espeak_Initialize() + espeak_SetVoiceByName("en-us").
 pub fn init() !void {
@@ -30,8 +32,7 @@ fn loadNext() void {
     const c = front.textphon.nextClause();
     const n = c.list.len;
     setlengths.calcLengths(&st.translator, st.phoneme_list[0..], n);
-    @memcpy(t.phoneme_list[0 .. n + 3], st.phoneme_list[0 .. n + 3]);
-    t.n_phoneme_list = n;
+    n_phoneme_list = n;
     t.embedded_list = @splat(0);
 }
 
@@ -67,7 +68,7 @@ pub fn synthText(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList
 
     // SpeakNextClause(0)
     loadNext();
-    _ = back.synthesize.generate(&t.n_phoneme_list, false);
+    _ = back.synthesize.generate(&st.phoneme_list, &n_phoneme_list, false);
 
     while (true) {
         wg.out_ptr = 0;
@@ -75,12 +76,12 @@ pub fn synthText(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList
         _ = wg.wavegenFill();
         try out.appendSlice(gpa, wg.out_buf[0..wg.out_ptr]);
 
-        if (back.synthesize.generate(&t.n_phoneme_list, true) == 0) {
+        if (back.synthesize.generate(&st.phoneme_list, &n_phoneme_list, true) == 0) {
             if (wg.wcmdqUsed() == 0) {
                 // SpeakNextClause(1)
                 if (front.textphon.eof()) return;
                 loadNext();
-                _ = back.synthesize.generate(&t.n_phoneme_list, false);
+                _ = back.synthesize.generate(&st.phoneme_list, &n_phoneme_list, false);
             }
         }
     }

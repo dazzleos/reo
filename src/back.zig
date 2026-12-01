@@ -184,9 +184,12 @@ fn loadClause(c: *const Clause) void {
     };
     t.embedded_value = c.embedded_value;
     t.embedded_list = c.embedded_list;
-    @memcpy(t.phoneme_list[0 .. c.n_ph + 3], c.ph);
-    t.n_phoneme_list = c.n_ph;
+    @memcpy(phoneme_list[0 .. c.n_ph + 3], c.ph);
+    n_phoneme_list = c.n_ph;
 }
+
+var phoneme_list: [t.N_PHONEME_LIST + 4]t.PhonemeList = @splat(.{});
+var n_phoneme_list: usize = 0;
 
 /// One espeak_Synth() call (speech.c Synthesize()): all clauses of the
 /// line are synthesised and the PCM appended to `out`.
@@ -198,7 +201,7 @@ pub fn synthLine(gpa: std.mem.Allocator, phl: Phl, out: *std.ArrayList(u8)) !voi
     if (next < phl.clauses.len) {
         loadClause(&phl.clauses[next]);
         next += 1;
-        _ = synthesize.generate(&t.n_phoneme_list, false);
+        _ = synthesize.generate(&phoneme_list, &n_phoneme_list, false);
     }
 
     while (true) {
@@ -207,13 +210,13 @@ pub fn synthLine(gpa: std.mem.Allocator, phl: Phl, out: *std.ArrayList(u8)) !voi
         _ = wg.wavegenFill();
         try out.appendSlice(gpa, wg.out_buf[0..wg.out_ptr]);
 
-        if (synthesize.generate(&t.n_phoneme_list, true) == 0) {
+        if (synthesize.generate(&phoneme_list, &n_phoneme_list, true) == 0) {
             if (wg.wcmdqUsed() == 0) {
                 // SpeakNextClause(1)
                 if (next >= phl.clauses.len) return;
                 loadClause(&phl.clauses[next]);
                 next += 1;
-                _ = synthesize.generate(&t.n_phoneme_list, false);
+                _ = synthesize.generate(&phoneme_list, &n_phoneme_list, false);
             }
         }
     }

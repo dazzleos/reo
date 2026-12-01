@@ -114,4 +114,4 @@ pub var ph_list2: [defs.N_PHONEME_LIST]defs.PhonemeList = @splat(.{});
 
 // the phonemes of the current clause (phoneme_list in synthesize.c)
 pub var n_phoneme_list: usize = 0;
-pub var phoneme_list: [defs.N_PHONEME_LIST + 1]defs.PhonemeList = @splat(.{});
+pub var phoneme_list: [defs.N_PHONEME_LIST + 4]defs.PhonemeList = @splat(.{});
