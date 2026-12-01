@@ -42,12 +42,12 @@ test "the en-us voice is eSpeak NG's" {
     defer arena_state.deinit();
     // test/voice_hdr: the voice and language lines of the C reference's .phl dumps
     const text = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "test/voice_hdr", arena_state.allocator(), .unlimited);
-    const saved = types.voice;
-    defer types.voice = saved;
+    const saved = types.current.voice;
+    defer types.current.voice = saved;
     _ = try phl.parse(arena_state.allocator(), text);
-    try std.testing.expectEqualDeep(types.voice, internal.voice.en_us);
+    try std.testing.expectEqualDeep(types.current.voice, internal.voice.en_us);
     try std.testing.expectEqual(80, internal.phoneme_table.lookupPhonemeTable(internal.voice.en_us_phonemes));
     const tr = &internal.translator.current;
     try std.testing.expect(internal.clause.init(tr));
-    try std.testing.expectEqualSlices(i32, &types.lang_param, &tr.langopts.param);
+    try std.testing.expectEqualSlices(i32, &types.current.lang_param, &tr.langopts.param);
 }

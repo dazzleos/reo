@@ -66,6 +66,7 @@ const phonemize = internal.phonemize;
 const lengths = internal.lengths;
 const commands = internal.commands;
 const generator = internal.generator;
+const Synth = internal.synth_types.Synth;
 const phl = internal.phl;
 
 /// Samples per second of the output.
@@ -78,14 +79,14 @@ pub const Error = error{InitFailed};
 
 var initialised = false;
 
-fn ensureInit() Error!void {
+fn ensureInit(synth: *Synth) Error!void {
     const tr = &translator.current;
     if (initialised) return;
     if (!internal.clause.init(tr)) return error.InitFailed;
-    internal.synth_types.voice = internal.voice.en_us;
-    internal.synth_types.lang_param = translator.current.langopts.param;
-    commands.init(internal.voice.en_us_phonemes) catch return error.InitFailed;
-    lengths.initSpeed(tr);
+    synth.voice = internal.voice.en_us;
+    synth.lang_param = translator.current.langopts.param;
+    commands.init(synth, internal.voice.en_us_phonemes) catch return error.InitFailed;
+    lengths.initSpeed(synth, tr);
     initialised = true;
 }
 
@@ -109,8 +110,9 @@ pub const Phonemizer = struct {
     done: bool = false,
 
     pub fn init(text: []const u8) Error!Phonemizer {
+        const synth = &internal.synth_types.current;
         const tr = &translator.current;
-        try ensureInit();
+        try ensureInit(synth);
         phonemize.begin(tr, text);
         return .{};
     }
@@ -118,12 +120,13 @@ pub const Phonemizer = struct {
     /// The next clause, or null at the end of the text.  The clause is only
     /// valid until the next call.
     pub fn next(self: *Phonemizer) ?Clause {
+        const synth = &internal.synth_types.current;
         const tr = &translator.current;
         if (self.done) return null;
         const c = phonemize.nextClause(tr);
         const n = c.list.len;
-        lengths.calcLengths(&translator.current, tr.phoneme_list[0..], n);
-        internal.synth_types.embedded_list = @splat(0);
+        lengths.calcLengths(synth, &translator.current, tr.phoneme_list[0..], n);
+        synth.embedded_list = @splat(0);
         if (phonemize.eof(tr)) self.done = true;
         return .{ .phonemes = tr.phoneme_list[0..n], .padded = tr.phoneme_list[0 .. n + 3] };
     }
@@ -144,17 +147,19 @@ pub const Waveform = struct {
     finished: bool = false,
 
     pub fn init(clause: Clause) Waveform {
+        const synth = &internal.synth_types.current;
         var w: Waveform = .{
             .list = clause.padded,
             .n_phonemes = clause.phonemes.len,
         };
-        _ = commands.generate(w.list, &w.n_phonemes, false);
+        _ = commands.generate(synth, w.list, &w.n_phonemes, false);
         return w;
     }
 
     /// Fill `buf` with the next samples; returns how many were written,
     /// 0 when the clause is finished.
     pub fn read(self: *Waveform, buf: []i16) usize {
+        const synth = &internal.synth_types.current;
         var n: usize = 0;
         while (n < buf.len) {
             if (self.chunk_pos < self.chunk_n) {
@@ -165,9 +170,9 @@ pub const Waveform = struct {
                 continue;
             }
             if (self.finished) break;
-            self.chunk_n = generator.fill(&self.chunk);
+            self.chunk_n = generator.fill(synth, &self.chunk);
             self.chunk_pos = 0;
-            if (commands.generate(self.list, &self.n_phonemes, true) == 0 and generator.wcmdqUsed() == 0)
+            if (commands.generate(synth, self.list, &self.n_phonemes, true) == 0 and generator.wcmdqUsed() == 0)
                 self.finished = true;
         }
         return n;

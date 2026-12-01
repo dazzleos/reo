@@ -6,6 +6,7 @@
 const std = @import("std");
 const phoneme_table = @import("../phonemes/table.zig");
 const types = @import("types.zig");
+const Synth = types.Synth;
 const intonation = @import("../phonemes/intonation.zig");
 const tables = @import("generator_tables.zig");
 
@@ -179,14 +180,14 @@ var g: State = .{};
 const embedded_default = [types.max_embedded_values]i32{ 0, 50, 175, 100, 50, 0, 0, 0, 175, 0, 0, 0, 0, 0, 0 };
 const embedded_max = [types.max_embedded_values]i32{ 0, 0x7fff, 2000, 300, 99, 99, 99, 0, 2000, 0, 0, 0, 0, 4, 0 };
 
-pub fn wavegenInit(rate: i32, wavemult_fact_in: i32) void {
+pub fn wavegenInit(synth: *Synth, rate: i32, wavemult_fact_in: i32) void {
     var wavemult_fact = wavemult_fact_in;
     if (wavemult_fact == 0) wavemult_fact = 60; // default
 
     g.wvoice = null;
-    types.samplerate = rate;
-    g.phase_inc_factor = @divTrunc(0x8000000, types.samplerate); // assumes pitch is Hz*32
-    g.Flutter_inc = @divTrunc(64 * types.samplerate, rate);
+    synth.samplerate = rate;
+    g.phase_inc_factor = @divTrunc(0x8000000, synth.samplerate); // assumes pitch is Hz*32
+    g.Flutter_inc = @divTrunc(64 * synth.samplerate, rate);
     g.samplecount = 0;
     g.nsamples = 0;
     g.wavephase = 0x7fffffff;
@@ -194,16 +195,16 @@ pub fn wavegenInit(rate: i32, wavemult_fact_in: i32) void {
     g.wdata.amplitude = 32;
     g.wdata.amplitude_fmt = 100;
 
-    for (0..types.max_embedded_values) |ix| types.embedded_value[ix] = embedded_default[ix];
+    for (0..types.max_embedded_values) |ix| synth.embedded_value[ix] = embedded_default[ix];
 
     // set up window to generate a spread of harmonics from a
     // single peak for HF peaks
-    g.wavemult_max = @divTrunc(types.samplerate * wavemult_fact, 256 * 50);
+    g.wavemult_max = @divTrunc(synth.samplerate * wavemult_fact, 256 * 50);
     if (g.wavemult_max > max_wavemult) g.wavemult_max = max_wavemult;
 
     g.wavemult_offset = @divTrunc(g.wavemult_max, 2);
 
-    if (types.samplerate != 22050) {
+    if (synth.samplerate != 22050) {
         var ix: usize = 0;
         while (ix < @as(usize, @intCast(g.wavemult_max))) : (ix += 1) {
             const x = 127 * (1.0 - @cos((std.math.pi * 2) * @as(f64, @floatFromInt(ix)) / @as(f64, @floatFromInt(g.wavemult_max))));
@@ -214,16 +215,16 @@ pub fn wavegenInit(rate: i32, wavemult_fact_in: i32) void {
     g.pk_shape = &tables.pk_shape2;
 }
 
-pub fn getAmplitude() i32 {
+pub fn getAmplitude(synth: *Synth) i32 {
     // normal, none, reduced, moderate, strong
     const amp_emphasis = [5]i32{ 16, 16, 10, 16, 22 };
 
-    const amp = @divTrunc(types.embedded_value[types.embed_a] * 55, 100);
-    g.general_amplitude = @divTrunc(amp * amp_emphasis[@intCast(types.embedded_value[types.embed_f])], 16);
+    const amp = @divTrunc(synth.embedded_value[types.embed_a] * 55, 100);
+    g.general_amplitude = @divTrunc(amp * amp_emphasis[@intCast(synth.embedded_value[types.embed_f])], 16);
     return g.general_amplitude;
 }
 
-fn wavegenSetEcho() void {
+fn wavegenSetEcho(synth: *Synth) void {
     const wv = g.wvoice orelse return;
 
     g.voicing = wv.voicing;
@@ -233,21 +234,21 @@ fn wavegenSetEcho() void {
     @memset(&g.echo_buf, 0);
     g.echo_tail = 0;
 
-    if (types.embedded_value[types.embed_h] > 0) {
+    if (synth.embedded_value[types.embed_h] > 0) {
         // set echo from an embedded command in the text
-        amp = types.embedded_value[types.embed_h];
+        amp = synth.embedded_value[types.embed_h];
         delay = 130;
     }
 
     if (delay < 0) delay = 0;
     if (amp < 0) amp = 0;
     if (amp > 100) amp = 100;
-    if (types.samplerate > 0 and delay > @divTrunc((types.max_echo_buf - 1) * 1000, types.samplerate))
-        delay = @divTrunc((types.max_echo_buf - 1) * 1000, types.samplerate);
+    if (synth.samplerate > 0 and delay > @divTrunc((types.max_echo_buf - 1) * 1000, synth.samplerate))
+        delay = @divTrunc((types.max_echo_buf - 1) * 1000, synth.samplerate);
 
     if (delay == 0) amp = 0;
 
-    const eh = @divTrunc(delay * types.samplerate, 1000);
+    const eh = @divTrunc(delay * synth.samplerate, 1000);
     g.echo_head = @intCast(eh);
     g.echo_length = eh; // ensure completion of echo at the end of speech
     if (amp == 0) g.echo_length = 0;
@@ -256,7 +257,7 @@ fn wavegenSetEcho() void {
     // echo_amp units are 1/256ths of the amplitude of the original sound.
     g.echo_amp = amp;
     // compensate (partially) for increase in amplitude due to echo
-    g.general_amplitude = getAmplitude();
+    g.general_amplitude = getAmplitude(synth);
     g.general_amplitude = @divTrunc(g.general_amplitude * (500 - amp), 500);
 }
 
@@ -264,7 +265,7 @@ inline fn hs(base: usize, h: i32) *i32 {
     return &g.hspect[base + @as(usize, @intCast(h))];
 }
 
-fn peaksToHarmspect(pitch: i32, htab: usize, control: i32) i32 {
+fn peaksToHarmspect(synth: *Synth, pitch: i32, htab: usize, control: i32) i32 {
     const wv = g.wvoice orelse return 1;
 
     // Calculate the amplitude of each  harmonics from the formants
@@ -279,7 +280,7 @@ fn peaksToHarmspect(pitch: i32, htab: usize, control: i32) i32 {
     if (hmax >= max_harmonic) hmax = max_harmonic - 1;
 
     // restrict highest harmonic to half the samplerate
-    const hmax_samplerate = @divTrunc(shl(@divTrunc(types.samplerate * 19, 40), 16), pitch); // only 95% of Nyquist freq
+    const hmax_samplerate = @divTrunc(shl(@divTrunc(synth.samplerate * 19, 40), 16), pitch); // only 95% of Nyquist freq
 
     if (hmax > hmax_samplerate) hmax = hmax_samplerate;
 
@@ -422,7 +423,7 @@ fn advanceParameters() void {
     }
 }
 
-fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: *const Frame) i32 {
+fn wavegen(synth: *Synth, length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: *const Frame) i32 {
     if (!resume_) setSynth(length, modulation, fr1, fr2);
 
     const wv = g.wvoice orelse return 0;
@@ -439,7 +440,7 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
             if (g.samplecount == 0) {
                 g.hswitch = 0;
                 g.harmspect = 0;
-                g.maxh2 = peaksToHarmspect(shl(g.wdata.pitch, 4), 0, 0);
+                g.maxh2 = peaksToHarmspect(synth, shl(g.wdata.pitch, 4), 0, 0);
 
                 // adjust amplitude to compensate for fewer harmonics at higher pitch
                 g.amplitude2 = @divTrunc((g.wdata.amplitude *% (g.wdata.pitch >> 8)) *% g.wdata.amplitude_fmt, shl(10000, 3));
@@ -450,13 +451,13 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
 
             // pitch is Hz<<12
             g.phaseinc = (g.wdata.pitch >> 7) *% g.phase_inc_factor;
-            g.cycle_samples = @divTrunc(types.samplerate, g.wdata.pitch >> 12); // sr/(pitch*2)
+            g.cycle_samples = @divTrunc(synth.samplerate, g.wdata.pitch >> 12); // sr/(pitch*2)
             g.hf_factor = g.wdata.pitch >> 11;
 
             g.maxh = g.maxh2;
             g.harmspect = g.hswitch * max_harmonic;
             g.hswitch ^= 1;
-            g.maxh2 = peaksToHarmspect(shl(g.wdata.pitch, 4), g.hswitch * max_harmonic, 1);
+            g.maxh2 = peaksToHarmspect(synth, shl(g.wdata.pitch, 4), g.hswitch * max_harmonic, 1);
 
             // SetBreath(): the en-us voice has no breath formants
         } else if ((g.samplecount & 0x07) == 0) {
@@ -515,8 +516,8 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
                 // introduce roughness into the sound by reducing the amplitude of
                 var modn_period: i32 = 0;
                 var modn_amp: i32 = 1;
-                if (types.voice.roughness >= 0 and types.voice.roughness < max_roughness) {
-                    modn_period = tables.modulation_tab[@intCast(types.voice.roughness)][@intCast(g.modulation_type)];
+                if (synth.voice.roughness >= 0 and synth.voice.roughness < max_roughness) {
+                    modn_period = tables.modulation_tab[@intCast(synth.voice.roughness)][@intCast(g.modulation_type)];
                     modn_amp = modn_period & 0xf;
                     modn_period = modn_period >> 4;
                 }
@@ -716,13 +717,13 @@ fn setWithRange0(value: i32, max: i32) i32 {
     return value;
 }
 
-fn setPitchFormants() void {
+fn setPitchFormants(synth: *Synth) void {
     if (g.wvoice == null) return;
 
     var factor: i32 = 256;
 
     // adjust formants to give better results for a different voice pitch
-    var pitch_value = types.embedded_value[types.embed_p];
+    var pitch_value = synth.embedded_value[types.embed_p];
     if (pitch_value > max_pitch_value) pitch_value = max_pitch_value;
 
     if (pitch_value > 50) {
@@ -732,12 +733,12 @@ fn setPitchFormants() void {
 
     for (0..6) |ix| g.v2.freq[ix] = @divTrunc(g.v2.freq2[ix] * factor, 256);
 
-    factor = types.embedded_value[types.embed_t] * 3;
+    factor = synth.embedded_value[types.embed_t] * 3;
     g.v2.height[0] = @divTrunc(g.v2.height2[0] * (256 - factor * 2), 256);
     g.v2.height[1] = @divTrunc(g.v2.height2[1] * (256 - factor), 256);
 }
 
-pub fn setEmbedded(control: i32, value: i32) void {
+pub fn setEmbedded(synth: *Synth, control: i32, value: i32) void {
     // there was an embedded command in the text at this point
     var sign: i32 = 0;
 
@@ -749,25 +750,25 @@ pub fn setEmbedded(control: i32, value: i32) void {
     if (command < types.max_embedded_values) {
         const c: usize = @intCast(command);
         if (sign == 0) {
-            types.embedded_value[c] = value;
-        } else types.embedded_value[c] += (value * sign);
-        types.embedded_value[c] = setWithRange0(types.embedded_value[c], embedded_max[c]);
+            synth.embedded_value[c] = value;
+        } else synth.embedded_value[c] += (value * sign);
+        synth.embedded_value[c] = setWithRange0(synth.embedded_value[c], embedded_max[c]);
     }
 
     switch (command) {
         types.embed_t => {
-            wavegenSetEcho(); // and drop through to case P
-            setPitchFormants();
+            wavegenSetEcho(synth); // and drop through to case P
+            setPitchFormants(synth);
         },
-        types.embed_p => setPitchFormants(),
-        types.embed_a => g.general_amplitude = getAmplitude(), // amplitude
-        types.embed_f => g.general_amplitude = getAmplitude(), // emphasis
-        types.embed_h => wavegenSetEcho(),
+        types.embed_p => setPitchFormants(synth),
+        types.embed_a => g.general_amplitude = getAmplitude(synth), // amplitude
+        types.embed_f => g.general_amplitude = getAmplitude(synth), // emphasis
+        types.embed_h => wavegenSetEcho(synth),
         else => {},
     }
 }
 
-pub fn wavegenSetVoice(v: *const Voice) void {
+pub fn wavegenSetVoice(synth: *Synth, v: *const Voice) void {
     g.v2 = v.*;
     g.wvoice = &g.v2;
 
@@ -776,12 +777,12 @@ pub fn wavegenSetVoice(v: *const Voice) void {
     } else g.pk_shape = &tables.pk_shape2;
 
     g.consonant_amp = @divTrunc(v.consonant_amp * 26, 100);
-    if (types.samplerate <= 11000) {
+    if (synth.samplerate <= 11000) {
         g.consonant_amp = g.consonant_amp * 2; // emphasize consonants at low sample rates
         g.option_harmonic1 = 6;
     }
-    wavegenSetEcho();
-    setPitchFormants();
+    wavegenSetEcho(synth);
+    setPitchFormants(synth);
 }
 
 fn setAmplitude(length: i32, amp_env: ?[*]const u8, value: i32) void {
@@ -798,7 +799,7 @@ fn setAmplitude(length: i32, amp_env: ?[*]const u8, value: i32) void {
     g.amplitude_env = amp_env;
 }
 
-fn setPitch2(voice: *const Voice, pitch1_in: i32, pitch2_in: i32, pitch_base: *i32, pitch_range: *i32) void {
+fn setPitch2(synth: *Synth, voice: *const Voice, pitch1_in: i32, pitch2_in: i32, pitch_base: *i32, pitch_range: *i32) void {
     var pitch1 = pitch1_in;
     var pitch2 = pitch2_in;
 
@@ -808,13 +809,13 @@ fn setPitch2(voice: *const Voice, pitch1_in: i32, pitch2_in: i32, pitch_base: *i
         pitch2 = x;
     }
 
-    var pitch_value = types.embedded_value[types.embed_p];
+    var pitch_value = synth.embedded_value[types.embed_p];
     if (pitch_value > max_pitch_value) pitch_value = max_pitch_value;
-    pitch_value -= types.embedded_value[types.embed_t]; // adjust tone for announcing punctuation
+    pitch_value -= synth.embedded_value[types.embed_t]; // adjust tone for announcing punctuation
     if (pitch_value < 0) pitch_value = 0;
 
     var base = @divTrunc(voice.pitch_base *% @as(i32, tables.pitch_adjust_tab[@intCast(pitch_value)]), 128);
-    const range = @divTrunc(voice.pitch_range *% types.embedded_value[types.embed_r], 50);
+    const range = @divTrunc(voice.pitch_range *% synth.embedded_value[types.embed_r], 50);
 
     // compensate for change in pitch when the range is narrowed or widened
     base -%= (range - voice.pitch_range) *% 18;
@@ -823,7 +824,7 @@ fn setPitch2(voice: *const Voice, pitch1_in: i32, pitch2_in: i32, pitch_base: *i
     pitch_range.* = base +% @divTrunc(pitch2 *% range, 2) -% pitch_base.*;
 }
 
-fn setPitch(length: i32, env: ?[*]const u8, pitch1: i32, pitch2: i32) void {
+fn setPitch(synth: *Synth, length: i32, env: ?[*]const u8, pitch1: i32, pitch2: i32) void {
     const wv = g.wvoice orelse return;
 
     // length in samples
@@ -835,7 +836,7 @@ fn setPitch(length: i32, env: ?[*]const u8, pitch1: i32, pitch2: i32) void {
         g.wdata.pitch_inc = 0;
     } else g.wdata.pitch_inc = @divTrunc(256 * types.env_len * step_size, length);
 
-    setPitch2(wv, pitch1, pitch2, &g.wdata.pitch_base, &g.wdata.pitch_range);
+    setPitch2(synth, wv, pitch1, pitch2, &g.wdata.pitch_base, &g.wdata.pitch_range);
     // set initial pitch
     g.wdata.pitch = ((@as(i32, g.wdata.pitch_env.?[0]) *% g.wdata.pitch_range) >> 8) +% g.wdata.pitch_base; // Hz << 12
     if (g.wdata.pitch < 102400) g.wdata.pitch = 102400; // min pitch, 25 Hz  (25 << 12)
@@ -930,7 +931,7 @@ fn setSynth(length: i32, modn: i32, fr1: *const Frame, fr2: *const Frame) void {
 /// Pick up next wavegen commands from the queue
 /// return: 0  output buffer has been filled
 /// return: 1  input command queue is now empty
-fn wavegenFill2() i32 {
+fn wavegenFill2(synth: *Synth) i32 {
     if (g.wdata.pitch < 102400) g.wdata.pitch = 102400; // min pitch, 25 Hz  (25 << 12)
 
     while (out_n < out.len) {
@@ -945,7 +946,7 @@ fn wavegenFill2() i32 {
 
         var result: i32 = 0;
         switch (wcmdq[@intCast(wcmdq_head)]) {
-            .pitch => |p| setPitch(p.length, p.env, p.pitch1, p.pitch2),
+            .pitch => |p| setPitch(synth, p.length, p.env, p.pitch1, p.pitch2),
             .pause => |length| {
                 if (!g.wf_resume) g.echo_complete -= length;
                 g.wdata.n_mix_wavefile = 0;
@@ -974,12 +975,12 @@ fn wavegenFill2() i32 {
             .spectrum => |s| {
                 if (s.stop_wave) g.wdata.n_mix_wavefile = 0;
                 g.echo_complete = g.echo_length;
-                result = wavegen(s.length, s.modulation, g.wf_resume, s.fr1, s.fr2);
+                result = wavegen(synth, s.length, s.modulation, g.wf_resume, s.fr1, s.fr2);
             },
             .marker => {},
             .amplitude => |a| setAmplitude(a.length, a.env, a.value),
-            .voice => wavegenSetVoice(&types.voice),
-            .embedded => |e| setEmbedded(e.cmd, e.value),
+            .voice => wavegenSetVoice(synth, &synth.voice),
+            .embedded => |e| setEmbedded(synth, e.cmd, e.value),
             .fmt_amplitude => |amp| {
                 g.wdata.amplitude_fmt = amp;
                 if (g.wdata.amplitude_fmt == 0) g.wdata.amplitude_fmt = 100; // percentage, but value=0 means 100%
@@ -997,9 +998,9 @@ fn wavegenFill2() i32 {
 
 /// Run queued commands until `buf` is full or the queue is empty; returns
 /// the number of samples written.
-pub fn fill(buf: []i16) usize {
+pub fn fill(synth: *Synth, buf: []i16) usize {
     out = buf;
     out_n = 0;
-    _ = wavegenFill2();
+    _ = wavegenFill2(synth);
     return out_n;
 }

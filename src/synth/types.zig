@@ -199,36 +199,39 @@ pub const Voice = struct {
     tone_adjust: [max_tone_adjust]u8 = @splat(170),
 };
 
-// ---- shared state ----
+/// A synthesiser: its voice and its state from one sample to the next.
+pub const Synth = struct {
+    /// The voice (voice in voice.c).
+    voice: Voice = .{},
+    samplerate: i32 = 22050,
+    /// translator->langopts.param[] (LOPT_* order)
+    lang_param: [18]i32 = @splat(0),
+    speed: SpeedFactors = .{},
+    embedded_value: [max_embedded_values]i32 = @splat(0),
+    embedded_list: [64]u32 = @splat(0),
+    /// formant_rate[] adjusted for the sample rate (voices.c)
+    formant_rate: [9]i32 = .{ 240, 170, 170, 170, 170, 170, 170, 170, 170 },
+    frames: FramePool = .{},
+};
 
-/// The voice (voice in voice.c).
-pub var voice: Voice = .{};
-pub var samplerate: i32 = 22050;
-/// translator->langopts.param[] (LOPT_* order)
-pub var lang_param: [18]i32 = @splat(0);
-pub var speed: SpeedFactors = .{};
-pub var embedded_value: [max_embedded_values]i32 = @splat(0);
-pub var embedded_list: [64]u32 = @splat(0);
-/// formant_rate[] adjusted for the sample rate (voices.c)
-pub var formant_rate: [9]i32 = .{ 240, 170, 170, 170, 170, 170, 170, 170, 170 };
-
-/// the phonemes of the clause being generated
+/// The one synthesiser, until the API owns its own.
+pub var current: Synth = .{};
 
 // ---- spectrum frames decoded from phondata ----
 
 const max_rom_frames = 4096;
-/// State carried from one call to the next.
-const State = struct {
+
+/// Frames decoded from phondata, so that a frame always has the same address.
+pub const FramePool = struct {
     rom_pool: [max_rom_frames]Frame = @splat(.{}),
     rom_off: [max_rom_frames]u32 = undefined,
     n_rom: usize = 0,
 };
 
-var g: State = .{};
-
 /// The frame record at byte offset `off` of phondata (same pointer for the
 /// same offset, like the C pointer into phondata).
-pub fn romFrame(off: usize) *Frame {
+pub fn romFrame(synth: *Synth, off: usize) *Frame {
+    const g = &synth.frames;
     for (0..g.n_rom) |i| {
         if (g.rom_off[i] == off) return &g.rom_pool[i];
     }

@@ -1,5 +1,6 @@
 //! The voices: how the synthesiser shapes the sound (eSpeak NG's en-us voice).
 const types = @import("types.zig");
+const Synth = types.Synth;
 
 const Voice = types.Voice;
 const max_tone_adjust = types.max_tone_adjust;

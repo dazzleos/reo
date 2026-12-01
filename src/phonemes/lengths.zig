@@ -13,6 +13,7 @@ const program = @import("program.zig");
 const commands = @import("../synth/commands.zig");
 const generator = @import("../synth/generator.zig");
 const synth_types = @import("../synth/types.zig");
+const Synth = synth_types.Synth;
 
 const espeakRATE_MINIMUM = 80;
 const espeakRATE_MAXIMUM = 450;
@@ -120,15 +121,15 @@ pub const State = struct {
 
 /// SetSpeed(control): control & 1 sets len_speeds, control & 2 the speed
 /// factors used by synthesis.
-pub fn setSpeed(tr: *Translator, control: i32) void {
-    const speed = &synth_types.speed;
-    const voice = &synth_types.voice;
+pub fn setSpeed(synth: *Synth, tr: *Translator, control: i32) void {
+    const speed = &synth.speed;
+    const voice = &synth.voice;
     speed.min_sample_len = espeakRATE_MAXIMUM;
     speed.lenmod_factor = 110; // controls the effect of frflag_len_mod reduce length change
     speed.lenmod2_factor = 100;
 
-    var wpm: i32 = synth_types.embedded_value[synth_types.embed_s];
-    if (control == 2) wpm = synth_types.embedded_value[synth_types.embed_s2];
+    var wpm: i32 = synth.embedded_value[synth_types.embed_s];
+    if (control == 2) wpm = synth.embedded_value[synth_types.embed_s2];
 
     speed.min_pause = 5;
 
@@ -137,8 +138,8 @@ pub fn setSpeed(tr: *Translator, control: i32) void {
     var x: i32 = 0;
     setSpeedMultiplier(&x, &wpm);
 
-    if ((control & 1) != 0) setSpeedFactors(tr, x);
-    if ((control & 2) != 0) setSpeedMods(@as(i32, voice.speedf1), wpm, x);
+    if ((control & 1) != 0) setSpeedFactors(synth, tr, x);
+    if ((control & 2) != 0) setSpeedMods(synth, @as(i32, voice.speedf1), wpm, x);
 }
 
 fn setSpeedMultiplier(x: *i32, wpm: *i32) void {
@@ -154,10 +155,10 @@ fn setSpeedMultiplier(x: *i32, wpm: *i32) void {
     if (wpm.* >= 400) x.* = 6;
 }
 
-fn setSpeedFactors(tr: *Translator, x: i32) void {
+fn setSpeedFactors(synth: *Synth, tr: *Translator, x: i32) void {
     // set speed factors for different syllable positions within a word
     // these are used in CalcLengths()
-    const voice = &synth_types.voice;
+    const voice = &synth.voice;
     tr.lengths.len_speeds[0] = @divTrunc(x * @as(i32, voice.speedf1), 256);
     tr.lengths.len_speeds[1] = @divTrunc(x * @as(i32, voice.speedf2), 256);
     tr.lengths.len_speeds[2] = @divTrunc(x * @as(i32, voice.speedf3), 256);
@@ -169,9 +170,9 @@ fn setSpeedFactors(tr: *Translator, x: i32) void {
     }
 }
 
-fn setSpeedMods(voiceSpeedF1: i32, wpm: i32, x: i32) void {
+fn setSpeedMods(synth: *Synth, voiceSpeedF1: i32, wpm: i32, x: i32) void {
     // these are used in synthesis file
-    const speed = &synth_types.speed;
+    const speed = &synth.speed;
 
     if (wpm > 350) {
         speed.lenmod_factor = 85 - @divTrunc(wpm - 350, 3);
@@ -217,28 +218,28 @@ fn setSpeedMods(voiceSpeedF1: i32, wpm: i32, x: i32) void {
 }
 
 /// Initial state after espeak_Initialize() (SetParameter(espeakRATE, 175)
-/// etc.).  The voice (synth_types.voice) must already be loaded.
-pub fn initSpeed(tr: *Translator) void {
-    synth_types.embedded_value[synth_types.embed_p] = 50;
-    synth_types.embedded_value[synth_types.embed_s] = 175;
-    synth_types.embedded_value[synth_types.embed_a] = 100;
-    synth_types.embedded_value[synth_types.embed_r] = 50;
-    synth_types.embedded_value[synth_types.embed_s2] = 175;
-    synth_types.speed.fast_settings = espeakRATE_MAXIMUM;
+/// etc.).  The voice (synth.voice) must already be loaded.
+pub fn initSpeed(synth: *Synth, tr: *Translator) void {
+    synth.embedded_value[synth_types.embed_p] = 50;
+    synth.embedded_value[synth_types.embed_s] = 175;
+    synth.embedded_value[synth_types.embed_a] = 100;
+    synth.embedded_value[synth_types.embed_r] = 50;
+    synth.embedded_value[synth_types.embed_s2] = 175;
+    synth.speed.fast_settings = espeakRATE_MAXIMUM;
     setLengthMods(tr, 201); // en: length_mods_en / length_mods_en0
-    setSpeed(tr, 3);
+    setSpeed(synth, tr, 3);
 }
 
-fn doEmbedded2(tr: *Translator, embix: *usize) void {
+fn doEmbedded2(synth: *Synth, tr: *Translator, embix: *usize) void {
     // There were embedded commands in the text at this point
     while (true) {
-        const word = synth_types.embedded_list[embix.*];
+        const word = synth.embedded_list[embix.*];
         embix.* += 1;
 
         if ((word & 0x1f) == synth_types.embed_s) {
             // speed
-            generator.setEmbedded(@intCast(word & 0x7f), @intCast(word >> 8)); // adjusts embedded_value[embed_s]
-            setSpeed(tr, 1);
+            generator.setEmbedded(synth, @intCast(word & 0x7f), @intCast(word >> 8)); // adjusts embedded_value[embed_s]
+            setSpeed(synth, tr, 1);
         }
         if ((word & 0x80) != 0) break;
     }
@@ -258,7 +259,7 @@ fn phflags(p: *const types.Phoneme) u32 {
 
 /// CalcLengths(): `list` is the front end's phoneme list, `n` the number of
 /// phonemes (entries n.. n+3 must be readable).
-pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) void {
+pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phoneme, n: usize) void {
     const lo = &tr.langopts;
     var pre_sonorant = false;
     var pre_voiced = false;
@@ -274,7 +275,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
 
         var next = &list[ix + 1];
 
-        if ((p.synthflags & types.sflag_embedded) != 0) doEmbedded2(tr, &embedded_ix);
+        if ((p.synthflags & types.sflag_embedded) != 0) doEmbedded2(synth, tr, &embedded_ix);
 
         var typ: types.PhonemeType = p.type;
         if ((p.synthflags & types.sflag_syllable) != 0) typ = .vowel;
