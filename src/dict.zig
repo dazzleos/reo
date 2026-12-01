@@ -1161,10 +1161,6 @@ inline fn uw(x: i32) u32 {
     return @bitCast(x);
 }
 
-fn isLetterI(tr: *Translator, letter: i32, group: i32) bool {
-    return IsLetter(tr, letter, group);
-}
-
 /// $list or $p_alt
 fn DollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usize, tr: *Translator, command: u8, failed: *i32, add_points: *i32) void {
     // make a copy of the word up to the post-match characters

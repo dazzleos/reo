@@ -117,7 +117,6 @@ pub var word_phonemes: [defs.N_WORD_PHONEMES]u8 = @splat(0);
 
 // options (see translate.c)
 pub var option_tone_flags: i32 = 0;
-pub var option_phonemes: i32 = 0;
 pub var option_capitals: i32 = 0;
 pub var option_punctuation: i32 = 0;
 pub var option_endpause: i32 = 0;

@@ -695,10 +695,6 @@ pub fn interpretPhoneme2WithData(phcode: u8, ph: ?*const PhonemeTab, phdata: *Ph
     interpretPhoneme(null, 0, &plist, 1, phdata, null);
 }
 
-pub fn interpretPhoneme2(phcode: u8, phdata: *PhonemeData) void {
-    interpretPhoneme2WithData(phcode, phonemes.phoneme_tab[phcode], phdata);
-}
-
 /// Prefer the phoneme resolved while the word's own table was current.
 pub fn tonePhoneme(plist: *const PhonemeList) ?*const PhonemeTab {
     if (plist.tone_ph_data != null)

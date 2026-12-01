@@ -95,10 +95,6 @@ pub const Tune = struct {
 /// sizeof(TUNE) in the intonations file
 pub const TUNE_SIZE = 68;
 
-/// Number of tunes in the embedded intonations file.
-pub fn nTunes() usize {
-    return intonations_bytes.len / TUNE_SIZE;
-}
 
 /// Decode tune number `ix` of the intonations file (tunes[ix] in C).
 pub fn getTune(ix: usize) Tune {

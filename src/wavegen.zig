@@ -439,10 +439,6 @@ fn advanceParameters() void {
     }
 }
 
-pub var trace_on = false;
-var trace_nc: usize = 0;
-var trace_ns: usize = 0;
-
 fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: *const Frame) i32 {
     if (!resume_) setSynth(length, modulation, fr1, fr2);
 
@@ -619,10 +615,6 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
         }
 
         var z1: i32 = z2 +% (((total >> 8) *% amplitude2) >> 13);
-        if (trace_on and z1 != 0 and trace_ns < 60) {
-            trace_ns += 1;
-            std.debug.print("S sc={d} total={d} amp2={d} pitch={d} maxh={d} agc={d} z1={d} ph={d}\n", .{ samplecount, total, amplitude2, wdata.pitch, maxh, agc, z1, wavephase });
-        }
 
         const echo: i32 = @as(i32, echo_buf[echo_tail]) *% echo_amp;
         echo_tail += 1;
@@ -970,9 +962,6 @@ fn wavegenFill2() i32 {
         var result: i32 = 0;
         const q = &wcmdq[@intCast(wcmdq_head)];
         const length: i32 = @truncate(q[1]);
-        if (trace_on) {
-            std.debug.print("CMD {d} len={d}\n", .{ q[0] & 0xff, length });
-        }
 
         switch (q[0] & 0xff) {
             t.WCMD_PITCH => setPitch(length, if (q[2] == 0) null else t.qToPtr([*]const u8, q[2]), @intCast(q[3] >> 16), @intCast(q[3] & 0xffff)),
