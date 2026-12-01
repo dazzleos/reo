@@ -6,4 +6,7 @@ cd "$(dirname "$0")/.."
 zig build test-front test-back test-speak >/dev/null 2>&1 || { zig build test-front test-back test-speak 2>&1 | grep -iE "error|mismatch" | head; exit 1; }
 test/check_wide.sh test/corpus.txt 3
 test/check_wide.sh test/corpus_wide.txt 3
+# a long run of ordinary English prose
+mkdir -p zig-out && grep -v '^\s*$' LICENSE > zig-out/corpus_license.txt
+test/check_wide.sh zig-out/corpus_license.txt 3
 echo "all checks passed"
