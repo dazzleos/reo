@@ -1,7 +1,7 @@
 //! Front-end API: text -> clauses of phonemes (the input of the synthesizer).
 //!
 //! Typical use (see front_main.zig):
-//!     if (!translate.init()) return error.InitFailed;
+//!     if (!clause.init()) return error.InitFailed;
 //!     textphon.begin(text);                    // text: []const u8, UTF-8
 //!     while (!textphon.eof()) {
 //!         const c = textphon.nextClause();     // SpeakNextClause() up to CalcLengths
@@ -13,11 +13,11 @@
 //!
 //! `phonemize()` implements espeak_TextToPhonemes() (phoneme_mode 0).
 const std = @import("std");
-const defs = @import("types.zig");
-const st = @import("translator.zig");
-const dict = @import("dictionary.zig");
-const translate = @import("clause.zig");
-const readclause = @import("reader.zig");
+const types = @import("types.zig");
+const translator = @import("translator.zig");
+const dictionary = @import("dictionary.zig");
+const clause = @import("clause.zig");
+const reader = @import("reader.zig");
 const intonation = @import("../phonemes/intonation.zig");
 
 /// Result of translating one clause.
@@ -27,41 +27,41 @@ pub const Clause = struct {
     /// clause terminator bits (CLAUSE_*)
     terminator: i32,
     /// phoneme_list[0..n_phoneme_list] (same storage as state.phoneme_list)
-    list: []defs.Phoneme,
+    list: []types.Phoneme,
 };
 
 /// Start reading a new text.  The slice must stay valid until all clauses are read.
 pub fn begin(text: []const u8) void {
-    translate.initText();
-    readclause.setText(text);
+    clause.initText();
+    reader.setText(text);
 }
 
 /// True when all clauses of the text have been read.
 pub fn eof() bool {
-    return readclause.eof();
+    return reader.eof();
 }
 
 /// Translate the next clause and calculate its pitches (TranslateClause + CalcPitches).
 pub fn nextClause() Clause {
     var tone: i32 = 0;
     var terminator: i32 = 0;
-    translate.translateClauseWithTerminator(&st.translator, &tone, &terminator);
-    const list = st.phoneme_list[0..st.n_phoneme_list];
-    intonation.calcPitches(&st.translator, tone, list);
+    clause.translateClauseWithTerminator(&translator.current, &tone, &terminator);
+    const list = translator.phoneme_list[0..translator.n_phoneme_list];
+    intonation.calcPitches(&translator.current, tone, list);
     return .{ .tone = tone, .terminator = terminator, .list = list };
 }
 
 /// Append the phonemes of `text` (clause by clause, '\n' after each) to `out`.
-/// translate.init() must have been called.
+/// clause.init() must have been called.
 pub fn phonemize(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
     begin(text);
     var buf: [4096]u8 = undefined;
     while (true) {
-        translate.translateClauseWithTerminator(&st.translator, null, null);
-        const n = dict.getTranslatedPhonemeString(st.phoneme_list[0..st.n_phoneme_list], &buf);
+        clause.translateClauseWithTerminator(&translator.current, null, null);
+        const n = dictionary.getTranslatedPhonemeString(translator.phoneme_list[0..translator.n_phoneme_list], &buf);
         try out.appendSlice(gpa, buf[0..n]);
         try out.append(gpa, '\n');
-        if (readclause.eof()) break;
+        if (reader.eof()) break;
     }
 }
 
@@ -75,15 +75,15 @@ pub fn dumpPhl(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)
         const n = c.list.len;
         try appendFmt(gpa, out, "clause {d}\nnph {d}\n", .{ k, n });
         var ix: usize = 0;
-        while (ix < n + 3 and ix <= defs.N_PHONEME_LIST) : (ix += 1) {
-            const p = &st.phoneme_list[ix];
+        while (ix < n + 3 and ix <= types.N_PHONEME_LIST) : (ix += 1) {
+            const p = &translator.phoneme_list[ix];
             try appendFmt(gpa, out, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
                 ix,       p.synthflags, p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
                 p.length, p.env,        p.type,                      p.prepause,    p.amp,      p.newword,    p.pitch1,
                 p.pitch2, p.std_length, if (p.ph) |q| q.code else 0,
             });
         }
-        if (readclause.eof()) break;
+        if (reader.eof()) break;
     }
 }
 

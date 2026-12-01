@@ -8,13 +8,13 @@
 //! TUNE records), embedded as the module "intonations".
 
 const std = @import("std");
-const defs = @import("../text/types.zig");
-const state = @import("../text/translator.zig");
-const phonemes = @import("table.zig");
-const interpret = @import("program.zig");
+const types = @import("../text/types.zig");
+const translator = @import("../text/translator.zig");
+const phoneme_table = @import("table.zig");
+const program = @import("program.zig");
 
-const Translator = state.Translator;
-const Phoneme = defs.Phoneme;
+const Translator = translator.Translator;
+const Phoneme = types.Phoneme;
 
 pub const intonations_bytes: []const u8 = @embedFile("intonations");
 
@@ -759,7 +759,7 @@ fn calcGroupPitches2(syllable_tab: []Syllable, start: i32, end: i32, tune_number
 
     // body of tonic segment
 
-    if ((state.option_tone_flags & OPTION_EMPHASIZE_PENULTIMATE) != 0)
+    if ((translator.option_tone_flags & OPTION_EMPHASIZE_PENULTIMATE) != 0)
         g.tone_posn = g.tone_posn2; // put tone on the penultimate stressed word
     ix = setHeadIntonation(syllable_tab, &tune, ix, g.tone_posn);
 
@@ -809,7 +809,7 @@ fn calcGroupPitches(syllable_tab: []Syllable, control: i32, start: i32, end: i32
 
     // body of tonic segment
 
-    if ((state.option_tone_flags & OPTION_EMPHASIZE_PENULTIMATE) != 0)
+    if ((translator.option_tone_flags & OPTION_EMPHASIZE_PENULTIMATE) != 0)
         g.tone_posn = g.tone_posn2; // put tone on the penultimate stressed word
     ix = calcPitchSegment(syllable_tab, ix, g.tone_posn, h, n, PRIMARY, continuing);
 
@@ -855,13 +855,13 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
 
     // one extra entry (the terminating 0 entry), and one more because the C
     // code can run one entry past it when unpacking
-    var syllable_tab: [defs.N_PHONEME_LIST + 2]Syllable = @splat(Syllable{});
+    var syllable_tab: [types.N_PHONEME_LIST + 2]Syllable = @splat(Syllable{});
 
     var ix: i32 = 0;
     while (ix < (n_phoneme_list - 1)) : (ix += 1) {
         const p = &list[ux(ix)];
         syllable_tab[ux(ix)].flags = 0;
-        if ((p.synthflags & defs.SFLAG_SYLLABLE) != 0) {
+        if ((p.synthflags & types.SFLAG_SYLLABLE) != 0) {
             syllable_tab[ux(n_st)].env = PITCHfall;
             syllable_tab[ux(n_st)].nextph_type = list[ux(ix + 1)].type;
             syllable_tab[ux(n_st)].stress = p.stresslevel;
@@ -869,7 +869,7 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
 
             if (p.stresslevel >= 4)
                 n_primary += 1;
-        } else if (p.ph != null and p.ph.?.code == defs.phonPAUSE_CLAUSE and n_st > 0) {
+        } else if (p.ph != null and p.ph.?.code == types.phonPAUSE_CLAUSE and n_st > 0) {
             syllable_tab[ux(n_st - 1)].flags |= SYL_END_CLAUSE;
         }
     }
@@ -879,7 +879,7 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
         return; // nothing to do
 
     var option = tr.langopts.intonation_group;
-    if (option >= defs.INTONATION_TYPES)
+    if (option >= types.INTONATION_TYPES)
         option = 1;
 
     var group_tone: i32 = undefined;
@@ -984,7 +984,7 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
         const p = &list[ux(ix)];
         p.stresslevel = syllable_tab[ux(st_ix)].stress;
 
-        if ((p.synthflags & defs.SFLAG_SYLLABLE) != 0) {
+        if ((p.synthflags & types.SFLAG_SYLLABLE) != 0) {
             const syl = &syllable_tab[ux(st_ix)];
 
             p.pitch1 = syl.pitch1;
@@ -1004,7 +1004,7 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
             }
 
             if (p.tone_ph != 0) {
-                if (interpret.tonePhoneme(p)) |ph| {
+                if (program.tonePhoneme(p)) |ph| {
                     const x: i32 = @divTrunc(@as(i32, p.pitch1) + @as(i32, p.pitch2), 2);
                     p.pitch2 = @truncate(@as(u32, @bitCast(x + @as(i32, ph.end_type))));
                     p.pitch1 = @truncate(@as(u32, @bitCast(x + @as(i32, ph.start_type))));

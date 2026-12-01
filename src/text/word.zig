@@ -4,39 +4,39 @@
 //! emoji predicates are stubbed out.  The phoneme tracing output is omitted.
 
 const std = @import("std");
-const defs = @import("types.zig");
-const st = @import("translator.zig");
-const util = @import("characters.zig");
+const types = @import("types.zig");
+const translator = @import("translator.zig");
+const chars = @import("characters.zig");
 const cstr = @import("cstr.zig");
-const dict = @import("dictionary.zig");
+const dictionary = @import("dictionary.zig");
 const numbers = @import("numbers.zig");
-const phon = @import("../phonemes/table.zig");
+const phoneme_table = @import("../phonemes/table.zig");
 
-const Translator = st.Translator;
-const CP = util.CP;
+const Translator = translator.Translator;
+const CP = chars.CP;
 
-const N_WORD_PHONEMES = defs.N_WORD_PHONEMES;
-const N_WORD_BYTES = defs.N_WORD_BYTES;
+const N_WORD_PHONEMES = types.N_WORD_PHONEMES;
+const N_WORD_BYTES = types.N_WORD_BYTES;
 
 const OPTION_EMPHASIZE_ALLCAPS = 0x100;
 const ESPEAKNG_DEFAULT_VOICE = "en";
 
 pub fn isEmoji(c: u21) bool {
-    return util.isEmoji(c);
+    return chars.isEmoji(c);
 }
 
 pub fn isEmojiModifier(c: u21) bool {
-    return util.isEmojiModifier(c);
+    return chars.isEmojiModifier(c);
 }
 
 pub fn isEmojiTag(c: u21) bool {
-    return util.isEmojiTag(c);
+    return chars.isEmojiTag(c);
 }
 
 /// Lower case, with the Turkish-style dotless i handling.
 pub fn towlower2(c: u21, tr: *const Translator) u21 {
     if (c == 'I' and tr.langopts.dotless_i != 0) return 0x131;
-    return util.towlower(c);
+    return chars.towlower(c);
 }
 
 // ---------------------------------------------------------------------------
@@ -51,7 +51,7 @@ fn joinZ(dst: []u8, parts: []const CP) void {
 
 /// restore a word from word_copy: memcpy(word, copy, strlen(copy))
 fn restoreWord(word: [*]u8, copy: CP) void {
-    const n = util.strlen(copy);
+    const n = chars.strlen(copy);
     @memcpy(word[0..n], copy[0..n]);
 }
 
@@ -60,9 +60,9 @@ inline fn prevByte(p: [*]u8) *u8 {
     return &(p - 1)[0];
 }
 
-fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.Word, wtab_remaining: i32) bool {
+fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: []u8, flags: *types.DictFlags, end_flags: u32, wtab: ?[*]const types.Word, wtab_remaining: i32) bool {
     var cp: CP = wp.*;
-    const r = dict.lookupDictList(tr, &cp, ph_out, flags, end_flags, wtab, wtab_remaining);
+    const r = dictionary.lookupDictList(tr, &cp, ph_out, flags, end_flags, wtab, wtab_remaining);
     wp.* = @constCast(cp);
     return r != 0;
 }
@@ -71,7 +71,7 @@ fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: []u8, flags: *defs.DictFlags,
 
 var replacement: [N_WORD_BYTES]u8 = @splat(0);
 
-fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAttributes, wtab: ?[*]const defs.Word, wtab_remaining: i32) bool {
+fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *types.DictAttributes, wtab: ?[*]const types.Word, wtab_remaining: i32) bool {
     // An emoji sequence carrying skin tone modifiers (U+1F3FB..toUsize+1F3FF) or tag
     // characters (U+E0020..toUsize+E007F) often has no dictionary entry of its own.
     // Retry the lookup with those removed, and speak the modifier names after
@@ -87,14 +87,14 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAt
     var c: u21 = 0;
     var length: usize = 0;
     var ph_buf: [N_WORD_PHONEMES]u8 = @splat(0);
-    var flags2: defs.DictFlags = .{};
+    var flags2: types.DictFlags = .{};
 
     var p: [*]u8 = wordptr.*;
-    _ = util.utf8In(&c, p);
+    _ = chars.utf8In(&c, p);
     if (!isEmoji(c)) return false;
 
     while (p[0] != 0 and p[0] != ' ') {
-        const nbytes = util.utf8In(&c, p);
+        const nbytes = chars.utf8In(&c, p);
         if (isEmojiModifier(c)) {
             n_stripped += 1;
             if (n_modifiers < 8) {
@@ -117,7 +117,7 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAt
 
     flags2 = .{};
     var wp: [*]u8 = &stripped;
-    _ = lookupList(tr, &wp, &ph_buf, &flags2, defs.FLAG_ALLOW_TEXTMODE, wtab, wtab_remaining);
+    _ = lookupList(tr, &wp, &ph_buf, &flags2, types.FLAG_ALLOW_TEXTMODE, wtab, wtab_remaining);
     if (!flags2.attrs.textmode) {
         if (n_modifiers > 0) return false; // the base sequence has no replacement text either
 
@@ -131,7 +131,7 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAt
 
     // wp now points into a static buffer which the modifier lookups below
     // will overwrite, so copy the base replacement text out immediately
-    length = util.strlen(wp);
+    length = chars.strlen(wp);
     if (length > N_WORD_BYTES - 4) return false;
     replacement[0] = 0;
     replacement[1] = ' ';
@@ -142,17 +142,17 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAt
     while (ix < n_modifiers) : (ix += 1) {
         var modifier_word: [8]u8 = @splat(0);
 
-        const len2 = util.utf8Out(@intCast(skin_mods[ix]), &modifier_word);
+        const len2 = chars.utf8Out(@intCast(skin_mods[ix]), &modifier_word);
         modifier_word[len2] = ' ';
         modifier_word[len2 + 1] = 0;
 
         flags2 = .{};
         wp = &modifier_word;
-        _ = lookupList(tr, &wp, &ph_buf, &flags2, defs.FLAG_ALLOW_TEXTMODE, wtab, wtab_remaining);
+        _ = lookupList(tr, &wp, &ph_buf, &flags2, types.FLAG_ALLOW_TEXTMODE, wtab, wtab_remaining);
         if (!flags2.attrs.textmode)
             continue; // no replacement text for the modifier in this language
 
-        const len3 = util.strlen(wp);
+        const len3 = chars.strlen(wp);
         if (length + len3 >= N_WORD_BYTES - 1)
             break;
         @memcpy(replacement[length..][0 .. len3 + 1], wp[0 .. len3 + 1]);
@@ -168,7 +168,7 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAt
 ///
 /// Returns the dictionary attributes (plus was_unpronouncable etc.) of the word.
 /// `any_stressed_words` is only tested for being non-null (as in C).
-pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word, wtab_remaining_in: i32, word_out: ?[*]u8, any_stressed_words: ?*const bool, word_phonemes: []u8) defs.DictAttributes {
+pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Word, wtab_remaining_in: i32, word_out: ?[*]u8, any_stressed_words: ?*const bool, word_phonemes: []u8) types.DictAttributes {
     var ix: usize = 0;
     var end_type: i32 = 0;
     var end_type1: i32 = 0;
@@ -190,14 +190,14 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     var last_char: u21 = 0;
     var prefix_flags: i32 = 0;
     var spell_word: i32 = 0;
-    var emphasize_allcaps: defs.WordFlags = .{};
+    var emphasize_allcaps: types.WordFlags = .{};
     var was_unpronouncable = false;
     var add_suffix_phonemes: i32 = 0;
-    var wtab_null: [8]defs.Word = @splat(.{});
-    var dictionary_flags: defs.DictFlags = .{};
-    var dictionary_flags2: defs.DictFlags = .{};
+    var wtab_null: [8]types.Word = @splat(.{});
+    var dictionary_flags: types.DictFlags = .{};
+    var dictionary_flags2: types.DictFlags = .{};
 
-    var wtab: [*]defs.Word = undefined;
+    var wtab: [*]types.Word = undefined;
     var wtab_remaining: i32 = wtab_remaining_in;
     if (wtab_in) |w| {
         wtab = w;
@@ -205,9 +205,9 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
         wtab = &wtab_null;
         wtab_remaining = 0;
     }
-    var wflags: defs.WordFlags = wtab[0].flags;
+    var wflags: types.WordFlags = wtab[0].flags;
 
-    st.dictionary_skipwords = 0;
+    translator.dictionary_skipwords = 0;
 
     phonemes[0] = 0;
     unpron_phonemes[0] = 0;
@@ -225,10 +225,10 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     if (word1[0] == ' ') word1 += 1; // possibly a dot was replaced by space:  $dot
     var wordx: [*]u8 = word1;
 
-    _ = util.utf8In(&first_char, wordx);
+    _ = chars.utf8In(&first_char, wordx);
     var word_length: i32 = 0;
     while (wordx[0] != 0 and wordx[0] != ' ') {
-        wordx += util.utf8In(&last_char, wordx);
+        wordx += chars.utf8In(&last_char, wordx);
         word_length += 1;
     }
 
@@ -242,13 +242,13 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     if (word_length == 1 and wflags.translator2) {
         // retranslating a 1-character word using a different language, say its name
         var c_next: u21 = 0;
-        _ = util.utf8In(&c_next, wordx + 1); // the next character
+        _ = chars.utf8In(&c_next, wordx + 1); // the next character
         // alphabetFromChar() is always null here
-        if (!util.isAlpha(c_next))
+        if (!chars.isAlpha(c_next))
             spell_word = 1;
     }
 
-    if (st.option_sayas == defs.SAYAS_KEY) {
+    if (translator.option_sayas == types.SAYAS_KEY) {
         if (word_length == 1) {
             spell_word = 4;
         } else {
@@ -261,17 +261,17 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
 
     // try an initial lookup in the dictionary list, we may find a pronunciation specified, or
     // we may just find some flags
-    if ((st.option_sayas & 0x10) != 0) {
+    if ((translator.option_sayas & 0x10) != 0) {
         // SAYAS_CHAR, SAYAS_GYLPH, or SAYAS_SINGLE_CHAR
-        spell_word = st.option_sayas & 0xf; // 2,3,4
+        spell_word = translator.option_sayas & 0xf; // 2,3,4
     } else {
         if (!found)
-            found = lookupList(tr, &word1, &phonemes, &dictionary_flags, defs.FLAG_ALLOW_TEXTMODE, wtab, wtab_remaining); // the original word
+            found = lookupList(tr, &word1, &phonemes, &dictionary_flags, types.FLAG_ALLOW_TEXTMODE, wtab, wtab_remaining); // the original word
 
         if (!found and !dictionary_flags.attrs.textmode and isEmoji(first_char))
             _ = lookupEmojiBaseSequence(tr, &word1, &dictionary_flags.attrs, wtab, wtab_remaining);
 
-        if (dictionary_flags.attrs.any(defs.DictAttributes{ .allow_dot = true, .needs_dot = true }) and wordx[1] == '.')
+        if (dictionary_flags.attrs.any(types.DictAttributes{ .allow_dot = true, .needs_dot = true }) and wordx[1] == '.')
             wordx[1] = ' '; // remove a Dot after this word
 
         if (dictionary_flags.attrs.textmode) {
@@ -286,7 +286,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             // grouped words, but no translation.  Join the words with hyphens.
             wordx = word1;
             var n: i32 = 0;
-            while (n < st.dictionary_skipwords) {
+            while (n < translator.dictionary_skipwords) {
                 if (wordx[0] == ' ') {
                     wordx[0] = '-';
                     n += 1;
@@ -295,18 +295,18 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             }
         }
 
-        if (word_length == 1 and st.dictionary_skipwords == 0) {
+        if (word_length == 1 and translator.dictionary_skipwords == 0) {
             // is this a series of single letters separated by dots?
             if (checkDottedAbbrev(word1) != 0) {
                 dictionary_flags.attrs = .{};
                 dictionary_flags.conds = .{};
                 spell_word = 1;
-                if (st.dictionary_skipwords != 0)
-                    dictionary_flags.attrs = defs.DictAttributes{ .skipwords = true };
+                if (translator.dictionary_skipwords != 0)
+                    dictionary_flags.attrs = types.DictAttributes{ .skipwords = true };
             }
         }
 
-        if (phonemes[0] == defs.phonSWITCH) {
+        if (phonemes[0] == types.phonSWITCH) {
             // change to another language in order to translate this word
             cstr.copy(word_phonemes, cstr.span(&phonemes));
             return .{};
@@ -317,14 +317,14 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             spell_word = 1;
         }
 
-        if (!found and util.iswdigit(first_char)) {
-            _ = dict.lookup(tr, "_0lang", word_phonemes);
-            if (word_phonemes[0] == defs.phonSWITCH)
+        if (!found and chars.iswdigit(first_char)) {
+            _ = dictionary.lookup(tr, "_0lang", word_phonemes);
+            if (word_phonemes[0] == types.phonSWITCH)
                 return .{};
 
-            if ((tr.langopts.numbers2 & defs.NUM2_ENGLISH_NUMERALS) != 0 and !wtab[0].flags.char_replaced) {
+            if ((tr.langopts.numbers2 & types.NUM2_ENGLISH_NUMERALS) != 0 and !wtab[0].flags.char_replaced) {
                 // for this language, speak English numerals (0-9) with the English voice
-                word_phonemes[0] = defs.phonSWITCH;
+                word_phonemes[0] = types.phonSWITCH;
                 word_phonemes[1] = 0;
                 return .{};
             }
@@ -335,7 +335,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
         if (!found and !(wflags.first_upper and !wflags.all_upper)) {
             // either all upper or all lower case
 
-            if ((tr.langopts.numbers & defs.NUM_ROMAN) != 0 or ((tr.langopts.numbers & defs.NUM_ROMAN_CAPITALS) != 0 and wflags.all_upper)) {
+            if ((tr.langopts.numbers & types.NUM_ROMAN) != 0 or ((tr.langopts.numbers & types.NUM_ROMAN_CAPITALS) != 0 and wflags.all_upper)) {
                 if (wflags.last_word or wtab_remaining <= 1 or !wtab[1].flags.nospace) {
                     // don't use Roman number if this word is not separated from the next word (eg. "XLTest")
                     found = numbers.translateRoman(tr, word1, &phonemes, wtab, wtab_remaining) != 0;
@@ -345,8 +345,8 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             }
         }
 
-        if (wflags.all_upper and word_length > 1 and util.iswalpha(first_char)) {
-            if ((st.option_tone_flags & OPTION_EMPHASIZE_ALLCAPS) != 0 and !dictionary_flags.attrs.abbrev) {
+        if (wflags.all_upper and word_length > 1 and chars.iswalpha(first_char)) {
+            if ((translator.option_tone_flags & OPTION_EMPHASIZE_ALLCAPS) != 0 and !dictionary_flags.attrs.abbrev) {
                 // emphasize words which are in capitals
                 emphasize_allcaps = .{ .emphasized = true };
             } else if (!found and !dictionary_flags.attrs.skipwords and word_length < 4 and tr.clause_lower_count > 3 and
@@ -364,7 +364,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
 
         if (speakIndividualLetters(tr, word1, &phonemes, spell_word, word_phonemes) == null) {
             if (word_length > 1)
-                return defs.DictAttributes{ .spellword = true }; // a mixture of languages, retranslate as individual letters, separated by spaces
+                return types.DictAttributes{ .spellword = true }; // a mixture of languages, retranslate as individual letters, separated by spaces
             return .{};
         }
         cstr.copy(word_phonemes, cstr.span(&phonemes));
@@ -396,11 +396,11 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
 
             wordx += translateLetter(tr, wordx, &unpron_phonemes, @intFromBool(non_initial));
             posn += 1;
-            if (unpron_phonemes[0] == defs.phonSWITCH) {
+            if (unpron_phonemes[0] == types.phonSWITCH) {
                 // change to another language in order to translate this word
                 cstr.copy(word_phonemes, cstr.span(&unpron_phonemes));
                 if (std.mem.eql(u8, std.mem.sliceTo(unpron_phonemes[1..], 0), ESPEAKNG_DEFAULT_VOICE))
-                    return defs.DictAttributes{ .spellword = true }; // _^_en must have been set in translateLetter(), not *_rules which uses only _^_
+                    return types.DictAttributes{ .spellword = true }; // _^_en must have been set in translateLetter(), not *_rules which uses only _^_
                 return .{};
             }
 
@@ -420,9 +420,9 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             }
 
             // Translate the stem
-            end_type = dict.translateRules(tr, wordx, &phonemes, &end_phonemes, wflags, &dictionary_flags);
+            end_type = dictionary.translateRules(tr, wordx, &phonemes, &end_phonemes, wflags, &dictionary_flags);
 
-            if (phonemes[0] == defs.phonSWITCH) {
+            if (phonemes[0] == types.phonSWITCH) {
                 // change to another language in order to translate this word
                 cstr.copy(word_phonemes, cstr.span(&phonemes));
                 return .{};
@@ -432,8 +432,8 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                 var wc: u21 = 0;
                 // characters not recognised, speak them individually
                 // ?? should we say super/sub-script numbers and letters here?
-                _ = util.utf8In(&wc, wordx);
-                if (word_length == 1 and (util.isAlpha(wc) or numbers.isSuperscript(wc) != 0)) {
+                _ = chars.utf8In(&wc, wordx);
+                if (word_length == 1 and (chars.isAlpha(wc) or numbers.isSuperscript(wc) != 0)) {
                     if (speakIndividualLetters(tr, wordx, &phonemes, spell_word, word_phonemes) == null)
                         return .{};
                     cstr.copy(word_phonemes, cstr.span(&phonemes));
@@ -446,18 +446,18 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             found = false;
             var confirm_prefix = true;
             var loopcount: i32 = 0;
-            while (loopcount < 50 and (end_type & defs.SUFX_P) != 0) : (loopcount += 1) {
+            while (loopcount < 50 and (end_type & types.SUFX_P) != 0) : (loopcount += 1) {
                 // Found a standard prefix, remove it and retranslate
                 // loopcount guards against an endless loop
-                if (confirm_prefix and (end_type & defs.SUFX_B) == 0) {
+                if (confirm_prefix and (end_type & types.SUFX_B) == 0) {
                     // remove any standard suffix and confirm that the prefix is still recognised
                     phonemes2[0] = 0;
-                    const end2 = dict.translateRules(tr, wordx, &phonemes2, &end_phonemes2, wflags.with(.{ .no_prefix = true, .no_trace = true }), &dictionary_flags);
+                    const end2 = dictionary.translateRules(tr, wordx, &phonemes2, &end_phonemes2, wflags.with(.{ .no_prefix = true, .no_trace = true }), &dictionary_flags);
                     if (end2 != 0) {
-                        _ = dict.removeEnding(tr, wordx, @bitCast(end2), &word_copy);
-                        end_type = dict.translateRules(tr, wordx, &phonemes, &end_phonemes, wflags.with(.{ .no_trace = true }), &dictionary_flags);
+                        _ = dictionary.removeEnding(tr, wordx, @bitCast(end2), &word_copy);
+                        end_type = dictionary.translateRules(tr, wordx, &phonemes, &end_phonemes, wflags.with(.{ .no_trace = true }), &dictionary_flags);
                         restoreWord(wordx, &word_copy);
-                        if ((end_type & defs.SUFX_P) == 0) {
+                        if ((end_type & types.SUFX_P) == 0) {
                             // after removing the suffix, the prefix is no longer recognised.
                             // Keep the suffix, but don't use the prefix
                             end_type = end2;
@@ -471,12 +471,12 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
 
                 prefix_type = end_type;
 
-                if ((prefix_type & defs.SUFX_V) != 0)
+                if ((prefix_type & types.SUFX_V) != 0)
                     tr.expect_verb = 1; // use the verb form of the word
 
                 prevByte(wordx).* = c_temp;
 
-                if ((prefix_type & defs.SUFX_B) == 0) {
+                if ((prefix_type & types.SUFX_B) == 0) {
                     var n: i32 = prefix_type & 0xf; // num. of characters to remove
                     while (n > 0) : (n -= 1) {
                         wordx += 1;
@@ -493,7 +493,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                         pfix += 1;
                         wordx += 1;
 
-                        if ((prefix_type & defs.SUFX_B) != 0 and k == (n_chars - 1))
+                        if ((prefix_type & types.SUFX_B) != 0 and k == (n_chars - 1))
                             prefix_chars[pfix - 1] = 0; // discard the last character of the prefix, this is the separator character
                     }
                     prefix_chars[pfix] = 0;
@@ -503,7 +503,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                 confirm_prefix = true;
                 wflags.prefix_removed = true;
 
-                if ((prefix_type & defs.SUFX_B) != 0) {
+                if ((prefix_type & types.SUFX_B) != 0) {
                     // SUFX_B is used for Turkish, tr_rules contains " ' (Pb"
                     // examine the prefix part
                     var wordpf: [*]u8 = prefix_chars[1..].ptr;
@@ -520,21 +520,21 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                 } else {
                     // this loop runs up to 50 times, so truncate rather than
                     // overflow prefix_phonemes
-                    const len = util.strlen(&prefix_phonemes);
+                    const len = chars.strlen(&prefix_phonemes);
                     cstr.copy(prefix_phonemes[len..], cstr.span(&end_phonemes));
                 }
                 end_phonemes[0] = 0;
 
                 end_type = 0;
-                found = lookupList(tr, &wordx, &phonemes, &dictionary_flags2, defs.SUFX_P, wtab, wtab_remaining); // without prefix
+                found = lookupList(tr, &wordx, &phonemes, &dictionary_flags2, types.SUFX_P, wtab, wtab_remaining); // without prefix
                 if (dictionary_flags.attrs.bits() == 0) {
                     dictionary_flags.attrs = dictionary_flags2.attrs;
                     dictionary_flags.conds = dictionary_flags2.conds;
                 } else prefix_flags = 1;
                 if (!found) {
-                    end_type = dict.translateRules(tr, wordx, &phonemes, &end_phonemes, wflags.only(.{ .hyphen_after = true, .prefix_removed = true }), &dictionary_flags);
+                    end_type = dictionary.translateRules(tr, wordx, &phonemes, &end_phonemes, wflags.only(.{ .hyphen_after = true, .prefix_removed = true }), &dictionary_flags);
 
-                    if (phonemes[0] == defs.phonSWITCH) {
+                    if (phonemes[0] == types.phonSWITCH) {
                         // change to another language in order to translate this word
                         prevByte(wordx).* = c_temp;
                         cstr.copy(word_phonemes, cstr.span(&phonemes));
@@ -543,12 +543,12 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                 }
             }
 
-            if (end_type != 0 and (end_type & defs.SUFX_P) == 0) {
+            if (end_type != 0 and (end_type & types.SUFX_P) == 0) {
                 end_type1 = end_type;
                 cstr.copy(&phonemes2, cstr.span(&phonemes));
 
                 // The word has a standard ending, re-translate without this ending
-                end_flags = dict.removeEnding(tr, wordx, @bitCast(end_type), &word_copy);
+                end_flags = dictionary.removeEnding(tr, wordx, @bitCast(end_type), &word_copy);
                 var more_suffixes = true;
 
                 while (more_suffixes) {
@@ -560,7 +560,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                         prevByte(wordx).* = c_temp;
                         found = lookupList(tr, &word_with_prefix, &phonemes, &dictionary_flags2, end_flags, wtab, wtab_remaining); // include prefix, but not suffix
                         prevByte(wordx).* = ' ';
-                        if (phonemes[0] == defs.phonSWITCH) {
+                        if (phonemes[0] == types.phonSWITCH) {
                             // change to another language in order to translate this word
                             restoreWord(wordx, &word_copy);
                             cstr.copy(word_phonemes, cstr.span(&phonemes));
@@ -578,7 +578,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                     }
                     if (!found) {
                         found = lookupList(tr, &wordx, &phonemes, &dictionary_flags2, end_flags, wtab, wtab_remaining); // without prefix and suffix
-                        if (phonemes[0] == defs.phonSWITCH) {
+                        if (phonemes[0] == types.phonSWITCH) {
                             // change to another language in order to translate this word
                             restoreWord(wordx, &word_copy);
                             cstr.copy(word_phonemes, cstr.span(&phonemes));
@@ -591,36 +591,36 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                         }
                     }
                     if (!found) {
-                        if ((end_type & defs.SUFX_Q) != 0) {
+                        if ((end_type & types.SUFX_Q) != 0) {
                             // don't retranslate, use the original lookup result
                             cstr.copy(&phonemes, cstr.span(&phonemes2));
                         } else {
-                            if ((end_flags & defs.FLAG_SUFX) != 0)
+                            if ((end_flags & types.FLAG_SUFX) != 0)
                                 wflags.suffix_removed = true;
-                            if ((end_type & defs.SUFX_A) != 0)
+                            if ((end_type & types.SUFX_A) != 0)
                                 wflags.suffix_vowel = true;
 
-                            if ((end_type & defs.SUFX_M) != 0) {
+                            if ((end_type & types.SUFX_M) != 0) {
                                 // allow more suffixes before this suffix
                                 cstr.copy(&end_phonemes2, cstr.span(&end_phonemes));
-                                end_type = dict.translateRules(tr, wordx, &phonemes, &end_phonemes, wflags, &dictionary_flags);
+                                end_type = dictionary.translateRules(tr, wordx, &phonemes, &end_phonemes, wflags, &dictionary_flags);
                                 // add the phonemes for the previous suffixes after this one.
                                 // A word can carry any number of suffixes (e.g. "s's's'..."), so
                                 // truncate rather than overflow end_phonemes.
                                 cstr.cat(&end_phonemes, cstr.span(&end_phonemes2));
 
-                                if (end_type != 0 and (end_type & defs.SUFX_P) == 0) {
+                                if (end_type != 0 and (end_type & types.SUFX_P) == 0) {
                                     // there is another suffix
-                                    end_flags = dict.removeEnding(tr, wordx, @bitCast(end_type), null);
+                                    end_flags = dictionary.removeEnding(tr, wordx, @bitCast(end_type), null);
                                     more_suffixes = true;
                                 }
                             } else {
                                 // don't remove any previous suffix
-                                _ = dict.translateRules(tr, wordx, &phonemes, null, wflags, &dictionary_flags);
+                                _ = dictionary.translateRules(tr, wordx, &phonemes, null, wflags, &dictionary_flags);
                                 end_type = 0;
                             }
 
-                            if (phonemes[0] == defs.phonSWITCH) {
+                            if (phonemes[0] == types.phonSWITCH) {
                                 // change to another language in order to translate this word
                                 cstr.copy(word_phonemes, cstr.span(&phonemes));
                                 restoreWord(wordx, &word_copy);
@@ -631,9 +631,9 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                     }
                 }
 
-                if ((end_type1 & defs.SUFX_T) == 0) {
+                if ((end_type1 & types.SUFX_T) == 0) {
                     // the default is to add the suffix and then determine the word's stress pattern
-                    dict.appendPhonemes(tr, &phonemes, &end_phonemes);
+                    dictionary.appendPhonemes(tr, &phonemes, &end_phonemes);
                     end_phonemes[0] = 0;
                 }
                 restoreWord(wordx, &word_copy);
@@ -655,37 +655,37 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     prefix_stress = 0;
     for (prefix_phonemes) |pc| {
         if (pc == 0) break;
-        if (pc == defs.phonSTRESS_P or pc == defs.phonSTRESS_P2)
+        if (pc == types.phonSTRESS_P or pc == types.phonSTRESS_P2)
             prefix_stress = pc;
     }
     if (prefix_flags != 0 or prefix_stress != 0) {
-        if (tr.langopts.param[defs.LOPT_PREFIXES] != 0 or (prefix_type & defs.SUFX_T) != 0) {
+        if (tr.langopts.param[types.LOPT_PREFIXES] != 0 or (prefix_type & types.SUFX_T) != 0) {
             // German, keep a secondary stress on the stem
-            dict.setWordStress(tr, &phonemes, &dictionary_flags.attrs, 3, 0);
+            dictionary.setWordStress(tr, &phonemes, &dictionary_flags.attrs, 3, 0);
 
             // reduce all but the first primary stress
             var seen_primary = false;
             for (&prefix_phonemes) |*pp| {
                 if (pp.* == 0) break;
-                if (pp.* == defs.phonSTRESS_P) {
+                if (pp.* == types.phonSTRESS_P) {
                     if (!seen_primary)
                         seen_primary = true
                     else
-                        pp.* = defs.phonSTRESS_3;
+                        pp.* = types.phonSTRESS_3;
                 }
             }
             joinZ(word_phonemes, &[_]CP{ &unpron_phonemes, &prefix_phonemes, &phonemes });
 
             word_phonemes[N_WORD_PHONEMES - 1] = 0;
-            dict.setWordStress(tr, word_phonemes, &dictionary_flags.attrs, -1, 0);
+            dictionary.setWordStress(tr, word_phonemes, &dictionary_flags.attrs, -1, 0);
         } else {
             // stress position affects the whole word, including prefix
             joinZ(word_phonemes, &[_]CP{ &unpron_phonemes, &prefix_phonemes, &phonemes });
             word_phonemes[N_WORD_PHONEMES - 1] = 0;
-            dict.setWordStress(tr, word_phonemes, &dictionary_flags.attrs, -1, 0);
+            dictionary.setWordStress(tr, word_phonemes, &dictionary_flags.attrs, -1, 0);
         }
     } else {
-        dict.setWordStress(tr, &phonemes, &dictionary_flags.attrs, -1, add_suffix_phonemes);
+        dictionary.setWordStress(tr, &phonemes, &dictionary_flags.attrs, -1, add_suffix_phonemes);
         joinZ(word_phonemes, &[_]CP{ &unpron_phonemes, &prefix_phonemes, &phonemes });
         word_phonemes[N_WORD_PHONEMES - 1] = 0;
     }
@@ -703,7 +703,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
         dictionary_flags.attrs.pause1 = false;
     }
 
-    if (wflags.hyphen and (tr.langopts.stress_flags & defs.S_HYPEN_UNSTRESS) != 0) {
+    if (wflags.hyphen and (tr.langopts.stress_flags & types.S_HYPEN_UNSTRESS) != 0) {
         changeWordStress(tr, word_phonemes, 3);
     } else if (wflags.isEmphasized()) {
         // A word is indicated in the source text as stressed
@@ -712,9 +712,9 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
 
         if (wflags.emphasized)
             dictionary_flags.attrs.pause1 = true; // precede by short pause
-    } else if (st.dictionary_skipwords < wtab_remaining and wtab[@intCast(st.dictionary_skipwords)].flags.last_word) {
+    } else if (translator.dictionary_skipwords < wtab_remaining and wtab[@intCast(translator.dictionary_skipwords)].flags.last_word) {
         // the word has attribute to stress or unstress when at end of clause
-        if (dictionary_flags.attrs.any(defs.DictAttributes{ .stress_end = true, .stress_end2 = true })) {
+        if (dictionary_flags.attrs.any(types.DictAttributes{ .stress_end = true, .stress_end2 = true })) {
             changeWordStress(tr, word_phonemes, 4);
         } else if (dictionary_flags.attrs.unstress_end and any_stressed_words != null) {
             changeWordStress(tr, word_phonemes, 3);
@@ -723,7 +723,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
 
     // dictionary flags for this word give a clue about which alternative pronunciations of
     // following words to use.
-    if ((end_type1 & defs.SUFX_F) != 0) {
+    if ((end_type1 & types.SUFX_F) != 0) {
         // expect a verb form, with or without -s suffix
         tr.expect_verb = 2;
         tr.expect_verb_s = 2;
@@ -767,13 +767,13 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             tr.expect_past -= 1;
     }
 
-    if (word_length == 1 and tr.translator_name == defs.langCode('e', 'n') and util.iswalpha(first_char) and first_char != 'i') {
+    if (word_length == 1 and tr.translator_name == types.langCode('e', 'n') and chars.iswalpha(first_char) and first_char != 'i') {
         // English Specific !!!!
         // any single letter before a dot is an abbreviation, except 'I'
         dictionary_flags.attrs.allow_dot = true;
     }
 
-    if ((tr.langopts.param[defs.LOPT_ALT] & 2) != 0 and dictionary_flags.attrs.any(defs.DictAttributes{ .alt1 = true, .alt2 = true }))
+    if ((tr.langopts.param[types.LOPT_ALT] & 2) != 0 and dictionary_flags.attrs.any(types.DictAttributes{ .alt1 = true, .alt2 = true }))
         applySpecialAttribute2(tr, word_phonemes, dictionary_flags.attrs);
 
     if (was_unpronouncable) dictionary_flags.attrs.was_unpronouncable = true;
@@ -781,25 +781,25 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     return dictionary_flags.attrs;
 }
 
-pub fn applySpecialAttribute2(tr: *Translator, phonemes: []u8, dict_flags: defs.DictAttributes) void {
+pub fn applySpecialAttribute2(tr: *Translator, phonemes: []u8, dict_flags: types.DictAttributes) void {
     // apply after the translation is complete
     const len = cstr.len(phonemes);
 
-    if ((tr.langopts.param[defs.LOPT_ALT] & 2) != 0) {
+    if ((tr.langopts.param[types.LOPT_ALT] & 2) != 0) {
         var ix: usize = 0;
         while (ix + 1 < len) : (ix += 1) {
-            if (phonemes[ix] == defs.phonSTRESS_P) {
+            if (phonemes[ix] == types.phonSTRESS_P) {
                 const p = &phonemes[ix + 1];
                 if (dict_flags.alt2) {
-                    if (p.* == phon.phonemeCode('E'))
-                        p.* = phon.phonemeCode('e');
-                    if (p.* == phon.phonemeCode('O'))
-                        p.* = phon.phonemeCode('o');
+                    if (p.* == phoneme_table.phonemeCode('E'))
+                        p.* = phoneme_table.phonemeCode('e');
+                    if (p.* == phoneme_table.phonemeCode('O'))
+                        p.* = phoneme_table.phonemeCode('o');
                 } else {
-                    if (p.* == phon.phonemeCode('e'))
-                        p.* = phon.phonemeCode('E');
-                    if (p.* == phon.phonemeCode('o'))
-                        p.* = phon.phonemeCode('O');
+                    if (p.* == phoneme_table.phonemeCode('e'))
+                        p.* = phoneme_table.phonemeCode('E');
+                    if (p.* == phoneme_table.phonemeCode('o'))
+                        p.* = phoneme_table.phonemeCode('O');
                 }
                 break;
             }
@@ -814,10 +814,10 @@ pub fn changeWordStress(tr: *Translator, word: []u8, new_stress: i32) void {
     var stressed_syllable: i32 = 0; // position of stressed syllable
 
     cstr.copy(&phonetic, word[0..cstr.len(word)]);
-    const max_stress = dict.getVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, 0);
+    const max_stress = dictionary.getVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, 0);
 
     const vc: usize = @intCast(vowel_count);
-    if (new_stress >= defs.STRESS_IS_PRIMARY) {
+    if (new_stress >= types.STRESS_IS_PRIMARY) {
         // promote to primary stress
         var ix: usize = 1;
         while (ix < vc) : (ix += 1) {
@@ -839,11 +839,11 @@ pub fn changeWordStress(tr: *Translator, word: []u8, new_stress: i32) void {
     var ix: usize = 1;
     var o: usize = 0;
     for (phonetic[0..cstr.len(&phonetic)]) |phcode| {
-        if (dict.phtab(phcode)) |ph| {
-            if (ph.type == defs.phVOWEL and (ph.phflags & defs.phNONSYLLABIC) == 0) {
+        if (dictionary.phtab(phcode)) |ph| {
+            if (ph.type == types.phVOWEL and (ph.phflags & types.phNONSYLLABIC) == 0) {
                 const vs = vowel_stress[ix];
-                if (vs == defs.STRESS_IS_DIMINISHED or vs > defs.STRESS_IS_UNSTRESSED) {
-                    word[o] = dict.stress_phonemes[@intCast(vs)];
+                if (vs == types.STRESS_IS_DIMINISHED or vs > types.STRESS_IS_UNSTRESSED) {
+                    word[o] = dictionary.stress_phonemes[@intCast(vs)];
                     o += 1;
                 }
 
@@ -871,7 +871,7 @@ fn speakIndividualLetters(tr: *Translator, word_in: CP, phonemes: []u8, spell_wo
         word += translateLetter(tr, word, phonemes, capitals | @as(i32, @intFromBool(non_initial)));
         posn += 1;
         non_initial = true;
-        if (phonemes[0] == defs.phonSWITCH) {
+        if (phonemes[0] == types.phonSWITCH) {
             // change to another language in order to translate this word
             cstr.copy(word_phonemes, cstr.span(phonemes.ptr));
             return null;
@@ -918,11 +918,11 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
     var ph_buf: [80]u8 = @splat(0);
     var ph_buf2: [80]u8 = @splat(0);
     var hexbuf: [12]u8 = @splat(0);
-    const pause_string = [2]u8{ defs.phonPAUSE, 0 };
+    const pause_string = [2]u8{ types.phonPAUSE, 0 };
 
     var ph_alphabet: [80]u8 = @splat(0);
 
-    const n_bytes = util.utf8In(&letter, word);
+    const n_bytes = chars.utf8In(&letter, word);
     // next byte as a (signed) C char
     const next_byte: i32 = @as(i8, @bitCast(word[n_bytes]));
 
@@ -931,8 +931,8 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
 
     if ((control & 2) != 0) {
         // include CAPITAL information
-        if (util.iswupper(letter))
-            _ = dict.lookup(tr, "_cap", &capital);
+        if (chars.iswupper(letter))
+            _ = dictionary.lookup(tr, "_cap", &capital);
     }
     letter = towlower2(letter, tr);
     numbers.lookupLetter(tr, letter, next_byte, &ph_buf, control & 1);
@@ -946,7 +946,7 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
             if ((control & 4) != 0) {
                 if (letter_modifiers[@intCast(c >> 14)]) |modifier| {
                     // don't say "superscript" during normal text reading
-                    _ = dict.lookup(tr, modifier.ptr, &capital);
+                    _ = dictionary.lookup(tr, modifier.ptr, &capital);
                     // (no translator3: no fallback to the English name)
                 }
             }
@@ -954,7 +954,7 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
         numbers.lookupLetter(tr, letter, next_byte, &ph_buf, control & 1);
     }
 
-    if (ph_buf[0] == defs.phonSWITCH) {
+    if (ph_buf[0] == types.phonSWITCH) {
         if ((control & 8) == 0) {
             cstr.copy(phonemes, cstr.span(&ph_buf));
             return 0;
@@ -971,16 +971,16 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
 
     var al_offset: u32 = 0;
     var al_flags: u8 = 0;
-    const alphabet = util.alphabetFromChar(letter);
+    const alphabet = chars.alphabetFromChar(letter);
     if (alphabet) |a| {
         al_offset = a.offset;
         al_flags = a.flags;
     }
 
     // speak the name of the alphabet (current_alphabet is always null in C)
-    if (alphabet != null and (al_flags & util.AL_DONT_NAME) == 0 and al_offset != 0) {
+    if (alphabet != null and (al_flags & chars.AL_DONT_NAME) == 0 and al_offset != 0) {
         // if English has no name for it either, nothing is said
-        _ = dict.lookup(tr, alphabet.?.name.ptr, &ph_alphabet);
+        _ = dictionary.lookup(tr, alphabet.?.name.ptr, &ph_alphabet);
     }
 
     // caution: setWordStress() etc don't expect phonSWITCH + phoneme table number
@@ -991,18 +991,18 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
     if (ph_buf[0] == 0) {
         // character name not found
         var speak_letter_number = true;
-        if ((al_flags & util.AL_NO_SYMBOL) == 0) {
-            if (util.iswalpha(letter))
-                _ = dict.lookup(tr, "_?A", &ph_buf);
+        if ((al_flags & chars.AL_NO_SYMBOL) == 0) {
+            if (chars.iswalpha(letter))
+                _ = dictionary.lookup(tr, "_?A", &ph_buf);
 
-            if (ph_buf[0] == 0 and !util.iswspace(letter))
-                _ = dict.lookup(tr, "_??", &ph_buf);
+            if (ph_buf[0] == 0 and !chars.iswspace(letter))
+                _ = dictionary.lookup(tr, "_??", &ph_buf);
 
             if (ph_buf[0] == 0)
-                _ = dict.encodePhonemes("l'et@", &ph_buf, null);
+                _ = dictionary.encodePhonemes("l'et@", &ph_buf, null);
         }
 
-        if ((control & 4) == 0 and (al_flags & util.AL_NOT_CODE) != 0) {
+        if ((control & 4) == 0 and (al_flags & chars.AL_NOT_CODE) != 0) {
             // don't speak the character code number, unless we want full details of this character
             speak_letter_number = false;
         }
@@ -1028,13 +1028,13 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
             var pos: usize = 0;
             for (hex) |hc| {
                 pos += cstr.len(ph_buf[pos..]);
-                ph_buf[pos] = defs.phonPAUSE_VSHORT;
+                ph_buf[pos] = types.phonPAUSE_VSHORT;
                 pos += 1;
                 const out = ph_buf[pos..];
                 numbers.lookupLetter(tr, hc, 0, out, 1);
-                if ((out[0] == 0 or out[0] == defs.phonSWITCH) and hc >= 'a') {
+                if ((out[0] == 0 or out[0] == types.phonSWITCH) and hc >= 'a') {
                     // This language has no translation for 'a' to 'f', speak English names using base phonemes
-                    _ = dict.encodePhonemes(hex_letters[hc - 'a'].ptr, out, null);
+                    _ = dictionary.encodePhonemes(hex_letters[hc - 'a'].ptr, out, null);
                 }
             }
             cstr.cat(&ph_buf, &pause_string);
@@ -1049,13 +1049,13 @@ pub fn translateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
         joinZ(&ph_buf2, &[_]CP{ &marker, &ph_alphabet, &ph_buf, &capital })
     else
         joinZ(&ph_buf2, &[_]CP{ &marker, &ph_alphabet, &capital, &ph_buf });
-    if ((len + util.strlen(&ph_buf2)) < N_WORD_PHONEMES)
+    if ((len + chars.strlen(&ph_buf2)) < N_WORD_PHONEMES)
         cstr.copy(phonemes[len..], cstr.span(&ph_buf2));
     return n_bytes;
 }
 
 /// append plural suffixes depending on preceding letter
-fn addPluralSuffixes(flags: defs.WordFlags, tr: *Translator, last_char_in: u21, word_phonemes: []u8) void {
+fn addPluralSuffixes(flags: types.WordFlags, tr: *Translator, last_char_in: u21, word_phonemes: []u8) void {
     // the C parameter is a `char`, so the character code is truncated
     const last_char: u8 = @truncate(last_char_in);
     var word_zz = [5]u8{ 0, ' ', 'z', 'z', 0 };
@@ -1064,11 +1064,11 @@ fn addPluralSuffixes(flags: defs.WordFlags, tr: *Translator, last_char_in: u21, 
     if (flags.has_plural) {
         // s or 's suffix, append [s], [z] or [Iz] depending on previous letter
         if (last_char == 'f') {
-            _ = dict.translateRules(tr, word_ss[2..].ptr, word_phonemes, null, .{}, null);
+            _ = dictionary.translateRules(tr, word_ss[2..].ptr, word_phonemes, null, .{}, null);
         } else if (last_char == 0 or std.mem.indexOfScalar(u8, "hsx", last_char) == null) {
-            _ = dict.translateRules(tr, word_zz[2..].ptr, word_phonemes, null, .{}, null);
+            _ = dictionary.translateRules(tr, word_zz[2..].ptr, word_phonemes, null, .{}, null);
         } else {
-            _ = dict.translateRules(tr, word_iz[2..].ptr, word_phonemes, null, .{}, null);
+            _ = dictionary.translateRules(tr, word_iz[2..].ptr, word_phonemes, null, .{}, null);
         }
     }
 }
@@ -1082,8 +1082,8 @@ fn checkDottedAbbrev(word1: [*]u8) i32 {
     while (true) {
         var ok: i32 = 0;
         var wc: u21 = 0;
-        var nbytes: usize = util.utf8In(&wc, word);
-        if (word[nbytes] == ' ' and util.isAlpha(wc)) {
+        var nbytes: usize = chars.utf8In(&wc, word);
+        if (word[nbytes] == ' ' and chars.isAlpha(wc)) {
             if (word[nbytes + 1] == '.') {
                 if (word[nbytes + 2] == ' ') {
                     ok = 1;
@@ -1125,7 +1125,7 @@ fn checkDottedAbbrev(word1: [*]u8) i32 {
             word1[ix] = ' ';
             ix += 1;
         }
-        st.dictionary_skipwords = (count - 1) * 2;
+        translator.dictionary_skipwords = (count - 1) * 2;
     }
     return count;
 }
@@ -1154,18 +1154,18 @@ pub fn unpronouncable(tr: *Translator, word: [*]u8, posn: i32) bool {
     var index: usize = 0;
     var count: i32 = 0;
 
-    _ = util.utf8In(&c, word);
+    _ = chars.utf8In(&c, word);
     if (tr.letter_bits_offset > 0 and c < 0x241) {
         // Latin characters for a language with a non-latin alphabet
         return false; // so we can re-translate the word as English
     }
 
-    if (util.alphabetFromChar(c) != null) {
+    if (chars.alphabetFromChar(c) != null) {
         // Character is not in our alphabet
         return false;
     }
 
-    if (tr.langopts.param[defs.LOPT_UNPRONOUNCABLE] == 1)
+    if (tr.langopts.param[types.LOPT_UNPRONOUNCABLE] == 1)
         return false;
 
     c = word[0];
@@ -1173,7 +1173,7 @@ pub fn unpronouncable(tr: *Translator, word: [*]u8, posn: i32) bool {
         return false;
 
     while (true) {
-        index += util.utf8In(&c, word + index);
+        index += chars.utf8In(&c, word + index);
         if (c == 0 or c == ' ')
             break;
 
@@ -1183,27 +1183,27 @@ pub fn unpronouncable(tr: *Translator, word: [*]u8, posn: i32) bool {
         if (count == 0)
             c1 = c;
 
-        if (c == '\'' and tr.langopts.param[defs.LOPT_UNPRONOUNCABLE] == 3) {
+        if (c == '\'' and tr.langopts.param[types.LOPT_UNPRONOUNCABLE] == 3) {
             // don't count apostrophe
         } else {
             count += 1;
         }
 
-        if (dict.isVowel(tr, c)) {
+        if (dictionary.isVowel(tr, c)) {
             vowel_posn = count; // position of the first vowel
             break;
         }
 
-        if (c != '\'' and !util.iswalpha(c))
+        if (c != '\'' and !chars.iswalpha(c))
             return false;
     }
 
-    if (vowel_posn > 2 and tr.langopts.param[defs.LOPT_UNPRONOUNCABLE] == 2) {
+    if (vowel_posn > 2 and tr.langopts.param[types.LOPT_UNPRONOUNCABLE] == 2) {
         // Lookup unpronounable rules in *_rules
         return unpronouncable2(tr, word);
     }
 
-    if (c1 == tr.langopts.param[defs.LOPT_UNPRONOUNCABLE])
+    if (c1 == tr.langopts.param[types.LOPT_UNPRONOUNCABLE])
         vowel_posn -= 1; // disregard this as the initial letter when counting
 
     if (vowel_posn > (tr.langopts.max_initial_consonants + 1))
@@ -1218,9 +1218,9 @@ fn unpronouncable2(tr: *Translator, word: [*]u8) bool {
     ph_buf[0] = 0;
     const c = prevByte(word).*;
     prevByte(word).* = ' '; // ensure there is a space before the "word"
-    const end_flags = dict.translateRules(tr, word, &ph_buf, null, .{ .unpron_test = true }, null);
+    const end_flags = dictionary.translateRules(tr, word, &ph_buf, null, .{ .unpron_test = true }, null);
     prevByte(word).* = c;
-    if (end_flags == 0 or (end_flags & defs.SUFX_UNPRON) != 0)
+    if (end_flags == 0 or (end_flags & types.SUFX_UNPRON) != 0)
         return true;
     return false;
 }

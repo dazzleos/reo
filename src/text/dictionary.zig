@@ -3,18 +3,18 @@
 //! many-item pointers into the embedded `en_dict` bytes (`Translator.data`).
 
 const std = @import("std");
-const defs = @import("types.zig");
-const st = @import("translator.zig");
-const util = @import("characters.zig");
+const types = @import("types.zig");
+const translator = @import("translator.zig");
+const chars = @import("characters.zig");
 const cstr = @import("cstr.zig");
-const phon = @import("../phonemes/table.zig");
+const phoneme_table = @import("../phonemes/table.zig");
 const numbers = @import("numbers.zig");
-const translate = @import("clause.zig");
+const clause = @import("clause.zig");
 
-const Translator = st.Translator;
-const PhonemeDef = phon.PhonemeDef;
-const CP = util.CP;
-const langCode = defs.langCode;
+const Translator = translator.Translator;
+const PhonemeDef = phoneme_table.PhonemeDef;
+const CP = chars.CP;
+const langCode = types.langCode;
 
 // accented characters which indicate (in some languages) the start of a separate syllable
 pub const diereses_list = [7]u16{ 0xe4, 0xeb, 0xef, 0xf6, 0xfc, 0xff, 0 };
@@ -52,17 +52,17 @@ const remove_accent = [N_REMOVE_ACCENT - 0xc0]u8{
 };
 
 pub fn phtab(code: usize) ?*const PhonemeDef {
-    if (code >= phon.N_PHONEME_TAB) return null;
-    return phon.phoneme_tab[code];
+    if (code >= phoneme_table.N_PHONEME_TAB) return null;
+    return phoneme_table.phoneme_tab[code];
 }
 
 /// phoneme table entry which must exist
 fn pt(code: usize) *const PhonemeDef {
-    return phon.phoneme_tab[code].?;
+    return phoneme_table.phoneme_tab[code].?;
 }
 
 fn nPhonemeTab() usize {
-    return phon.n_phoneme_tab;
+    return phoneme_table.n_phoneme_tab;
 }
 
 // ---------------------------------------------------------------------------
@@ -85,32 +85,32 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
     // If there are no rules in the dictionary, compile_dictrules will not
     // write a RULE_GROUP_START (written in the for loop), but will write
     // a RULE_GROUP_END.
-    if (p < end and data[p] != defs.RULE_GROUP_END) {
+    if (p < end and data[p] != types.RULE_GROUP_END) {
         while (p < end and data[p] != 0) {
-            if (data[p] != defs.RULE_GROUP_START) {
+            if (data[p] != types.RULE_GROUP_START) {
                 std.debug.print("Bad rules data in 'en_dict' at 0x{x}\n", .{p - rules_off});
                 return false;
             }
             p += 1;
             if (p + 2 > end) return false;
 
-            if (data[p] == defs.RULE_REPLACEMENTS) {
+            if (data[p] == types.RULE_REPLACEMENTS) {
                 p = (p + 4) & ~@as(usize, 3); // advance to next word boundary
                 if (p + 4 > end) return false;
                 tr.langopts.replace_chars = data.ptr + p;
                 while (p + 4 <= end and !(data[p] == 0 and data[p + 1] == 0 and data[p + 2] == 0 and data[p + 3] == 0)) {
                     p += 1;
                 }
-                while (p < end and data[p] != defs.RULE_GROUP_END) p += 1;
+                while (p < end and data[p] != types.RULE_GROUP_END) p += 1;
                 p += 1;
                 continue;
             }
 
-            if (data[p] == defs.RULE_LETTERGP2) {
+            if (data[p] == types.RULE_LETTERGP2) {
                 var ix: i32 = @as(i32, data[p + 1]) - 'A';
                 if (ix < 0) ix += 256;
                 p += 2;
-                if (ix >= 0 and ix < defs.N_LETTER_GROUPS) tr.letterGroups[@intCast(ix)] = data.ptr + p;
+                if (ix >= 0 and ix < types.N_LETTER_GROUPS) tr.letterGroups[@intCast(ix)] = data.ptr + p;
             } else {
                 const p_end = std.mem.indexOfScalarPos(u8, data, p, 0) orelse return false;
                 const len = p_end - p;
@@ -128,7 +128,7 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
                     if (c2 < 1 or c2 > tr.groups3.len) return false;
                     tr.groups3[c2 - 1] = data.ptr + p;
                 } else {
-                    if (tr.n_groups2 >= defs.N_RULE_GROUP2) return false;
+                    if (tr.n_groups2 >= types.N_RULE_GROUP2) return false;
                     if (tr.groups2_start[c] == 255) tr.groups2_start[c] = @intCast(tr.n_groups2);
                     tr.groups2_count[c] += 1;
                     const n: usize = @intCast(tr.n_groups2);
@@ -139,7 +139,7 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
             }
 
             // skip over all the rules in this group
-            while (p < end and data[p] != defs.RULE_GROUP_END) {
+            while (p < end and data[p] != types.RULE_GROUP_END) {
                 const p_end = std.mem.indexOfScalarPos(u8, data, p, 0) orelse {
                     p = end;
                     break;
@@ -163,9 +163,9 @@ pub fn loadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
 
     // bytes 0-3:  number of hash table entries
     // bytes 4-7:  offset to rules data
-    if (data.len <= defs.N_HASH_DICT + 8) return 2;
-    const length = phon.rd32(data, 4);
-    if (phon.rd32(data, 0) != defs.N_HASH_DICT or length == 0 or length > 0x8000000 or length >= data.len) return 2;
+    if (data.len <= types.N_HASH_DICT + 8) return 2;
+    const length = phoneme_table.rd32(data, 4);
+    if (phoneme_table.rd32(data, 0) != types.N_HASH_DICT or length == 0 or length > 0x8000000 or length >= data.len) return 2;
     tr.data_dictlist = data.ptr;
     tr.data_dictrules = data.ptr + length;
 
@@ -174,7 +174,7 @@ pub fn loadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
 
     // set up hash table for data_dictlist
     var p: usize = 8;
-    for (0..defs.N_HASH_DICT) |hash| {
+    for (0..types.N_HASH_DICT) |hash| {
         tr.dict_hashtab[hash] = data.ptr + p;
         while (p < data.len and data[p] != 0) p += data[p];
         if (p >= data.len) return 2;
@@ -186,15 +186,15 @@ pub fn loadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
 /// Generate a hash code from the specified string
 /// This is used to access the dictionary_2 word-lookup dictionary
 pub fn hashDictionary(string: CP) i32 {
-    var chars: i32 = 0;
+    var n_chars: i32 = 0;
     var hash: i32 = 0;
     var i: usize = 0;
     while (string[i] != 0) : (i += 1) {
         hash = hash * 8 + @as(i32, string[i]);
         hash = (hash & 0x3ff) ^ (hash >> 8); // exclusive or
-        chars += 1;
+        n_chars += 1;
     }
-    return (hash + chars) & 0x3ff; // a 10 bit hash code
+    return (hash + n_chars) & 0x3ff; // a 10 bit hash code
 }
 
 // ---------------------------------------------------------------------------
@@ -209,9 +209,9 @@ pub fn encodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
     if (bad_phoneme) |b| b.* = 0;
 
     // skip initial blanks
-    while (p[0] < 0x80 and util.isSpaceAscii(p[0])) p += 1;
+    while (p[0] < 0x80 and chars.isSpaceAscii(p[0])) p += 1;
 
-    while (p[0] != 0 and !util.isSpaceAscii(p[0])) {
+    while (p[0] != 0 and !chars.isSpaceAscii(p[0])) {
         var c = p[0];
         if (c == '|' and p[1] != '|') {
             // used to separate phoneme mnemonics if needed, to prevent characters being treated
@@ -228,7 +228,7 @@ pub fn encodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
         var ix: usize = 1;
         while (ix < nPhonemeTab()) : (ix += 1) {
             const ph = phtab(ix) orelse continue;
-            if (ph.type == defs.phINVALID) continue; // this phoneme is not defined for this language
+            if (ph.type == types.phINVALID) continue; // this phoneme is not defined for this language
 
             var count: u5 = 0;
             const mnemonic_word = ph.mnemonic;
@@ -244,7 +244,7 @@ pub fn encodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
             // not recognised: skip this character (which may be a
             // multi-byte UTF-8 sequence) and keep encoding the rest
             var bad_c: u21 = 0;
-            p += util.utf8In(&bad_c, p);
+            p += chars.utf8In(&bad_c, p);
             if (bad_phoneme) |b| b.* = bad_c;
             continue;
         }
@@ -254,10 +254,10 @@ pub fn encodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
         out[o] = max_ph;
         o += 1;
 
-        if (max_ph == defs.phonSWITCH) {
+        if (max_ph == types.phonSWITCH) {
             // Switch Language: this phoneme is followed by a text string
             const lang_start = o;
-            while (!util.isSpaceAscii(p[0]) and p[0] != 0) {
+            while (!chars.isSpaceAscii(p[0]) and p[0] != 0) {
                 out[o] = std.ascii.toLower(p[0]);
                 o += 1;
                 p += 1;
@@ -291,7 +291,7 @@ pub fn decodePhonemes(inptr_in: CP, out: []u8) void {
         if (phcode == 255) continue; // indicates unrecognised phoneme
         const ph = phtab(phcode) orelse continue;
 
-        if (ph.type == defs.phSTRESS and ph.std_length <= 4 and ph.program == 0) {
+        if (ph.type == types.phSTRESS and ph.std_length <= 4 and ph.program == 0) {
             if (ph.std_length > 1) decodePut(out, &pos, stress_chars[ph.std_length]);
         } else {
             var mnem = ph.mnemonic;
@@ -299,8 +299,8 @@ pub fn decodePhonemes(inptr_in: CP, out: []u8) void {
                 decodePut(out, &pos, @intCast(mnem & 0xff));
                 mnem >>= 8;
             }
-            if (phcode == defs.phonSWITCH) {
-                while (util.isAlphaAscii(inptr[0])) {
+            if (phcode == types.phonSWITCH) {
+                while (chars.isAlphaAscii(inptr[0])) {
                     decodePut(out, &pos, inptr[0]);
                     inptr += 1;
                 }
@@ -319,11 +319,11 @@ fn decodePut(out: []u8, pos: *usize, c: u8) void {
 
 /// Write the mnemonic of a phoneme (non-IPA) to `out` at `*pos`.
 /// (WritePhMnemonic with use_ipa = 0.)
-pub fn writePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeDef, plist: ?*const defs.Phoneme) void {
-    if (ph.code == defs.phonEND_WORD) return; // ignore
-    if (ph.code == defs.phonSWITCH) {
+pub fn writePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeDef, plist: ?*const types.Phoneme) void {
+    if (ph.code == types.phonEND_WORD) return; // ignore
+    if (ph.code == types.phonSWITCH) {
         // the tone_ph field contains a phoneme table number
-        const name = std.mem.sliceTo(&phon.phoneme_tab_list[plist.?.tone_ph].name, 0);
+        const name = std.mem.sliceTo(&phoneme_table.phoneme_tab_list[plist.?.tone_ph].name, 0);
         out[pos.*] = '(';
         pos.* += 1;
         for (name) |ch| {
@@ -346,7 +346,7 @@ pub fn writePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeDef, plist: ?*c
 /// Called after a clause has been translated into phonemes, in order
 /// to display the clause in phoneme mnemonic form (phoneme_mode 0).
 /// `list` is phoneme_list[0..n_phoneme_list]. Returns the string length in `out`.
-pub fn getTranslatedPhonemeString(list: []const defs.Phoneme, out: []u8) usize {
+pub fn getTranslatedPhonemeString(list: []const types.Phoneme, out: []u8) usize {
     const stress_chars = "==,,''";
     var phon_out_ix: usize = 0;
     if (list.len < 3) return 0;
@@ -357,15 +357,15 @@ pub fn getTranslatedPhonemeString(list: []const defs.Phoneme, out: []u8) usize {
         var buf: [64]u8 = undefined;
         var n: usize = 0;
 
-        if ((plist.newword & defs.PHLIST_START_OF_WORD) != 0 and (plist.newword & (defs.PHLIST_START_OF_SENTENCE | defs.PHLIST_START_OF_CLAUSE)) == 0) {
+        if ((plist.newword & types.PHLIST_START_OF_WORD) != 0 and (plist.newword & (types.PHLIST_START_OF_SENTENCE | types.PHLIST_START_OF_CLAUSE)) == 0) {
             buf[n] = ' ';
             n += 1;
         }
 
-        if ((plist.synthflags & defs.SFLAG_SYLLABLE) != 0) {
+        if ((plist.synthflags & types.SFLAG_SYLLABLE) != 0) {
             var stress = plist.stresslevel;
             if (stress > 1) {
-                if (stress > defs.STRESS_IS_PRIORITY) stress = defs.STRESS_IS_PRIORITY;
+                if (stress > types.STRESS_IS_PRIORITY) stress = types.STRESS_IS_PRIORITY;
                 buf[n] = stress_chars[stress];
                 n += 1;
             }
@@ -373,11 +373,11 @@ pub fn getTranslatedPhonemeString(list: []const defs.Phoneme, out: []u8) usize {
 
         writePhMnemonic(&buf, &n, ph, plist);
 
-        if (ph.code != defs.phonSWITCH) {
-            if ((plist.synthflags & defs.SFLAG_LENGTHEN) != 0) writePhMnemonic(&buf, &n, phtab(defs.phonLENGTHEN).?, plist);
-            if ((plist.synthflags & defs.SFLAG_SYLLABLE) != 0 and plist.type != defs.phVOWEL) {
+        if (ph.code != types.phonSWITCH) {
+            if ((plist.synthflags & types.SFLAG_LENGTHEN) != 0) writePhMnemonic(&buf, &n, phtab(types.phonLENGTHEN).?, plist);
+            if ((plist.synthflags & types.SFLAG_SYLLABLE) != 0 and plist.type != types.phVOWEL) {
                 // syllablic consonant
-                writePhMnemonic(&buf, &n, phtab(defs.phonSYLLABIC).?, plist);
+                writePhMnemonic(&buf, &n, phtab(types.phonSYLLABIC).?, plist);
             }
         }
         if (phon_out_ix + n >= out.len) break;
@@ -404,14 +404,14 @@ fn isLetterGroup(tr: *Translator, word: CP, group: i32, pre: bool) i32 {
     var p: CP = tr.letterGroups[@intCast(group)] orelse return -1;
     var len: i32 = 0;
 
-    while (p[0] != defs.RULE_GROUP_END) {
+    while (p[0] != types.RULE_GROUP_END) {
         // If '~' (no character) is allowed in group, return 0.
         if (p[0] == '~') return 0;
 
         var w: CP = word;
         var skip = false;
         if (pre) {
-            len = @intCast(util.strlen(p));
+            len = @intCast(chars.strlen(p));
             w = word;
             if (w[0] == 0) {
                 skip = true;
@@ -467,13 +467,13 @@ fn isLetter(tr: *Translator, letter_in: i32, group: i32) bool {
 }
 
 pub fn isVowel(tr: *Translator, letter: i32) bool {
-    return isLetter(tr, letter, defs.LETTERGP_VOWEL2);
+    return isLetter(tr, letter, types.LETTERGP_VOWEL2);
 }
 
 // ---------------------------------------------------------------------------
 // stress
 
-const NV = defs.N_WORD_PHONEMES / 2;
+const NV = types.N_WORD_PHONEMES / 2;
 
 /// control = 1, set stress to 1 for forced unstressed vowels
 pub fn getVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, vowel_count: *i32, stressed_syllable: *i32, control: i32) i32 {
@@ -484,32 +484,32 @@ pub fn getVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, v
     var stress: i32 = -1;
     var primary_posn: i32 = 0;
 
-    vowel_stress[0] = defs.STRESS_IS_UNSTRESSED;
-    while (phonemes[i] != 0 and count < (defs.N_WORD_PHONEMES / 2) - 1) {
+    vowel_stress[0] = types.STRESS_IS_UNSTRESSED;
+    while (phonemes[i] != 0 and count < (types.N_WORD_PHONEMES / 2) - 1) {
         const phcode = phonemes[i];
         i += 1;
         const ph = phtab(phcode) orelse continue;
 
-        if (ph.type == defs.phSTRESS and ph.program == 0) {
+        if (ph.type == types.phSTRESS and ph.program == 0) {
             // stress marker, use this for the following vowel
-            if (phcode == defs.phonSTRESS_PREV) {
+            if (phcode == types.phonSTRESS_PREV) {
                 // primary stress on preceding vowel
                 var j: i32 = count - 1;
-                while (j > 0 and stressed_syllable.* == 0 and vowel_stress[@intCast(j)] < defs.STRESS_IS_PRIMARY) {
+                while (j > 0 and stressed_syllable.* == 0 and vowel_stress[@intCast(j)] < types.STRESS_IS_PRIMARY) {
                     const vs = vowel_stress[@intCast(j)];
-                    if (vs != defs.STRESS_IS_DIMINISHED and vs != defs.STRESS_IS_UNSTRESSED) {
+                    if (vs != types.STRESS_IS_DIMINISHED and vs != types.STRESS_IS_UNSTRESSED) {
                         // don't promote a phoneme which must be unstressed
-                        vowel_stress[@intCast(j)] = defs.STRESS_IS_PRIMARY;
+                        vowel_stress[@intCast(j)] = types.STRESS_IS_PRIMARY;
 
-                        if (max_stress < defs.STRESS_IS_PRIMARY) {
-                            max_stress = defs.STRESS_IS_PRIMARY;
+                        if (max_stress < types.STRESS_IS_PRIMARY) {
+                            max_stress = types.STRESS_IS_PRIMARY;
                             primary_posn = j;
                         }
 
                         // reduce any preceding primary stress markers
                         var ix: usize = 1;
                         while (ix < j) : (ix += 1) {
-                            if (vowel_stress[ix] == defs.STRESS_IS_PRIMARY) vowel_stress[ix] = defs.STRESS_IS_SECONDARY;
+                            if (vowel_stress[ix] == types.STRESS_IS_PRIMARY) vowel_stress[ix] = types.STRESS_IS_SECONDARY;
                         }
                         break;
                     }
@@ -524,58 +524,58 @@ pub fn getVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, v
             continue;
         }
 
-        if (ph.type == defs.phVOWEL and (ph.phflags & defs.phNONSYLLABIC) == 0) {
+        if (ph.type == types.phVOWEL and (ph.phflags & types.phNONSYLLABIC) == 0) {
             vowel_stress[@intCast(count)] = stress;
-            if (stress >= defs.STRESS_IS_PRIMARY and stress >= max_stress) {
+            if (stress >= types.STRESS_IS_PRIMARY and stress >= max_stress) {
                 primary_posn = count;
                 max_stress = stress;
             }
 
-            if (stress < 0 and (control & 1) != 0 and (ph.phflags & defs.phUNSTRESSED) != 0)
-                vowel_stress[@intCast(count)] = defs.STRESS_IS_UNSTRESSED; // weak vowel, must be unstressed
+            if (stress < 0 and (control & 1) != 0 and (ph.phflags & types.phUNSTRESSED) != 0)
+                vowel_stress[@intCast(count)] = types.STRESS_IS_UNSTRESSED; // weak vowel, must be unstressed
 
             count += 1;
             stress = -1;
-        } else if (phcode == defs.phonSYLLABIC) {
+        } else if (phcode == types.phonSYLLABIC) {
             // previous consonant phoneme is syllablic
             vowel_stress[@intCast(count)] = stress;
             if (stress < 0 and (control & 1) != 0)
-                vowel_stress[@intCast(count)] = defs.STRESS_IS_UNSTRESSED; // syllabic consonant, usually unstressed
+                vowel_stress[@intCast(count)] = types.STRESS_IS_UNSTRESSED; // syllabic consonant, usually unstressed
             count += 1;
         }
 
         phonemes[o] = phcode;
         o += 1;
     }
-    vowel_stress[@intCast(count)] = defs.STRESS_IS_UNSTRESSED;
+    vowel_stress[@intCast(count)] = types.STRESS_IS_UNSTRESSED;
     phonemes[o] = 0;
 
     // has the position of the primary stress been specified by $1, $2, etc?
     if (stressed_syllable.* > 0) {
         if (stressed_syllable.* >= count) stressed_syllable.* = count - 1; // the final syllable
 
-        vowel_stress[@intCast(stressed_syllable.*)] = defs.STRESS_IS_PRIMARY;
-        max_stress = defs.STRESS_IS_PRIMARY;
+        vowel_stress[@intCast(stressed_syllable.*)] = types.STRESS_IS_PRIMARY;
+        max_stress = types.STRESS_IS_PRIMARY;
         primary_posn = stressed_syllable.*;
     }
 
-    if (max_stress == defs.STRESS_IS_PRIORITY) {
+    if (max_stress == types.STRESS_IS_PRIORITY) {
         // priority stress, replaces any other primary stress marker
         var ix: usize = 1;
         while (ix < count) : (ix += 1) {
-            if (vowel_stress[ix] == defs.STRESS_IS_PRIMARY) {
-                if ((tr.langopts.stress_flags & defs.S_PRIORITY_STRESS) != 0)
-                    vowel_stress[ix] = defs.STRESS_IS_UNSTRESSED
+            if (vowel_stress[ix] == types.STRESS_IS_PRIMARY) {
+                if ((tr.langopts.stress_flags & types.S_PRIORITY_STRESS) != 0)
+                    vowel_stress[ix] = types.STRESS_IS_UNSTRESSED
                 else
-                    vowel_stress[ix] = defs.STRESS_IS_SECONDARY;
+                    vowel_stress[ix] = types.STRESS_IS_SECONDARY;
             }
 
-            if (vowel_stress[ix] == defs.STRESS_IS_PRIORITY) {
-                vowel_stress[ix] = defs.STRESS_IS_PRIMARY;
+            if (vowel_stress[ix] == types.STRESS_IS_PRIORITY) {
+                vowel_stress[ix] = types.STRESS_IS_PRIMARY;
                 primary_posn = @intCast(ix);
             }
         }
-        max_stress = defs.STRESS_IS_PRIMARY;
+        max_stress = types.STRESS_IS_PRIMARY;
     }
 
     stressed_syllable.* = primary_posn;
@@ -584,8 +584,8 @@ pub fn getVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, v
 }
 
 pub const stress_phonemes = [7]u8{
-    defs.phonSTRESS_D, defs.phonSTRESS_U,  defs.phonSTRESS_2,     defs.phonSTRESS_3,
-    defs.phonSTRESS_P, defs.phonSTRESS_P2, defs.phonSTRESS_TONIC,
+    types.phonSTRESS_D, types.phonSTRESS_U,  types.phonSTRESS_2,     types.phonSTRESS_3,
+    types.phonSTRESS_P, types.phonSTRESS_P2, types.phonSTRESS_TONIC,
 };
 
 /// Guess stress pattern of word.  This is language specific
@@ -600,13 +600,13 @@ pub const stress_phonemes = [7]u8{
 ///
 /// control:  bit 0   This is an individual symbol, not a word
 ///           bit 1   Suffix phonemes are still to be added
-pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const defs.DictAttributes, tonic_in: i32, control: i32) void {
+pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const types.DictAttributes, tonic_in: i32, control: i32) void {
     var tonic = tonic_in;
     var dflags: u32 = 0;
     var vowel_stress: [NV]i32 = @splat(0);
     var syllable_weight: [NV]i32 = @splat(0);
     var vowel_length: [NV]i32 = @splat(0);
-    var phonetic: [defs.N_WORD_PHONEMES + 4]u8 = @splat(0);
+    var phonetic: [types.N_WORD_PHONEMES + 4]u8 = @splat(0);
 
     const consonant_types = [16]u8{ 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0 };
 
@@ -616,18 +616,18 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
 
     // copy input string into internal buffer
     var ix: usize = 0;
-    while (ix < @min(defs.N_WORD_PHONEMES, output.len)) : (ix += 1) {
+    while (ix < @min(types.N_WORD_PHONEMES, output.len)) : (ix += 1) {
         phonetic[ix] = output[ix];
         if (phonetic[ix] == 0) break;
         // check for unknown phoneme codes. A code may be out of range, or it may
         // fall in a gap of the current table, in which case phoneme_tab holds NULL
-        if (phonetic[ix] >= nPhonemeTab() or phtab(phonetic[ix]) == null) phonetic[ix] = defs.phonSCHWA;
+        if (phonetic[ix] >= nPhonemeTab() or phtab(phonetic[ix]) == null) phonetic[ix] = types.phonSCHWA;
     }
     if (ix == 0) return;
     const final_ph = phonetic[ix - 1];
     const final_ph2 = phonetic[if (ix > 1) ix - 2 else ix - 1];
 
-    const max_o = @min(defs.N_WORD_PHONEMES, output.len) - 3; // check for overrun
+    const max_o = @min(types.N_WORD_PHONEMES, output.len) - 3; // check for overrun
 
     // any stress position marked in the xx_list dictionary ?
     var unstressed_word = false;
@@ -641,20 +641,20 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
     var vowel_count: i32 = 0;
     var max_stress = getVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, 1);
     const max_stress_input = max_stress;
-    if (max_stress < 0 and dictionary_flags != null) max_stress = defs.STRESS_IS_DIMINISHED;
+    if (max_stress < 0 and dictionary_flags != null) max_stress = types.STRESS_IS_DIMINISHED;
 
     // heavy or light syllables
     var wix: usize = 1;
     {
         var pi: usize = 0;
         while (phonetic[pi] != 0) : (pi += 1) {
-            if (pt(phonetic[pi]).type == defs.phVOWEL and (pt(phonetic[pi]).phflags & defs.phNONSYLLABIC) == 0) {
+            if (pt(phonetic[pi]).type == types.phVOWEL and (pt(phonetic[pi]).phflags & types.phNONSYLLABIC) == 0) {
                 var weight: i32 = 0;
                 var lengthened = false;
 
-                if (pt(phonetic[pi + 1]).code == defs.phonLENGTHEN) lengthened = true;
+                if (pt(phonetic[pi + 1]).code == types.phonLENGTHEN) lengthened = true;
 
-                if (lengthened or (pt(phonetic[pi]).phflags & defs.phLONG) != 0) {
+                if (lengthened or (pt(phonetic[pi]).phflags & types.phLONG) != 0) {
                     // long vowel, increase syllable weight
                     weight += 1;
                 }
@@ -663,7 +663,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
                 if (lengthened) pi += 1; // advance over phonLENGTHEN
 
                 if (consonant_types[pt(phonetic[pi + 1]).type] != 0 and
-                    (pt(phonetic[pi + 2]).type != defs.phVOWEL or (pt(phonetic[pi + 1]).phflags & defs.phLONG) != 0))
+                    (pt(phonetic[pi + 2]).type != types.phVOWEL or (pt(phonetic[pi + 1]).phflags & types.phLONG) != 0))
                 {
                     // followed by two consonants, a long consonant, or consonant and end-of-word
                     weight += 1;
@@ -676,54 +676,54 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
 
     const vc: usize = @intCast(vowel_count);
     switch (tr.langopts.stress_rule) {
-        defs.STRESSPOSN_2LLH, defs.STRESSPOSN_2L => blk: {
-            if (tr.langopts.stress_rule == defs.STRESSPOSN_2LLH) {
+        types.STRESSPOSN_2LLH, types.STRESSPOSN_2L => blk: {
+            if (tr.langopts.stress_rule == types.STRESSPOSN_2LLH) {
                 // stress on first syllable, unless it is a light syllable followed by a heavy syllable
                 if (syllable_weight[1] > 0 or syllable_weight[2] == 0) break :blk;
             }
             // stress on second syllable
             if (stressed_syllable == 0 and vowel_count > 2) {
                 stressed_syllable = 2;
-                if (max_stress == defs.STRESS_IS_DIMINISHED) vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
-                max_stress = defs.STRESS_IS_PRIMARY;
+                if (max_stress == types.STRESS_IS_DIMINISHED) vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
             }
         },
-        defs.STRESSPOSN_2R => {
+        types.STRESSPOSN_2R => {
             // a language with stress on penultimate vowel
             if (stressed_syllable == 0) {
                 // no explicit stress - stress the penultimate vowel
-                max_stress = defs.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
 
                 if (vowel_count > 2) {
                     stressed_syllable = vowel_count - 2;
 
-                    if ((stressflags & defs.S_FINAL_SPANISH) != 0) {
+                    if ((stressflags & types.S_FINAL_SPANISH) != 0) {
                         // LANG=Spanish, stress on last vowel if the word ends in a consonant other than 'n' or 's'
-                        if (pt(final_ph).type != defs.phVOWEL) {
+                        if (pt(final_ph).type != types.phVOWEL) {
                             const mnem = pt(final_ph).mnemonic;
 
                             if (tr.translator_name == langCode('a', 'n') or tr.translator_name == langCode('c', 'a')) {
-                                if ((mnem != 's' and mnem != 'n') or pt(final_ph2).type != defs.phVOWEL)
+                                if ((mnem != 's' and mnem != 'n') or pt(final_ph2).type != types.phVOWEL)
                                     stressed_syllable = vowel_count - 1; // stress on last syllable
                             } else if (tr.translator_name == langCode('i', 'a')) {
-                                if (mnem != 's' or pt(final_ph2).type != defs.phVOWEL)
+                                if (mnem != 's' or pt(final_ph2).type != types.phVOWEL)
                                     stressed_syllable = vowel_count - 1; // stress on last syllable
                             } else {
-                                if (mnem == 's' and pt(final_ph2).type == defs.phNASAL) {
+                                if (mnem == 's' and pt(final_ph2).type == types.phNASAL) {
                                     // -ns  stress remains on penultimate syllable
-                                } else if ((pt(final_ph).type != defs.phNASAL and mnem != 's') or pt(final_ph2).type != defs.phVOWEL)
+                                } else if ((pt(final_ph).type != types.phNASAL and mnem != 's') or pt(final_ph2).type != types.phVOWEL)
                                     stressed_syllable = vowel_count - 1;
                             }
                         }
                     }
 
-                    if ((stressflags & defs.S_FINAL_LONG) != 0) {
+                    if ((stressflags & types.S_FINAL_LONG) != 0) {
                         // stress on last syllable if it has a long vowel, but previous syllable has a short vowel
                         if (vowel_length[vc - 1] > vowel_length[vc - 2]) stressed_syllable = vowel_count - 1;
                     }
 
                     const sv = vowel_stress[@intCast(stressed_syllable)];
-                    if (sv == defs.STRESS_IS_DIMINISHED or sv == defs.STRESS_IS_UNSTRESSED) {
+                    if (sv == types.STRESS_IS_DIMINISHED or sv == types.STRESS_IS_UNSTRESSED) {
                         // but this vowel is explicitly marked as unstressed
                         if (stressed_syllable > 1) stressed_syllable -= 1 else stressed_syllable += 1;
                     }
@@ -733,12 +733,12 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
                 const ss: usize = @intCast(stressed_syllable);
                 if (vowel_stress[ss] < 0) {
                     // don't stress if next and prev syllables are stressed
-                    if (vowel_stress[ss - 1] < defs.STRESS_IS_PRIMARY or vowel_stress[ss + 1] < defs.STRESS_IS_PRIMARY)
+                    if (vowel_stress[ss - 1] < types.STRESS_IS_PRIMARY or vowel_stress[ss + 1] < types.STRESS_IS_PRIMARY)
                         vowel_stress[ss] = max_stress;
                 }
             }
         },
-        defs.STRESSPOSN_1R => {
+        types.STRESSPOSN_1R => {
             // stress on last vowel
             if (stressed_syllable == 0) {
                 // no explicit stress - stress the final vowel
@@ -746,24 +746,24 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
 
                 while (stressed_syllable > 0) {
                     // find the last vowel which is not unstressed
-                    if (vowel_stress[@intCast(stressed_syllable)] < defs.STRESS_IS_DIMINISHED) {
-                        vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
+                    if (vowel_stress[@intCast(stressed_syllable)] < types.STRESS_IS_DIMINISHED) {
+                        vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
                         break;
                     } else stressed_syllable -= 1;
                 }
-                max_stress = defs.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
             }
         },
-        defs.STRESSPOSN_3R => { // stress on antipenultimate vowel
+        types.STRESSPOSN_3R => { // stress on antipenultimate vowel
             if (stressed_syllable == 0) {
                 stressed_syllable = vowel_count - 3;
                 if (stressed_syllable < 1) stressed_syllable = 1;
 
-                if (max_stress == defs.STRESS_IS_DIMINISHED) vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
-                max_stress = defs.STRESS_IS_PRIMARY;
+                if (max_stress == types.STRESS_IS_DIMINISHED) vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
             }
         },
-        defs.STRESSPOSN_SYLCOUNT => {
+        types.STRESSPOSN_SYLCOUNT => {
             // LANG=Russian
             if (stressed_syllable == 0) {
                 // no explicit stress - guess the stress from the number of syllables
@@ -773,25 +773,25 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
 
                 stressed_syllable = vowel_count - 3;
                 if (vowel_count < 16) {
-                    if (pt(final_ph).type == defs.phVOWEL)
+                    if (pt(final_ph).type == types.phVOWEL)
                         stressed_syllable = guess_ru_v[vc]
-                    else if (pt(final_ph).type == defs.phSTOP)
+                    else if (pt(final_ph).type == types.phSTOP)
                         stressed_syllable = guess_ru_t[vc]
                     else
                         stressed_syllable = guess_ru[vc];
                 }
-                vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
-                max_stress = defs.STRESS_IS_PRIMARY;
+                vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
             }
         },
-        defs.STRESSPOSN_1RH => { // LANG=hi stress on the last heaviest syllable
+        types.STRESSPOSN_1RH => { // LANG=hi stress on the last heaviest syllable
             if (stressed_syllable == 0) {
                 var max_weight: i32 = -1;
 
                 // find the heaviest syllable, excluding the final syllable
                 var i: usize = 1;
                 while (i < vc - 1) : (i += 1) {
-                    if (vowel_stress[i] < defs.STRESS_IS_DIMINISHED) {
+                    if (vowel_stress[i] < types.STRESS_IS_DIMINISHED) {
                         const wt = syllable_weight[i];
                         if (wt >= max_weight) {
                             max_weight = wt;
@@ -808,40 +808,40 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
                     stressed_syllable = 1;
                 }
 
-                vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
-                max_stress = defs.STRESS_IS_PRIMARY;
+                vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
             }
         },
-        defs.STRESSPOSN_1RU => { // LANG=tr, the last syllable for any vowel marked explicitly as unstressed
+        types.STRESSPOSN_1RU => { // LANG=tr, the last syllable for any vowel marked explicitly as unstressed
             if (stressed_syllable == 0) {
                 stressed_syllable = vowel_count - 1;
                 var i: usize = 1;
                 while (i < vc) : (i += 1) {
-                    if (vowel_stress[i] == defs.STRESS_IS_UNSTRESSED) {
+                    if (vowel_stress[i] == types.STRESS_IS_UNSTRESSED) {
                         stressed_syllable = @as(i32, @intCast(i)) - 1;
                         break;
                     }
                 }
-                vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
-                max_stress = defs.STRESS_IS_PRIMARY;
+                vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
             }
         },
-        defs.STRESSPOSN_ALL => { // mark all as stressed
+        types.STRESSPOSN_ALL => { // mark all as stressed
             var i: usize = 1;
             while (i < vc) : (i += 1) {
-                if (vowel_stress[i] < defs.STRESS_IS_DIMINISHED) vowel_stress[i] = defs.STRESS_IS_PRIMARY;
+                if (vowel_stress[i] < types.STRESS_IS_DIMINISHED) vowel_stress[i] = types.STRESS_IS_PRIMARY;
             }
         },
-        defs.STRESSPOSN_GREENLANDIC => { // LANG=kl (Greenlandic)
+        types.STRESSPOSN_GREENLANDIC => { // LANG=kl (Greenlandic)
             var long_vowel: i32 = 0;
             var i: usize = 1;
             while (i < vc) : (i += 1) {
-                if (vowel_stress[i] == defs.STRESS_IS_PRIMARY)
-                    vowel_stress[i] = defs.STRESS_IS_SECONDARY; // change marked stress (consonant clusters) to secondary (except the last)
+                if (vowel_stress[i] == types.STRESS_IS_PRIMARY)
+                    vowel_stress[i] = types.STRESS_IS_SECONDARY; // change marked stress (consonant clusters) to secondary (except the last)
 
                 if (vowel_length[i] > 0) {
                     long_vowel = @intCast(i);
-                    vowel_stress[i] = defs.STRESS_IS_SECONDARY; // give secondary stress to all long vowels
+                    vowel_stress[i] = types.STRESS_IS_SECONDARY; // give secondary stress to all long vowels
                 }
             }
 
@@ -858,57 +858,57 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
                         stressed_syllable = vowel_count - 1;
                 }
             }
-            vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
-            max_stress = defs.STRESS_IS_PRIMARY;
+            vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
+            max_stress = types.STRESS_IS_PRIMARY;
         },
-        defs.STRESSPOSN_1SL => { // LANG=ml, 1st unless 1st vowel is short and 2nd is long
+        types.STRESSPOSN_1SL => { // LANG=ml, 1st unless 1st vowel is short and 2nd is long
             if (stressed_syllable == 0) {
                 stressed_syllable = 1;
                 if (vowel_length[1] == 0 and vowel_count > 2 and vowel_length[2] > 0) stressed_syllable = 2;
-                vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
-                max_stress = defs.STRESS_IS_PRIMARY;
+                vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
             }
         },
-        defs.STRESSPOSN_EU => { // LANG=eu. If more than 2 syllables: primary stress in second syllable and secondary on last.
+        types.STRESSPOSN_EU => { // LANG=eu. If more than 2 syllables: primary stress in second syllable and secondary on last.
             if (stressed_syllable == 0 and vowel_count > 2) {
                 var i: usize = 1;
-                while (i < vc) : (i += 1) vowel_stress[i] = defs.STRESS_IS_DIMINISHED;
+                while (i < vc) : (i += 1) vowel_stress[i] = types.STRESS_IS_DIMINISHED;
                 stressed_syllable = 2;
-                if (max_stress == defs.STRESS_IS_DIMINISHED) vowel_stress[@intCast(stressed_syllable)] = defs.STRESS_IS_PRIMARY;
-                max_stress = defs.STRESS_IS_PRIMARY;
-                if (vowel_count > 3) vowel_stress[vc - 1] = defs.STRESS_IS_SECONDARY;
+                if (max_stress == types.STRESS_IS_DIMINISHED) vowel_stress[@intCast(stressed_syllable)] = types.STRESS_IS_PRIMARY;
+                max_stress = types.STRESS_IS_PRIMARY;
+                if (vowel_count > 3) vowel_stress[vc - 1] = types.STRESS_IS_SECONDARY;
             }
         },
         else => {},
     }
 
-    if ((stressflags & defs.S_FINAL_VOWEL_UNSTRESSED) != 0 and (control & 2) == 0 and vowel_count > 2 and
-        max_stress_input < defs.STRESS_IS_SECONDARY and vowel_stress[vc - 1] == defs.STRESS_IS_PRIMARY)
+    if ((stressflags & types.S_FINAL_VOWEL_UNSTRESSED) != 0 and (control & 2) == 0 and vowel_count > 2 and
+        max_stress_input < types.STRESS_IS_SECONDARY and vowel_stress[vc - 1] == types.STRESS_IS_PRIMARY)
     {
         // Don't allow stress on a word-final vowel
         // Only do this if there is no suffix phonemes to be added, and if a stress position was not given explicitly
-        if (pt(final_ph).type == defs.phVOWEL) {
-            vowel_stress[vc - 1] = defs.STRESS_IS_UNSTRESSED;
-            vowel_stress[vc - 2] = defs.STRESS_IS_PRIMARY;
+        if (pt(final_ph).type == types.phVOWEL) {
+            vowel_stress[vc - 1] = types.STRESS_IS_UNSTRESSED;
+            vowel_stress[vc - 2] = types.STRESS_IS_PRIMARY;
         }
     }
 
     // now guess the complete stress pattern
-    var stress: i32 = if (max_stress < defs.STRESS_IS_PRIMARY)
-        defs.STRESS_IS_PRIMARY // no primary stress marked, use for 1st syllable
+    var stress: i32 = if (max_stress < types.STRESS_IS_PRIMARY)
+        types.STRESS_IS_PRIMARY // no primary stress marked, use for 1st syllable
     else
-        defs.STRESS_IS_SECONDARY;
+        types.STRESS_IS_SECONDARY;
 
     if (!unstressed_word) {
-        if ((stressflags & defs.S_2_SYL_2) != 0 and vowel_count == 3) {
+        if ((stressflags & types.S_2_SYL_2) != 0 and vowel_count == 3) {
             // Two syllable word, if one syllable has primary stress, then give the other secondary stress
-            if (vowel_stress[1] == defs.STRESS_IS_PRIMARY) vowel_stress[2] = defs.STRESS_IS_SECONDARY;
-            if (vowel_stress[2] == defs.STRESS_IS_PRIMARY) vowel_stress[1] = defs.STRESS_IS_SECONDARY;
+            if (vowel_stress[1] == types.STRESS_IS_PRIMARY) vowel_stress[2] = types.STRESS_IS_SECONDARY;
+            if (vowel_stress[2] == types.STRESS_IS_PRIMARY) vowel_stress[1] = types.STRESS_IS_SECONDARY;
         }
 
-        if ((stressflags & defs.S_INITIAL_2) != 0 and vowel_stress[1] < defs.STRESS_IS_DIMINISHED) {
+        if ((stressflags & types.S_INITIAL_2) != 0 and vowel_stress[1] < types.STRESS_IS_DIMINISHED) {
             // If there is only one syllable before the primary stress, give it a secondary stress
-            if (vowel_count > 3 and vowel_stress[2] >= defs.STRESS_IS_PRIMARY) vowel_stress[1] = defs.STRESS_IS_SECONDARY;
+            if (vowel_count > 3 and vowel_stress[2] >= types.STRESS_IS_PRIMARY) vowel_stress[1] = types.STRESS_IS_SECONDARY;
         }
     }
 
@@ -916,24 +916,24 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
     var first_primary: usize = 0;
     var v: usize = 1;
     while (v < vc) : (v += 1) {
-        if (vowel_stress[v] < defs.STRESS_IS_DIMINISHED) {
-            if ((stressflags & defs.S_FINAL_NO_2) != 0 and stress < defs.STRESS_IS_PRIMARY and v == vc - 1) {
+        if (vowel_stress[v] < types.STRESS_IS_DIMINISHED) {
+            if ((stressflags & types.S_FINAL_NO_2) != 0 and stress < types.STRESS_IS_PRIMARY and v == vc - 1) {
                 // flag: don't give secondary stress to final vowel
             } else if ((stressflags & 0x8000) != 0 and !done) {
                 vowel_stress[v] = stress;
                 done = true;
-                stress = defs.STRESS_IS_SECONDARY; // use secondary stress for remaining syllables
-            } else if (vowel_stress[v - 1] <= defs.STRESS_IS_UNSTRESSED and
-                (vowel_stress[v + 1] <= defs.STRESS_IS_UNSTRESSED or
-                    (stress == defs.STRESS_IS_PRIMARY and vowel_stress[v + 1] <= defs.STRESS_IS_NOT_STRESSED)))
+                stress = types.STRESS_IS_SECONDARY; // use secondary stress for remaining syllables
+            } else if (vowel_stress[v - 1] <= types.STRESS_IS_UNSTRESSED and
+                (vowel_stress[v + 1] <= types.STRESS_IS_UNSTRESSED or
+                    (stress == types.STRESS_IS_PRIMARY and vowel_stress[v + 1] <= types.STRESS_IS_NOT_STRESSED)))
             {
                 // trochaic: give stress to vowel surrounded by unstressed vowels
 
-                if (stress == defs.STRESS_IS_SECONDARY and (stressflags & defs.S_NO_AUTO_2) != 0)
+                if (stress == types.STRESS_IS_SECONDARY and (stressflags & types.S_NO_AUTO_2) != 0)
                     continue; // don't use secondary stress
 
                 // don't put secondary stress on a light syllable if the rest of the word (excluding last syllable) contains a heavy syllable
-                if (v > 1 and (stressflags & defs.S_2_TO_HEAVY) != 0 and syllable_weight[v] == 0) {
+                if (v > 1 and (stressflags & types.S_2_TO_HEAVY) != 0 and syllable_weight[v] == 0) {
                     var skip = false;
                     var i: usize = v;
                     while (i < vc - 1) : (i += 1) {
@@ -945,7 +945,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
                     if (skip) continue;
                 }
 
-                if (v > 1 and (stressflags & defs.S_2_TO_HEAVY) != 0 and syllable_weight[v] == 0 and syllable_weight[v + 1] > 0) {
+                if (v > 1 and (stressflags & types.S_2_TO_HEAVY) != 0 and syllable_weight[v] == 0 and syllable_weight[v + 1] > 0) {
                     // don't put secondary stress on a light syllable which is followed by a heavy syllable
                     continue;
                 }
@@ -954,16 +954,16 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
                 // the primary stress and put secondary stress on alternate syllables?
                 vowel_stress[v] = stress;
                 done = true;
-                stress = defs.STRESS_IS_SECONDARY; // use secondary stress for remaining syllables
+                stress = types.STRESS_IS_SECONDARY; // use secondary stress for remaining syllables
             }
         }
 
-        if (vowel_stress[v] >= defs.STRESS_IS_PRIMARY) {
+        if (vowel_stress[v] >= types.STRESS_IS_PRIMARY) {
             if (first_primary == 0)
                 first_primary = v
-            else if ((stressflags & defs.S_FIRST_PRIMARY) != 0) {
+            else if ((stressflags & types.S_FIRST_PRIMARY) != 0) {
                 // reduce primary stresses after the first to secondary
-                vowel_stress[v] = defs.STRESS_IS_SECONDARY;
+                vowel_stress[v] = types.STRESS_IS_SECONDARY;
             }
         }
     }
@@ -975,7 +975,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
             tonic = tr.langopts.unstressed_wd2; // more than one syllable, used secondary stress as the main stress
     }
 
-    max_stress = defs.STRESS_IS_DIMINISHED;
+    max_stress = types.STRESS_IS_DIMINISHED;
     var max_stress_posn: usize = 0;
     v = 1;
     while (v < vc) : (v += 1) {
@@ -989,7 +989,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
         // find position of highest stress, and replace it by 'tonic'
 
         // don't disturb an explicitly set stress by 'unstress-at-end' flag
-        if (tonic > max_stress or max_stress <= defs.STRESS_IS_PRIMARY) vowel_stress[max_stress_posn] = tonic;
+        if (tonic > max_stress or max_stress <= types.STRESS_IS_PRIMARY) vowel_stress[max_stress_posn] = tonic;
         max_stress = tonic;
     }
 
@@ -1001,18 +1001,18 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
     if ((control & 1) == 0) {
         if (phtab(phonetic[p])) |ph0| {
             var ph = ph0;
-            while (ph.type == defs.phSTRESS or phonetic[p] == defs.phonEND_WORD) {
+            while (ph.type == types.phSTRESS or phonetic[p] == types.phonEND_WORD) {
                 p += 1;
                 ph = pt(phonetic[p]);
             }
 
-            if ((tr.langopts.vowel_pause & 0x30) != 0 and ph.type == defs.phVOWEL) {
+            if ((tr.langopts.vowel_pause & 0x30) != 0 and ph.type == types.phVOWEL) {
                 // word starts with a vowel
 
-                if ((tr.langopts.vowel_pause & 0x20) != 0 and vowel_stress[1] >= defs.STRESS_IS_PRIMARY)
-                    output[o] = defs.phonPAUSE_NOLINK // not to be replaced by link
+                if ((tr.langopts.vowel_pause & 0x20) != 0 and vowel_stress[1] >= types.STRESS_IS_PRIMARY)
+                    output[o] = types.phonPAUSE_NOLINK // not to be replaced by link
                 else
-                    output[o] = defs.phonPAUSE_VSHORT; // break, but no pause
+                    output[o] = types.phonPAUSE_VSHORT; // break, but no pause
                 o += 1;
             }
         }
@@ -1025,49 +1025,49 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
         p += 1;
         const ph = phtab(phcode) orelse continue;
 
-        if (ph.type == defs.phPAUSE)
+        if (ph.type == types.phPAUSE)
             tr.prev_last_stress = 0
-        else if ((ph.type == defs.phVOWEL and (ph.phflags & defs.phNONSYLLABIC) == 0) or phonetic[p] == defs.phonSYLLABIC) {
+        else if ((ph.type == types.phVOWEL and (ph.phflags & types.phNONSYLLABIC) == 0) or phonetic[p] == types.phonSYLLABIC) {
             // a vowel, or a consonant followed by a syllabic consonant marker
 
             var v_stress = vowel_stress[v];
             tr.prev_last_stress = v_stress;
 
-            if (v_stress <= defs.STRESS_IS_UNSTRESSED) {
-                if (v > 1 and max_stress >= 2 and (stressflags & defs.S_FINAL_DIM) != 0 and v == vc - 1) {
+            if (v_stress <= types.STRESS_IS_UNSTRESSED) {
+                if (v > 1 and max_stress >= 2 and (stressflags & types.S_FINAL_DIM) != 0 and v == vc - 1) {
                     // option: mark unstressed final syllable as diminished
-                    v_stress = defs.STRESS_IS_DIMINISHED;
-                } else if ((stressflags & defs.S_NO_DIM) != 0 or v == 1 or v == vc - 1) {
+                    v_stress = types.STRESS_IS_DIMINISHED;
+                } else if ((stressflags & types.S_NO_DIM) != 0 or v == 1 or v == vc - 1) {
                     // first or last syllable, or option 'don't set diminished stress'
-                    v_stress = defs.STRESS_IS_UNSTRESSED;
-                } else if (v == vc - 2 and vowel_stress[vc - 1] <= defs.STRESS_IS_UNSTRESSED) {
+                    v_stress = types.STRESS_IS_UNSTRESSED;
+                } else if (v == vc - 2 and vowel_stress[vc - 1] <= types.STRESS_IS_UNSTRESSED) {
                     // penultimate syllable, followed by an unstressed final syllable
-                    v_stress = defs.STRESS_IS_UNSTRESSED;
+                    v_stress = types.STRESS_IS_UNSTRESSED;
                 } else {
                     // unstressed syllable within a word
-                    if (vowel_stress[v - 1] < defs.STRESS_IS_DIMINISHED or (stressflags & defs.S_MID_DIM) == 0) {
-                        v_stress = defs.STRESS_IS_DIMINISHED;
+                    if (vowel_stress[v - 1] < types.STRESS_IS_DIMINISHED or (stressflags & types.S_MID_DIM) == 0) {
+                        v_stress = types.STRESS_IS_DIMINISHED;
                         vowel_stress[v] = v_stress;
                     }
                 }
             }
 
-            if (v_stress == defs.STRESS_IS_DIMINISHED or v_stress > defs.STRESS_IS_UNSTRESSED) {
+            if (v_stress == types.STRESS_IS_DIMINISHED or v_stress > types.STRESS_IS_UNSTRESSED) {
                 output[o] = stress_phonemes[@intCast(v_stress)]; // mark stress of all vowels except 1 (unstressed)
                 o += 1;
             }
 
             if (vowel_stress[v] > max_stress) max_stress = vowel_stress[v];
 
-            const opt_length = tr.langopts.param[defs.LOPT_IT_LENGTHEN];
-            if (phonetic[p] == defs.phonLENGTHEN and (opt_length & 1) != 0) {
+            const opt_length = tr.langopts.param[types.LOPT_IT_LENGTHEN];
+            if (phonetic[p] == types.phonLENGTHEN and (opt_length & 1) != 0) {
                 // remove lengthen indicator from non-stressed syllables
                 var shorten = false;
 
                 if ((opt_length & 0x10) != 0) {
                     // only allow lengthen indicator on the highest stress syllable in the word
                     if (v != max_stress_posn) shorten = true;
-                } else if (v_stress < defs.STRESS_IS_PRIMARY) {
+                } else if (v_stress < types.STRESS_IS_PRIMARY) {
                     // only allow lengthen indicator if stress >= STRESS_IS_PRIMARY.
                     shorten = true;
                 }
@@ -1089,7 +1089,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const de
 /// Keeps count of the number of vowel phonemes in the word, and whether these
 /// can be stressed syllables.  These values can be used in translation rules
 pub fn appendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
-    const length = util.strlen(ph) + cstr.len(string);
+    const length = chars.strlen(ph) + cstr.len(string);
     if (length >= string.len) return;
 
     // any stressable vowel ?
@@ -1100,11 +1100,11 @@ pub fn appendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
         if (c >= nPhonemeTab()) continue;
         const t = phtab(c) orelse continue;
 
-        if (t.type == defs.phSTRESS) {
+        if (t.type == types.phSTRESS) {
             if (t.std_length < 4) unstress_mark = true;
         } else {
-            if (t.type == defs.phVOWEL) {
-                if ((t.phflags & defs.phUNSTRESSED) == 0 and !unstress_mark) {
+            if (t.type == types.phVOWEL) {
+                if ((t.phflags & types.phUNSTRESSED) == 0 and !unstress_mark) {
                     tr.word_stressed_count += 1;
                 }
                 unstress_mark = false;
@@ -1138,18 +1138,18 @@ inline fn pa(p: CP, n: isize) CP {
 fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usize, tr: *Translator, command: u8, failed: *i32, add_points: *i32) void {
     // make a copy of the word up to the post-match characters
     const ix: usize = (@intFromPtr(word) - @intFromPtr(word_start)) + consumed + group_length + 1;
-    if (ix + 2 > defs.N_WORD_BYTES) {
+    if (ix + 2 > types.N_WORD_BYTES) {
         failed.* = 1;
         return;
     }
-    var word_buf: [defs.N_WORD_BYTES]u8 = @splat(0);
+    var word_buf: [types.N_WORD_BYTES]u8 = @splat(0);
     @memcpy(word_buf[0..ix], (word_start - 1)[0..ix]);
     word_buf[ix] = ' ';
     word_buf[ix + 1] = 0;
-    var flags: defs.DictFlags = undefined;
+    var flags: types.DictFlags = undefined;
     _ = lookupFlags(tr, @as(CP, &word_buf) + 1, &flags);
 
-    if (command == defs.DOLLAR_LIST and flags.attrs.found and !flags.conds.only) {
+    if (command == types.DOLLAR_LIST and flags.attrs.found and !flags.conds.only) {
         add_points.* = 23;
     } else if (flags.attrs.hasAlt(@intCast(command & 0xf))) {
         add_points.* = 23;
@@ -1161,7 +1161,7 @@ fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usi
 /// Checks a specified word against dictionary rules.
 /// `word` points to the current character group within the input word; it is
 /// advanced as characters are consumed.  `match_out` returns the best match.
-fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *RuleMatch, word_flags: defs.WordFlags, dict_flags: defs.DictAttributes) void {
+fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *RuleMatch, word_flags: types.WordFlags, dict_flags: types.DictAttributes) void {
     var rule: CP = rule_in orelse {
         match_out.points = 0;
         word.* += 1;
@@ -1173,7 +1173,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
     var best = RuleMatch{};
 
     // search through dictionary rules
-    while (rule[0] != defs.RULE_GROUP_END) {
+    while (rule[0] != types.RULE_GROUP_END) {
         var check_atstart = false;
         var consumed: usize = 0; // number of letters consumed from input
         var distance_left: i32 = -2;
@@ -1197,7 +1197,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
             rule += 1;
             var add_points: i32 = 0;
 
-            if (rb <= defs.RULE_LINENUM) {
+            if (rb <= types.RULE_LINENUM) {
                 switch (rb) {
                     0 => { // no phoneme string for this rule, use previous common rule
                         if (common_phonemes) |cp| {
@@ -1205,35 +1205,35 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             while (true) {
                                 rb = mp[0];
                                 mp += 1;
-                                if (rb == 0 or rb == defs.RULE_PHONEMES) break;
-                                if (rb == defs.RULE_CONDITION) mp += 1; // skip over condition number
-                                if (rb == defs.RULE_LINENUM) mp += 2; // skip over line number
+                                if (rb == 0 or rb == types.RULE_PHONEMES) break;
+                                if (rb == types.RULE_CONDITION) mp += 1; // skip over condition number
+                                if (rb == types.RULE_LINENUM) mp += 2; // skip over line number
                             }
                             match.phonemes = mp;
                         } else match.phonemes = empty_cp;
                         rule -= 1; // so we are still pointing at the 0
                         failed = 2; // matched OK
                     },
-                    defs.RULE_PRE_ATSTART => { // pre rule with implied 'start of word'
+                    types.RULE_PRE_ATSTART => { // pre rule with implied 'start of word'
                         check_atstart = true;
                         unpron_ignore = false;
-                        match_type = defs.RULE_PRE;
+                        match_type = types.RULE_PRE;
                     },
-                    defs.RULE_PRE => {
-                        match_type = defs.RULE_PRE;
+                    types.RULE_PRE => {
+                        match_type = types.RULE_PRE;
                         if (word_flags.unpron_test) {
                             // checking the start of the word for unpronouncable character sequences, only
                             // consider rules which explicitly match the start of a word
                             failed = 1;
                         }
                     },
-                    defs.RULE_POST => match_type = defs.RULE_POST,
-                    defs.RULE_PHONEMES => {
+                    types.RULE_POST => match_type = types.RULE_POST,
+                    types.RULE_PHONEMES => {
                         match.phonemes = rule;
                         failed = 2; // matched OK
                     },
-                    defs.RULE_PH_COMMON => common_phonemes = rule,
-                    defs.RULE_CONDITION => {
+                    types.RULE_PH_COMMON => common_phonemes = rule,
+                    types.RULE_CONDITION => {
                         // conditional rule, next byte gives condition number
                         const condition_num = rule[0];
                         rule += 1;
@@ -1247,7 +1247,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         }
                         if (failed == 0) match.points += 1; // add one point for a matched conditional rule
                     },
-                    defs.RULE_LINENUM => rule += 2,
+                    types.RULE_LINENUM => rule += 2,
                     else => {},
                 }
                 continue;
@@ -1259,12 +1259,12 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                     letter = post_ptr[0];
                     post_ptr += 1;
 
-                    if (letter == rb or (letter == defs.REPLACED_E and rb == 'e')) {
+                    if (letter == rb or (letter == types.REPLACED_E and rb == 'e')) {
                         if ((letter & 0xc0) != 0x80) add_points = 21; // don't add point for non-initial UTF-8 bytes
                         consumed += 1;
                     } else failed = 1;
                 },
-                defs.RULE_POST => {
+                types.RULE_POST => {
                     // continue moving forwards
                     distance_right += 6;
                     if (distance_right > 18) distance_right = 19;
@@ -1275,12 +1275,12 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         failed = 1;
                         continue;
                     }
-                    letter_xbytes = @as(isize, @intCast(util.utf8In(&letter_w, post_ptr))) - 1;
+                    letter_xbytes = @as(isize, @intCast(chars.utf8In(&letter_w, post_ptr))) - 1;
                     letter = post_ptr[0];
                     post_ptr += 1;
 
                     switch (rb) {
-                        defs.RULE_LETTERGP => {
+                        types.RULE_LETTERGP => {
                             const letter_group = letterGroupNo(rule);
                             rule += 1;
                             if (isLetter(tr, letter_w, letter_group)) {
@@ -1290,7 +1290,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 post_ptr = pa(post_ptr, letter_xbytes);
                             } else failed = 1;
                         },
-                        defs.RULE_LETTERGP2 => { // match against a list of utf-8 strings
+                        types.RULE_LETTERGP2 => { // match against a list of utf-8 strings
                             const letter_group = letterGroupNo(rule);
                             rule += 1;
                             const n_bytes = isLetterGroup(tr, post_ptr - 1, letter_group, false);
@@ -1300,7 +1300,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 post_ptr = pa(post_ptr, n_bytes - 1);
                             } else failed = 1;
                         },
-                        defs.RULE_NOTVOWEL => {
+                        types.RULE_NOTVOWEL => {
                             if (isLetter(tr, letter_w, 0) or (letter_w == ' ' and word_flags.suffix_vowel)) {
                                 failed = 1;
                             } else {
@@ -1308,8 +1308,8 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 post_ptr = pa(post_ptr, letter_xbytes);
                             }
                         },
-                        defs.RULE_DIGIT => {
-                            if (util.isDigit(letter_w)) {
+                        types.RULE_DIGIT => {
+                            if (chars.isDigit(letter_w)) {
                                 add_points = 20 - distance_right;
                                 post_ptr = pa(post_ptr, letter_xbytes);
                             } else if (tr.langopts.tone_numbers != 0) {
@@ -1318,25 +1318,25 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 post_ptr -= 1;
                             } else failed = 1;
                         },
-                        defs.RULE_NONALPHA => {
-                            if (!util.iswalpha(letter_w)) {
+                        types.RULE_NONALPHA => {
+                            if (!chars.iswalpha(letter_w)) {
                                 add_points = 21 - distance_right;
                                 post_ptr = pa(post_ptr, letter_xbytes);
                             } else failed = 1;
                         },
-                        defs.RULE_DOUBLE => {
+                        types.RULE_DOUBLE => {
                             if (letter_w == last_letter_w) {
                                 add_points = 21 - distance_right;
                                 post_ptr = pa(post_ptr, letter_xbytes);
                             } else failed = 1;
                         },
-                        defs.RULE_DOLLAR => {
+                        types.RULE_DOLLAR => {
                             post_ptr -= 1;
                             const command = rule[0];
                             rule += 1;
-                            if (command == defs.DOLLAR_UNPR) {
-                                match.end_type = defs.SUFX_UNPRON; // $unpron
-                            } else if (command == defs.DOLLAR_NOPREFIX) { // $noprefix
+                            if (command == types.DOLLAR_UNPR) {
+                                match.end_type = types.SUFX_UNPRON; // $unpron
+                            } else if (command == types.DOLLAR_NOPREFIX) { // $noprefix
                                 if (word_flags.prefix_removed) failed = 1 // a prefix has been removed
                                 else add_points = 1;
                             } else if ((command & 0xf0) == 0x10) {
@@ -1345,7 +1345,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                     add_points = 23
                                 else
                                     failed = 1;
-                            } else if ((command & 0xf0) == 0x20 or command == defs.DOLLAR_LIST) {
+                            } else if ((command & 0xf0) == 0x20 or command == types.DOLLAR_LIST) {
                                 dollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
                             }
                         },
@@ -1355,65 +1355,65 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             else
                                 failed = 1;
                         },
-                        defs.RULE_SYLLABLE => {
+                        types.RULE_SYLLABLE => {
                             // more than specified number of vowel letters to the right
                             var p: CP = pa(post_ptr, letter_xbytes);
                             var vowel_count: i32 = 0;
 
                             var syllable_count: i32 = 1;
-                            while (rule[0] == defs.RULE_SYLLABLE) {
+                            while (rule[0] == types.RULE_SYLLABLE) {
                                 rule += 1;
                                 syllable_count += 1; // number of syllables to match
                             }
                             var vowel = false;
-                            while (letter_w != defs.RULE_SPACE and letter_w != 0) {
-                                if (!vowel and isLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                            while (letter_w != types.RULE_SPACE and letter_w != 0) {
+                                if (!vowel and isLetter(tr, letter_w, types.LETTERGP_VOWEL2)) {
                                     // this is counting vowels which are separated by non-vowel letters
                                     vowel_count += 1;
                                 }
-                                vowel = isLetter(tr, letter_w, defs.LETTERGP_VOWEL2);
-                                p += util.utf8In(&letter_w, p);
+                                vowel = isLetter(tr, letter_w, types.LETTERGP_VOWEL2);
+                                p += chars.utf8In(&letter_w, p);
                             }
                             if (syllable_count <= vowel_count)
                                 add_points = 18 + syllable_count - distance_right
                             else
                                 failed = 1;
                         },
-                        defs.RULE_NOVOWELS => {
+                        types.RULE_NOVOWELS => {
                             var p: CP = pa(post_ptr, letter_xbytes);
-                            while (letter_w != defs.RULE_SPACE and letter_w != 0) {
-                                if (isLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                            while (letter_w != types.RULE_SPACE and letter_w != 0) {
+                                if (isLetter(tr, letter_w, types.LETTERGP_VOWEL2)) {
                                     failed = 1;
                                     break;
                                 }
-                                p += util.utf8In(&letter_w, p);
+                                p += chars.utf8In(&letter_w, p);
                             }
                             if (failed == 0) add_points = 19 - distance_right;
                         },
-                        defs.RULE_SKIPCHARS => {
+                        types.RULE_SKIPCHARS => {
                             // '(Jxy'  means 'skip characters until xy'
                             var p: CP = post_ptr - 1; // to allow empty jump (without letter between), go one back
                             var p2: CP = p; // pointer to the previous character in the word
                             var rule_w: u21 = 0; // first wide character of skip rule
-                            _ = util.utf8In(&rule_w, rule);
+                            _ = chars.utf8In(&rule_w, rule);
                             var g_bytes: i32 = -1; // bytes of successfully found character group
-                            while (letter_w != rule_w and letter_w != defs.RULE_SPACE and letter_w != 0 and g_bytes == -1) {
-                                if (rule_w == defs.RULE_LETTERGP2)
+                            while (letter_w != rule_w and letter_w != types.RULE_SPACE and letter_w != 0 and g_bytes == -1) {
+                                if (rule_w == types.RULE_LETTERGP2)
                                     g_bytes = isLetterGroup(tr, p, letterGroupNo(rule + 1), false);
                                 p2 = p;
-                                p += util.utf8In(&letter_w, p);
+                                p += chars.utf8In(&letter_w, p);
                             }
                             if (letter_w == rule_w or g_bytes >= 0) post_ptr = p2;
                         },
-                        defs.RULE_INC_SCORE => {
+                        types.RULE_INC_SCORE => {
                             post_ptr -= 1;
                             add_points = 20; // force an increase in points
                         },
-                        defs.RULE_DEC_SCORE => {
+                        types.RULE_DEC_SCORE => {
                             post_ptr -= 1;
                             add_points = -20; // force an decrease in points
                         },
-                        defs.RULE_DEL_FWD => {
+                        types.RULE_DEL_FWD => {
                             // find the next 'e' in the word and replace by 'E'
                             var p: [*]u8 = word.* + group_length;
                             while (@intFromPtr(p) < @intFromPtr(post_ptr)) : (p += 1) {
@@ -1423,18 +1423,18 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 }
                             }
                         },
-                        defs.RULE_ENDING => {
+                        types.RULE_ENDING => {
                             // next 3 bytes are a (non-zero) ending type. 2 bytes of flags + suffix length
                             const end_type: i32 = (@as(i32, rule[0]) << 16) + (@as(i32, rule[1] & 0x7f) << 8) + @as(i32, rule[2] & 0x7f);
 
-                            if (tr.word_vowel_count == 0 and (end_type & defs.SUFX_P) == 0 and (tr.langopts.param[defs.LOPT_SUFFIX] & 1) != 0) {
+                            if (tr.word_vowel_count == 0 and (end_type & types.SUFX_P) == 0 and (tr.langopts.param[types.LOPT_SUFFIX] & 1) != 0) {
                                 failed = 1; // don't match a suffix rule if there are no previous syllables (needed for lang=tr).
                             } else {
                                 match.end_type = end_type;
                                 rule += 3;
                             }
                         },
-                        defs.RULE_NO_SUFFIX => {
+                        types.RULE_NO_SUFFIX => {
                             if (word_flags.suffix_removed) {
                                 failed = 1; // a suffix has been removed
                             } else {
@@ -1452,7 +1452,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         },
                     }
                 },
-                defs.RULE_PRE => {
+                types.RULE_PRE => {
                     // match backwards from start of current group
                     distance_left += 2;
                     if (distance_left > 18) distance_left = 19;
@@ -1463,13 +1463,13 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         failed = 1;
                         continue;
                     }
-                    _ = util.utf8In(&last_letter_w, pre_ptr);
+                    _ = chars.utf8In(&last_letter_w, pre_ptr);
                     pre_ptr -= 1;
-                    letter_xbytes = @as(isize, @intCast(util.utf8In2(&letter_w, pre_ptr, true))) - 1;
+                    letter_xbytes = @as(isize, @intCast(chars.utf8In2(&letter_w, pre_ptr, true))) - 1;
                     letter = pre_ptr[0];
 
                     switch (rb) {
-                        defs.RULE_LETTERGP => {
+                        types.RULE_LETTERGP => {
                             const letter_group = letterGroupNo(rule);
                             rule += 1;
                             if (isLetter(tr, letter_w, letter_group)) {
@@ -1479,7 +1479,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
                         },
-                        defs.RULE_LETTERGP2 => { // match against a list of utf-8 strings
+                        types.RULE_LETTERGP2 => { // match against a list of utf-8 strings
                             const letter_group = letterGroupNo(rule);
                             rule += 1;
                             const n_bytes = isLetterGroup(tr, pre_ptr, letter_group, true);
@@ -1489,42 +1489,42 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 pre_ptr = pa(pre_ptr, -(n_bytes - 1));
                             } else failed = 1;
                         },
-                        defs.RULE_NOTVOWEL => {
+                        types.RULE_NOTVOWEL => {
                             if (!isLetter(tr, letter_w, 0)) {
                                 add_points = 20 - distance_left;
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
                         },
-                        defs.RULE_DOUBLE => {
+                        types.RULE_DOUBLE => {
                             if (letter_w == last_letter_w) {
                                 add_points = 21 - distance_left;
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
                         },
-                        defs.RULE_DIGIT => {
-                            if (util.isDigit(letter_w)) {
+                        types.RULE_DIGIT => {
+                            if (chars.isDigit(letter_w)) {
                                 add_points = 21 - distance_left;
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
                         },
-                        defs.RULE_NONALPHA => {
-                            if (!util.iswalpha(letter_w)) {
+                        types.RULE_NONALPHA => {
+                            if (!chars.iswalpha(letter_w)) {
                                 add_points = 21 - distance_right;
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
                         },
-                        defs.RULE_DOLLAR => {
+                        types.RULE_DOLLAR => {
                             pre_ptr += 1;
                             const command = rule[0];
                             rule += 1;
-                            if (command == defs.DOLLAR_LIST or (command & 0xf0) == 0x20) {
+                            if (command == types.DOLLAR_LIST or (command & 0xf0) == 0x20) {
                                 dollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
                             }
                         },
-                        defs.RULE_SYLLABLE => {
+                        types.RULE_SYLLABLE => {
                             // more than specified number of vowels to the left
                             var syllable_count: i32 = 1;
-                            while (rule[0] == defs.RULE_SYLLABLE) {
+                            while (rule[0] == types.RULE_SYLLABLE) {
                                 rule += 1;
                                 syllable_count += 1; // number of syllables to match
                             }
@@ -1533,26 +1533,26 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             else
                                 failed = 1;
                         },
-                        defs.RULE_STRESSED => {
+                        types.RULE_STRESSED => {
                             pre_ptr += 1;
                             if (tr.word_stressed_count > 0) add_points = 19 else failed = 1;
                         },
-                        defs.RULE_NOVOWELS => {
+                        types.RULE_NOVOWELS => {
                             var p: CP = pa(pre_ptr, -letter_xbytes);
-                            while (letter_w != defs.RULE_SPACE) {
-                                if (isLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                            while (letter_w != types.RULE_SPACE) {
+                                if (isLetter(tr, letter_w, types.LETTERGP_VOWEL2)) {
                                     failed = 1;
                                     break;
                                 }
-                                p -= util.utf8In2(&letter_w, p - 1, true);
+                                p -= chars.utf8In2(&letter_w, p - 1, true);
                             }
                             if (failed == 0) add_points = 3;
                         },
-                        defs.RULE_IFVERB => {
+                        types.RULE_IFVERB => {
                             pre_ptr += 1;
                             if (tr.expect_verb != 0) add_points = 1 else failed = 1;
                         },
-                        defs.RULE_CAPITAL => {
+                        types.RULE_CAPITAL => {
                             pre_ptr += 1;
                             if (word_flags.first_upper) add_points = 1 else failed = 1;
                         },
@@ -1573,16 +1573,16 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             else
                                 failed = 1;
                         },
-                        defs.RULE_SKIPCHARS => {
+                        types.RULE_SKIPCHARS => {
                             // 'xyJ)'  means 'skip characters backwards until xy'
                             var p: CP = pre_ptr + 1; // to allow empty jump (without letter between), go one forward
                             var p2: CP = p; // pointer to previous character in word
                             var g_bytes: i32 = -1; // bytes of successfully found character group
 
-                            while (p[0] != rule[0] and p[0] != defs.RULE_SPACE and p[0] != 0 and g_bytes == -1) {
+                            while (p[0] != rule[0] and p[0] != types.RULE_SPACE and p[0] != 0 and g_bytes == -1) {
                                 p2 = p;
                                 p -= 1;
-                                if (rule[0] == defs.RULE_LETTERGP2)
+                                if (rule[0] == types.RULE_LETTERGP2)
                                     g_bytes = isLetterGroup(tr, p2, letterGroupNo(rule + 1), true);
                             }
 
@@ -1593,7 +1593,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         },
                         else => {
                             if (letter == rb) {
-                                if (letter == defs.RULE_SPACE) {
+                                if (letter == types.RULE_SPACE) {
                                     add_points = 4;
                                 } else if ((letter & 0xc0) != 0x80) {
                                     // not for non-initial UTF-8 bytes
@@ -1651,22 +1651,22 @@ fn lookupwchar(list: []const u16, c: i32) i32 {
 
 /// Translate a word bounded by space characters.
 /// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
-pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: defs.WordFlags, dict_flags: ?*defs.DictFlags) i32 {
+pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[types.N_WORD_PHONEMES]u8, word_flags: types.WordFlags, dict_flags: ?*types.DictFlags) i32 {
     var any_alpha: i32 = 0;
     var digit_count: u32 = 0;
     var match1 = RuleMatch{};
     var match2 = RuleMatch{};
-    var ph_buf: [defs.N_PHONEME_BYTES]u8 = @splat(0);
-    var word_copy: [defs.N_WORD_BYTES]u8 = @splat(0);
-    const str_pause = [2]u8{ defs.phonPAUSE_NOLINK, 0 };
+    var ph_buf: [types.N_PHONEME_BYTES]u8 = @splat(0);
+    var word_copy: [types.N_WORD_BYTES]u8 = @splat(0);
+    const str_pause = [2]u8{ types.phonPAUSE_NOLINK, 0 };
 
     if (tr.data_dictrules == null) return 0;
 
-    const dict_flags0: defs.DictAttributes = if (dict_flags) |d| d.attrs else .{};
+    const dict_flags0: types.DictAttributes = if (dict_flags) |d| d.attrs else .{};
 
     {
         var ix: usize = 0;
-        while (ix < defs.N_WORD_BYTES - 1) {
+        while (ix < types.N_WORD_BYTES - 1) {
             const c = p_start[ix];
             word_copy[ix] = c;
             ix += 1;
@@ -1674,7 +1674,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
         }
         word_copy[ix] = 0;
     }
-    const wc_len = util.strlen(&word_copy);
+    const wc_len = chars.strlen(&word_copy);
 
     var p: [*]u8 = p_start;
     tr.word_vowel_count = 0;
@@ -1685,11 +1685,11 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
     while (p[0] != ' ' and p[0] != 0) {
         const c = p[0];
         var wc: u21 = 0;
-        const wc_bytes = util.utf8In(&wc, p);
-        if (util.isAlpha(wc)) any_alpha += 1;
+        const wc_bytes = chars.utf8In(&wc, p);
+        if (chars.isAlpha(wc)) any_alpha += 1;
 
         var n: i32 = tr.groups2_count[c];
-        if (util.isDigit(wc) and (tr.langopts.tone_numbers == 0 or any_alpha == 0)) {
+        if (chars.isDigit(wc) and (tr.langopts.tone_numbers == 0 or any_alpha == 0)) {
             // lookup the number in *_list not *_rules
             var string: [8]u8 = @splat(0);
             var buf: [40]u8 = @splat(0);
@@ -1752,18 +1752,18 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                     // no group for this letter, use default group
                     matchRule(tr, &p, p_start, 0, tr.groups1[0], &match1, word_flags, dict_flags0);
 
-                    if (match1.points == 0 and (st.option_sayas & 0x10) == 0) {
+                    if (match1.points == 0 and (translator.option_sayas & 0x10) == 0) {
                         var letter: u21 = 0;
-                        var nx: usize = util.utf8In(&letter, p - 1) - 1;
+                        var nx: usize = chars.utf8In(&letter, p - 1) - 1;
 
                         // is it a bracket ?
                         if (letter == 0xe000 + '(') {
-                            if (st.pre_pause < tr.langopts.param[defs.LOPT_BRACKET_PAUSE_ANNOUNCED])
-                                st.pre_pause = tr.langopts.param[defs.LOPT_BRACKET_PAUSE_ANNOUNCED]; // a bracket, already spoken by announcePunctuation()
+                            if (translator.pre_pause < tr.langopts.param[types.LOPT_BRACKET_PAUSE_ANNOUNCED])
+                                translator.pre_pause = tr.langopts.param[types.LOPT_BRACKET_PAUSE_ANNOUNCED]; // a bracket, already spoken by announcePunctuation()
                         }
-                        if (util.isBracket(letter)) {
-                            if (st.pre_pause < tr.langopts.param[defs.LOPT_BRACKET_PAUSE])
-                                st.pre_pause = tr.langopts.param[defs.LOPT_BRACKET_PAUSE];
+                        if (chars.isBracket(letter)) {
+                            if (translator.pre_pause < tr.langopts.param[types.LOPT_BRACKET_PAUSE])
+                                translator.pre_pause = tr.langopts.param[types.LOPT_BRACKET_PAUSE];
                         }
 
                         // no match, try removing the accent and re-translating the word
@@ -1785,7 +1785,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                                     p += 1;
                                 }
 
-                                if (tr.langopts.param[defs.LOPT_DIERESES] != 0 and lookupwchar(&diereses_list, letter) > 0) {
+                                if (tr.langopts.param[types.LOPT_DIERESES] != 0 and lookupwchar(&diereses_list, letter) > 0) {
                                     // vowel with dieresis, replace and continue from this point
                                     p = p2;
                                     continue;
@@ -1798,11 +1798,11 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                                 continue; // start again at the beginning of the word
                             }
                         }
-                        if (util.alphabetFromChar(@bitCast(letter))) |alphabet| {
-                            if ((alphabet.flags & util.AL_WORDS) != 0) {
+                        if (chars.alphabetFromChar(@bitCast(letter))) |alphabet| {
+                            if ((alphabet.flags & chars.AL_WORDS) != 0) {
                                 // switch to the nominated language for this alphabet
                                 // (only English is ported: the caller spells the word)
-                                phonemes[0] = defs.phonSWITCH;
+                                phonemes[0] = types.phonSWITCH;
                                 var ix: usize = 1;
                                 var shift: u5 = 24;
                                 while (true) : (shift -= 8) {
@@ -1823,7 +1823,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                 if (match1.points == 0) {
                     if (wc >= 0x300 and wc <= 0x36f) {
                         // combining accent inside a word, ignore
-                    } else if (util.isAlpha(wc)) {
+                    } else if (chars.isAlpha(wc)) {
                         if (any_alpha > 1 or p[wc_bytes - 1] > ' ') {
                             // an unrecognised character in a word, abort and then spell the word
                             phonemes[0] = 0;
@@ -1845,20 +1845,20 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
         if (match1.points > 0) {
             if (word_flags.unpron_test) return match1.end_type | 1;
 
-            if (match1.phonemes[0] == defs.phonSWITCH and !word_flags.dont_switch_translator) {
+            if (match1.phonemes[0] == types.phonSWITCH and !word_flags.dont_switch_translator) {
                 // an instruction to switch language, return immediately so we can re-translate
                 cstr.copy(phonemes, cstr.span(match1.phonemes));
                 return 0;
             }
 
-            match1.end_type &= ~@as(i32, defs.SUFX_UNPRON);
+            match1.end_type &= ~@as(i32, types.SUFX_UNPRON);
 
             if (match1.end_type != 0 and end_phonemes != null) {
                 // a standard ending has been found, re-translate the word without it
-                if ((match1.end_type & defs.SUFX_P) != 0 and word_flags.no_prefix) {
+                if ((match1.end_type & types.SUFX_P) != 0 and word_flags.no_prefix) {
                     // ignore the match on a prefix
                 } else {
-                    if ((match1.end_type & defs.SUFX_P) != 0 and (match1.end_type & 0x7f) == 0) {
+                    if ((match1.end_type & types.SUFX_P) != 0 and (match1.end_type & 0x7f) == 0) {
                         // no prefix length specified
                         match1.end_type |= @as(i32, @intCast(@intFromPtr(p) - @intFromPtr(p_start)));
                     }
@@ -1867,7 +1867,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                     return match1.end_type;
                 }
             }
-            if (match1.del_fwd) |d| d[0] = defs.REPLACED_E;
+            if (match1.del_fwd) |d| d[0] = types.REPLACED_E;
             appendPhonemes(tr, phonemes, match1.phonemes);
         }
         n = 0;
@@ -1910,11 +1910,11 @@ pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
     const max = tr.transpose_max;
     var p: CP = text;
     var all_alpha = true;
-    var buf: [defs.N_WORD_BYTES + 1]u8 = @splat(0);
+    var buf: [types.N_WORD_BYTES + 1]u8 = @splat(0);
     var bufix: usize = 0;
     var c: u21 = 0;
     while (true) {
-        p += util.utf8In(&c, p);
+        p += chars.utf8In(&c, p);
         if (c != 0) {
             if (c >= min and c <= max) {
                 if (tr.transpose_map) |map| {
@@ -1935,7 +1935,7 @@ pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
                 break;
             }
         }
-        if (!(c != 0 and bufix < defs.N_WORD_BYTES)) break;
+        if (!(c != 0 and bufix < types.N_WORD_BYTES)) break;
     }
     buf[bufix] = 0;
 
@@ -1962,27 +1962,27 @@ pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
         // word after the packed ones are left in place; HashDictionary hashes them.
         return o | 0x40;
     }
-    return util.strlen(text);
+    return chars.strlen(text);
 }
 
-fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.Word, wtab_remaining: i32) ?CP {
+fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *types.DictFlags, end_flags: u32, wtab: ?[*]const types.Word, wtab_remaining: i32) ?CP {
     var condition_failed = false;
-    var wflags: defs.WordFlags = .{};
+    var wflags: types.WordFlags = .{};
 
     if (wtab) |w| wflags = w[0].flags;
 
     const lookup_symbol = flags.conds.lookup_symbol;
     const word1 = word;
-    var word_buf: [defs.N_WORD_BYTES + 1]u8 = @splat(0);
+    var word_buf: [types.N_WORD_BYTES + 1]u8 = @splat(0);
     var wlen: usize = undefined;
     var word_t: CP = word;
     if (tr.transpose_min > 0) {
-        const sl = std.mem.sliceTo(word[0..defs.N_WORD_BYTES], 0);
+        const sl = std.mem.sliceTo(word[0..types.N_WORD_BYTES], 0);
         @memcpy(word_buf[0..sl.len], sl);
         word_buf[sl.len] = 0;
         wlen = transposeAlphabet(tr, &word_buf);
         word_t = &word_buf;
-    } else wlen = util.strlen(word);
+    } else wlen = chars.strlen(word);
     const word_orig = word;
     _ = word_orig;
 
@@ -2006,8 +2006,8 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *def
         // found matching entry. Decode the phonetic string
         var word_end: CP = word2;
 
-        var dictionary_flags: defs.DictAttributes = .{};
-        var dictionary_flags2: defs.DictConditions = .{};
+        var dictionary_flags: types.DictAttributes = .{};
+        var dictionary_flags2: types.DictConditions = .{};
         const no_phonemes = (p[1] & 0x80) != 0;
 
         p += (p[1] & 0x3f) + 2;
@@ -2017,7 +2017,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *def
             phonetic[0] = 0;
         } else {
             const ph = cstr.span(p);
-            cstr.copy(phonetic[0..@min(defs.N_PHONEME_BYTES, phonetic.len)], ph);
+            cstr.copy(phonetic[0..@min(types.N_PHONEME_BYTES, phonetic.len)], ph);
             phoneme_len = ph.len;
             p += phoneme_len + 1;
         }
@@ -2061,7 +2061,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *def
                 }
 
                 dictionary_flags.skipwords = true;
-                st.dictionary_skipwords = skipwords;
+                translator.dictionary_skipwords = skipwords;
                 p = next;
                 word_end = word2 + n_chars;
             } else if (flag > 64) {
@@ -2081,19 +2081,19 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *def
             continue;
         }
 
-        if ((end_flags & defs.FLAG_SUFX) == 0) {
+        if ((end_flags & types.FLAG_SUFX) == 0) {
             // no suffix has been removed
             if (dictionary_flags2.stem) continue; // this word must have a suffix
         }
 
-        if ((end_flags & defs.SUFX_P) != 0 and dictionary_flags2.any(defs.DictConditions{ .only = true, .only_s = true }))
+        if ((end_flags & types.SUFX_P) != 0 and dictionary_flags2.any(types.DictConditions{ .only = true, .only_s = true }))
             continue; // $only or $onlys, don't match if a prefix has been removed
 
-        if ((end_flags & defs.FLAG_SUFX) != 0) {
+        if ((end_flags & types.FLAG_SUFX) != 0) {
             // a suffix was removed from the word
             if (dictionary_flags2.only) continue; // no match if any suffix
 
-            if (dictionary_flags2.only_s and (end_flags & defs.FLAG_SUFX_S) == 0) {
+            if (dictionary_flags2.only_s and (end_flags & types.FLAG_SUFX_S) == 0) {
                 // only a 's' suffix allowed, but the suffix wasn't 's'
                 continue;
             }
@@ -2121,16 +2121,16 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *def
             continue;
         }
 
-        if (dictionary_flags2.sentence and (tr.clause_terminator & defs.CLAUSE_TYPE_SENTENCE) == 0) {
+        if (dictionary_flags2.sentence and (tr.clause_terminator & types.CLAUSE_TYPE_SENTENCE) == 0) {
             // only if this clause is a sentence , i.e. terminator is {. ? !} not {, : :}
             continue;
         }
 
         if (dictionary_flags2.verb) {
             // this is a verb-form pronunciation
-            if (tr.expect_verb != 0 or (tr.expect_verb_s != 0 and (end_flags & defs.FLAG_SUFX_S) != 0)) {
+            if (tr.expect_verb != 0 or (tr.expect_verb_s != 0 and (end_flags & types.FLAG_SUFX_S) != 0)) {
                 // OK, we are expecting a verb
-                if (tr.translator_name == langCode('e', 'n') and tr.prev_dict_flags.attrs.alt7 and (end_flags & defs.FLAG_SUFX_S) != 0) {
+                if (tr.translator_name == langCode('e', 'n') and tr.prev_dict_flags.attrs.alt7 and (end_flags & types.FLAG_SUFX_S) != 0) {
                     // lang=en, don't use verb form after 'to' if the word has 's' suffix
                     continue;
                 }
@@ -2146,7 +2146,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *def
             }
         }
         if (dictionary_flags2.noun) {
-            if (tr.expect_noun == 0 or (end_flags & defs.SUFX_V) != 0) {
+            if (tr.expect_noun == 0 or (end_flags & types.SUFX_V) != 0) {
                 // don't use the 'noun' pronunciation unless we are expecting a noun
                 continue;
             }
@@ -2167,22 +2167,22 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *def
         flags.attrs.found = true; // this flag indicates word was found in dictionary
 
         var c: u21 = 0;
-        const ix = util.utf8In(&c, word1);
-        if (word1[ix] == 0 and !util.isAlpha(c)) flags.attrs.max3 = true;
+        const ix = chars.utf8In(&c, word1);
+        if (word1[ix] == 0 and !chars.isAlpha(c)) flags.attrs.max3 = true;
         return word_end;
     }
     return null;
 }
 
-var word_replacement: [defs.N_WORD_BYTES]u8 = @splat(0);
+var word_replacement: [types.N_WORD_BYTES]u8 = @splat(0);
 
 /// Lookup a specified word in the word dictionary.
 /// Returns phonetic data in 'phonetic' and bits in 'flags'
 ///
 /// end_flags:  indicates if a suffix has been removed
-pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.Word, wtab_remaining: i32) i32 {
+pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *types.DictFlags, end_flags: u32, wtab: ?[*]const types.Word, wtab_remaining: i32) i32 {
     var length: usize = 0;
-    var word: [defs.N_WORD_BYTES]u8 = @splat(0);
+    var word: [types.N_WORD_BYTES]u8 = @splat(0);
     var word1: CP = wordptr.*;
     var word2: CP = word1;
 
@@ -2212,19 +2212,19 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.
             if (found != null) {
                 // set the skip words flag
                 flags.attrs.skipwords = true;
-                st.dictionary_skipwords = @intCast(length);
+                translator.dictionary_skipwords = @intCast(length);
                 return 1;
             }
         }
     }
 
     length = 0;
-    while (length < defs.N_WORD_BYTES - 1) : (length += 1) {
+    while (length < types.N_WORD_BYTES - 1) : (length += 1) {
         const c = word1[0];
         word1 += 1;
         if (c == 0 or c == ' ') break;
 
-        if (c == '.' and length > 0 and util.isDigit09(word[length - 1])) break; // needed for lang=hu, eg. "december 2.-ig"
+        if (c == '.' and length > 0 and chars.isDigit09(word[length - 1])) break; // needed for lang=hu, eg. "december 2.-ig"
 
         word[length] = c;
     }
@@ -2234,11 +2234,11 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.
 
     if (flags.attrs.max3) {
         const repeat = std.mem.sliceTo(&tr.phonemes_repeat, 0);
-        if (std.mem.eql(u8, std.mem.sliceTo(ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)], 0), repeat)) {
+        if (std.mem.eql(u8, std.mem.sliceTo(ph_out[0..@min(types.N_PHONEME_BYTES, ph_out.len)], 0), repeat)) {
             tr.phonemes_repeat_count += 1;
             if (tr.phonemes_repeat_count > 3) ph_out[0] = 0;
         } else {
-            const s = std.mem.sliceTo(ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)], 0);
+            const s = std.mem.sliceTo(ph_out[0..@min(types.N_PHONEME_BYTES, ph_out.len)], 0);
             const n = @min(s.len, tr.phonemes_repeat.len - 1);
             @memcpy(tr.phonemes_repeat[0..n], s[0..n]);
             tr.phonemes_repeat[n] = 0;
@@ -2250,8 +2250,8 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.
         var letter: u21 = 0;
         var w2: CP = &word;
         if (w2[0] == '_') w2 += 1;
-        const len = util.utf8In(&letter, w2);
-        numbers.lookupAccentedLetter(tr, letter, ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)]);
+        const len = chars.utf8In(&letter, w2);
+        numbers.lookupAccentedLetter(tr, letter, ph_out[0..@min(types.N_PHONEME_BYTES, ph_out.len)]);
         found = w2 + len;
     }
 
@@ -2259,11 +2259,11 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.
         ph_out[0] = 0;
 
         // try modifications to find a recognised word
-        if ((end_flags & defs.FLAG_SUFX_E_ADDED) != 0 and word[length - 1] == 'e') {
+        if ((end_flags & types.FLAG_SUFX_E_ADDED) != 0 and word[length - 1] == 'e') {
             // try removing an 'e' which has been added by RemoveEnding
             word[length - 1] = 0;
             found = lookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
-        } else if ((end_flags & defs.SUFX_D) != 0 and word[length - 1] == word[length - 2]) {
+        } else if ((end_flags & types.SUFX_D) != 0 and word[length - 1] == word[length - 2]) {
             // try removing a double letter
             word[length - 1] = 0;
             found = lookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
@@ -2277,11 +2277,11 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.
         if (flags.attrs.textmode) {
             // the word translates to replacement text, not to phonemes
 
-            if ((end_flags & defs.FLAG_ALLOW_TEXTMODE) != 0) {
+            if ((end_flags & types.FLAG_ALLOW_TEXTMODE) != 0) {
                 // only use replacement text if this is the original word, not if a prefix or suffix has been removed
                 word_replacement[0] = 0;
                 word_replacement[1] = ' ';
-                const s = std.mem.sliceTo(ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)], 0);
+                const s = std.mem.sliceTo(ph_out[0..@min(types.N_PHONEME_BYTES, ph_out.len)], 0);
                 const n = @min(s.len, word_replacement.len - 4);
                 @memcpy(word_replacement[2..][0..n], s[0..n]);
                 word_replacement[2 + n] = ' ';
@@ -2304,17 +2304,17 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.
 /// Look up in *_list, returns dictionary flags.attrs and phonemes
 pub fn lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
     var flags0: i32 = 0;
-    var flags: defs.DictFlags = .{ .conds = .{ .lookup_symbol = true } };
+    var flags: types.DictFlags = .{ .conds = .{ .lookup_symbol = true } };
     var word1: CP = word;
-    var ph_buf: [defs.N_WORD_PHONEMES]u8 = @splat(0);
+    var ph_buf: [types.N_WORD_PHONEMES]u8 = @splat(0);
 
-    flags0 = lookupDictList(tr, &word1, &ph_buf, &flags, defs.FLAG_ALLOW_TEXTMODE, null, 0);
+    flags0 = lookupDictList(tr, &word1, &ph_buf, &flags, types.FLAG_ALLOW_TEXTMODE, null, 0);
     if (flags0 != 0) flags0 = @bitCast(flags.attrs);
     cstr.copy(ph_out, cstr.span(&ph_buf));
 
     if (flags.attrs.textmode) {
-        const say_as = st.option_sayas;
-        st.option_sayas = 0; // don't speak replacement word as letter names
+        const say_as = translator.option_sayas;
+        translator.option_sayas = 0; // don't speak replacement word as letter names
         // NOTE: TranslateRoman checks text[-2] and IsLetterGroup looks
         // for a heading \0, so pad the start of text to prevent
         // it reading data on the stack.
@@ -2324,16 +2324,16 @@ pub fn lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
         const s = std.mem.sliceTo(word1[0 .. text.len - 3], 0);
         @memcpy(text[3..][0..s.len], s);
         text[3 + s.len] = 0;
-        flags0 = @as(i32, @bitCast(translate.translateWord(tr, @as([*]u8, &text) + 3, null, null)));
-        cstr.copy(ph_out, cstr.span(&st.word_phonemes));
-        st.option_sayas = say_as;
+        flags0 = @as(i32, @bitCast(clause.translateWord(tr, @as([*]u8, &text) + 3, null, null)));
+        cstr.copy(ph_out, cstr.span(&translator.word_phonemes));
+        translator.option_sayas = say_as;
     }
     return flags0;
 }
 
-fn lookupFlags(tr: *Translator, word: CP, flags_out: *defs.DictFlags) defs.DictAttributes {
+fn lookupFlags(tr: *Translator, word: CP, flags_out: *types.DictFlags) types.DictAttributes {
     var buf: [100]u8 = @splat(0);
-    var flags: defs.DictFlags = .{};
+    var flags: types.DictFlags = .{};
     var word1: CP = word;
 
     _ = lookupDictList(tr, &word1, &buf, &flags, 0, null, 0);
@@ -2357,10 +2357,10 @@ pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
 
     while (word_end[0] != ' ') : (word_end += 1) {
         // replace discarded 'e's
-        if (word_end[0] == defs.REPLACED_E) word_end[0] = 'e';
+        if (word_end[0] == types.REPLACED_E) word_end[0] = 'e';
     }
     var i: usize = @intFromPtr(word_end) - @intFromPtr(word);
-    if (i >= defs.N_WORD_BYTES) i = defs.N_WORD_BYTES - 1;
+    if (i >= types.N_WORD_BYTES) i = types.N_WORD_BYTES - 1;
 
     if (word_copy) |wc| {
         @memcpy(wc[0..i], word[0..i]);
@@ -2389,20 +2389,20 @@ pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
     ending[i] = 0;
     word_end -= 1; // now pointing at last character of stem
 
-    var end_flags: u32 = (end_type & 0xfff0) | defs.FLAG_SUFX;
+    var end_flags: u32 = (end_type & 0xfff0) | types.FLAG_SUFX;
 
     // add an 'e' to the stem if appropriate,
     // if  stem ends in vowel+consonant
     // or  stem ends in 'c'  (add 'e' to soften it)
 
-    if ((end_type & defs.SUFX_I) != 0) {
+    if ((end_type & types.SUFX_I) != 0) {
         if (word_end[0] == 'i') word_end[0] = 'y';
     }
 
-    if ((end_type & defs.SUFX_E) != 0) {
+    if ((end_type & types.SUFX_E) != 0) {
         if (tr.translator_name == langCode('e', 'n')) {
             // add 'e' to end of stem
-            if (isLetter(tr, (word_end - 1)[0], defs.LETTERGP_VOWEL2) and isLetter(tr, word_end[0], 1)) {
+            if (isLetter(tr, (word_end - 1)[0], types.LETTERGP_VOWEL2) and isLetter(tr, word_end[0], 1)) {
                 // vowel(incl.'y') + hard.consonant
                 var excepted = false;
                 for (add_e_exceptions) |p| {
@@ -2412,31 +2412,31 @@ pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
                         break;
                     }
                 }
-                if (!excepted) end_flags |= defs.FLAG_SUFX_E_ADDED; // no exception found
+                if (!excepted) end_flags |= types.FLAG_SUFX_E_ADDED; // no exception found
             } else {
                 for (add_e_additions) |p| {
                     const len = p.len;
                     if (@intFromPtr(word_end) + 1 >= @intFromPtr(word) + len and std.mem.eql(u8, p, (word_end + 1 - len)[0..len])) {
-                        end_flags |= defs.FLAG_SUFX_E_ADDED;
+                        end_flags |= types.FLAG_SUFX_E_ADDED;
                         break;
                     }
                 }
             }
-        } else if (tr.langopts.suffix_add_e != 0) end_flags |= defs.FLAG_SUFX_E_ADDED;
+        } else if (tr.langopts.suffix_add_e != 0) end_flags |= types.FLAG_SUFX_E_ADDED;
 
-        if ((end_flags & defs.FLAG_SUFX_E_ADDED) != 0) {
-            _ = util.utf8Out(@intCast(tr.langopts.suffix_add_e), word_end + 1);
+        if ((end_flags & types.FLAG_SUFX_E_ADDED) != 0) {
+            _ = chars.utf8Out(@intCast(tr.langopts.suffix_add_e), word_end + 1);
         }
     }
 
-    if ((end_type & defs.SUFX_V) != 0 and tr.expect_verb == 0) {
+    if ((end_type & types.SUFX_V) != 0 and tr.expect_verb == 0) {
         tr.expect_verb = 1; // this suffix indicates the verb pronunciation
     }
 
     const ending_s = std.mem.sliceTo(&ending, 0);
-    if (std.mem.eql(u8, ending_s, "s") or std.mem.eql(u8, ending_s, "es")) end_flags |= defs.FLAG_SUFX_S;
+    if (std.mem.eql(u8, ending_s, "s") or std.mem.eql(u8, ending_s, "es")) end_flags |= types.FLAG_SUFX_S;
 
-    if (ending[0] == '\'') end_flags &= ~@as(u32, defs.FLAG_SUFX); // don't consider 's as an added suffix
+    if (ending[0] == '\'') end_flags &= ~@as(u32, types.FLAG_SUFX); // don't consider 's as an added suffix
 
     return end_flags;
 }

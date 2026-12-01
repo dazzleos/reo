@@ -6,12 +6,12 @@
 //! `list[0]`, so the list can be indexed forwards and backwards.
 
 const std = @import("std");
-const defs = @import("../text/types.zig");
-const st = @import("../text/translator.zig");
-const phonemes = @import("table.zig");
+const types = @import("../text/types.zig");
+const translator = @import("../text/translator.zig");
+const phoneme_table = @import("table.zig");
 
-const Phoneme = defs.Phoneme;
-const PhonemeDef = phonemes.PhonemeDef;
+const Phoneme = types.Phoneme;
+const PhonemeDef = phoneme_table.PhonemeDef;
 
 pub const pd_FMT = 0;
 pub const pd_WAV = 1;
@@ -106,19 +106,19 @@ fn at(list: []const Phoneme, i: usize) *const Phoneme {
     return if (i < list.len) &list[i] else &zero_entry;
 }
 
-fn stressCondition(tr: ?*const st.Translator, cur: *const Phoneme, next: ?*const Phoneme, condition: u32, control: u32) bool {
+fn stressCondition(tr: ?*const translator.Translator, cur: *const Phoneme, next: ?*const Phoneme, condition: u32, control: u32) bool {
     const condition_level = [4]i32{ 1, 2, 4, 15 };
     var pl: *const Phoneme = undefined;
 
-    const ph0 = phonemes.phoneme_tab[cur.phcode];
-    if (ph0 != null and ph0.?.type == defs.phVOWEL) {
+    const ph0 = phoneme_table.phoneme_tab[cur.phcode];
+    if (ph0 != null and ph0.?.type == types.phVOWEL) {
         pl = cur;
     } else {
         // consonant (or a phoneme from another table after a phoneme-table
         // switch), get stress from the following vowel
         const n = next orelse return false;
-        const ph1 = phonemes.phoneme_tab[n.phcode];
-        if (ph1 != null and ph1.?.type == defs.phVOWEL)
+        const ph1 = phoneme_table.phoneme_tab[n.phcode];
+        if (ph1 != null and ph1.?.type == types.phVOWEL)
             pl = n
         else
             return false; // no stress elevel for this consonant
@@ -127,22 +127,22 @@ fn stressCondition(tr: ?*const st.Translator, cur: *const Phoneme, next: ?*const
     var stress_level: i32 = pl.stresslevel & 0xf;
 
     if (tr) |t| {
-        if ((control & 1) != 0 and (cur.synthflags & defs.SFLAG_DICTIONARY) != 0 and (t.langopts.param[defs.LOPT_REDUCE] & 1) == 0) {
+        if ((control & 1) != 0 and (cur.synthflags & types.SFLAG_DICTIONARY) != 0 and (t.langopts.param[types.LOPT_REDUCE] & 1) == 0) {
             // change phoneme.  Don't change phonemes which are given for the word in the dictionary.
             return false;
         }
 
-        if ((t.langopts.param[defs.LOPT_REDUCE] & 0x2) != 0 and stress_level >= pl.wordstress) {
+        if ((t.langopts.param[types.LOPT_REDUCE] & 0x2) != 0 and stress_level >= pl.wordstress) {
             // treat the most stressed syllable in an unstressed word as stressed
-            stress_level = defs.STRESS_IS_PRIMARY;
+            stress_level = types.STRESS_IS_PRIMARY;
         }
     }
 
-    if (condition == defs.STRESS_IS_PRIMARY)
+    if (condition == types.STRESS_IS_PRIMARY)
         return stress_level >= pl.wordstress;
 
-    if (condition == defs.STRESS_IS_SECONDARY) {
-        if (stress_level > defs.STRESS_IS_SECONDARY)
+    if (condition == types.STRESS_IS_SECONDARY) {
+        if (stress_level > types.STRESS_IS_SECONDARY)
             return true;
     } else {
         if (condition > 3) return false;
@@ -157,7 +157,7 @@ fn countVowelPosition(list: []const Phoneme, ix_in: usize) i32 {
     var ix = ix_in;
     while (true) {
         const p = &list[ix];
-        if (p.ph != null and p.ph.?.type == defs.phVOWEL)
+        if (p.ph != null and p.ph.?.type == types.phVOWEL)
             count += 1;
         if (p.sourceix != 0 or ix == 0)
             break;
@@ -166,7 +166,7 @@ fn countVowelPosition(list: []const Phoneme, ix_in: usize) i32 {
     return count;
 }
 
-fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, ix_in: usize, p_prog_in: usize, worddata: ?*WordPhonemeData) bool {
+fn interpretCondition(tr: ?*const translator.Translator, control: u32, list: []Phoneme, ix_in: usize, p_prog_in: usize, worddata: ?*WordPhonemeData) bool {
     // instruction: 2xxx, 3xxx
 
     // bits 8-10 = 0 to 5,  which phoneme, =6 the 'which' information is in the next instruction.
@@ -176,7 +176,7 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, 
     // bits 8-10 = 7,  other conditions
 
     var p_prog = p_prog_in;
-    const instn: u32 = phonemes.phonindex(p_prog) & 0xfff;
+    const instn: u32 = phoneme_table.phonindex(p_prog) & 0xfff;
     var data: u32 = instn & 0xff;
     const instn2: u32 = instn >> 8;
 
@@ -189,7 +189,7 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, 
         if (which == 6) {
             // the 'which' code is in the next instruction
             p_prog += 1;
-            which = phonemes.phonindex(p_prog);
+            which = phoneme_table.phonindex(p_prog);
         }
 
         if (which == 4) {
@@ -225,11 +225,11 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, 
                 while (true) : (w += 1) {
                     if (at(list, ix + w).sourceix != 0)
                         return false;
-                    const phw = phonemes.phoneme_tab[at(list, ix + w).phcode] orelse
+                    const phw = phoneme_table.phoneme_tab[at(list, ix + w).phcode] orelse
                         // phoneme from another table after a phoneme-table switch;
                         // treat it as a boundary, there is no next vowel in this word
                         return false;
-                    if (phw.type == defs.phVOWEL) {
+                    if (phw.type == types.phVOWEL) {
                         ix += w;
                         break;
                     }
@@ -277,7 +277,7 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, 
 
         if ((control & 0x100) != 0) {
             // "change phonemes" pass
-            cur.ph = phonemes.phoneme_tab[cur.phcode];
+            cur.ph = phoneme_table.phoneme_tab[cur.phcode];
         }
         const ph = cur.ph orelse
             // the neighbouring phoneme is not in the current phoneme table
@@ -290,13 +290,13 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, 
             // it may not be in the current phoneme table either (same reason as
             // above), in which case no exact match is possible, but 'data' is
             // still meaningful as a vowel type below
-            const ph_data = phonemes.phoneme_tab[data];
+            const ph_data = phoneme_table.phoneme_tab[data];
 
             if (ph_data != null and ph_data.?.mnemonic == ph.mnemonic)
                 return true;
 
             //  not an exact match, check for a vowel type (eg. #i )
-            if (check_endtype and ph.type == defs.phVOWEL)
+            if (check_endtype and ph.type == types.phVOWEL)
                 return data == ph.end_type; // prevPh() match on end_type
             return data == ph.start_type; // thisPh() or nextPh(), match on start_type
         }
@@ -310,19 +310,19 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, 
             CONDITION_IS_PLACE_OF_ARTICULATION => return ((ph.phflags >> 16) & 0xf) == data,
             CONDITION_IS_PHFLAG_SET => return (ph.phflags & (@as(u32, 1) << @intCast(data))) != 0,
             CONDITION_IS_OTHER => switch (data) {
-                defs.STRESS_IS_DIMINISHED,
-                defs.STRESS_IS_UNSTRESSED,
-                defs.STRESS_IS_NOT_STRESSED,
-                defs.STRESS_IS_SECONDARY,
-                defs.STRESS_IS_PRIMARY,
+                types.STRESS_IS_DIMINISHED,
+                types.STRESS_IS_UNSTRESSED,
+                types.STRESS_IS_NOT_STRESSED,
+                types.STRESS_IS_SECONDARY,
+                types.STRESS_IS_PRIMARY,
                 => return stressCondition(tr, cur, next_ptr, data, 0),
-                isBreak => return ph.type == defs.phPAUSE or (list[this_ix].synthflags & defs.SFLAG_NEXT_PAUSE) != 0,
+                isBreak => return ph.type == types.phPAUSE or (list[this_ix].synthflags & types.SFLAG_NEXT_PAUSE) != 0,
                 isWordStart => return cur.sourceix != 0,
                 isWordEnd => {
                     // a phoneme from another table (NULL ph) after a phoneme-table
                     // switch acts as a word boundary
                     const n = next_ptr orelse return true;
-                    return n.sourceix != 0 or n.ph == null or n.ph.?.type == defs.phPAUSE;
+                    return n.sourceix != 0 or n.ph == null or n.ph.?.type == types.phPAUSE;
                 },
                 isAfterStress => {
                     if (cur.sourceix != 0 or pv)
@@ -339,7 +339,7 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, 
                     }
                     return false;
                 },
-                isNotVowel => return ph.type != defs.phVOWEL,
+                isNotVowel => return ph.type != types.phVOWEL,
                 isFinalVowel => {
                     if (pv) return true;
                     var i = ix;
@@ -351,14 +351,14 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, 
                             return true; // start of next word, without finding another vowel
                         if (list[i].ph == null)
                             return true; // reached another phoneme table, no more vowels in this word
-                        if (list[i].ph.?.type == defs.phVOWEL)
+                        if (list[i].ph.?.type == types.phVOWEL)
                             return false;
                     }
                 },
-                isVoiced => return ph.type == defs.phVOWEL or ph.type == defs.phLIQUID or (ph.phflags & defs.phVOICED) != 0,
+                isVoiced => return ph.type == types.phVOWEL or ph.type == types.phLIQUID or (ph.phflags & types.phVOICED) != 0,
                 isFirstVowel => return !pv and countVowelPosition(list, ix) == 1,
                 isSecondVowel => return !pv and countVowelPosition(list, ix) == 2,
-                isTranslationGiven => return (cur.synthflags & defs.SFLAG_DICTIONARY) != 0,
+                isTranslationGiven => return (cur.synthflags & types.SFLAG_DICTIONARY) != 0,
                 else => {},
             },
             else => {},
@@ -387,11 +387,11 @@ fn switchOnVowelType(list: []const Phoneme, ix: usize, phdata: *PhonemeData, p_p
         voweltype = ph.end_type; // SwitchPrevVowelType
     }
 
-    voweltype -= defs.phonVOWELTYPES;
+    voweltype -= types.phonVOWELTYPES;
     if (voweltype >= 0 and voweltype < 6) {
         const prog = p_prog.* + @as(usize, @intCast(voweltype)) * 2;
-        const p1: u32 = phonemes.phonindex(prog + 1);
-        const p2: u32 = phonemes.phonindex(prog + 2);
+        const p1: u32 = phoneme_table.phonindex(prog + 1);
+        const p2: u32 = phoneme_table.phonindex(prog + 2);
         phdata.sound_addr[instn_type] = @intCast((((p1 & 0xf) << 16) + p2) * 4);
         const x: i8 = @bitCast(@as(u8, @truncate(p1 >> 4)));
         phdata.sound_param[instn_type] = x; // sign extend
@@ -403,7 +403,7 @@ fn switchOnVowelType(list: []const Phoneme, ix: usize, phdata: *PhonemeData, p_p
 fn numInstnWords(prog: usize) usize {
     const n_words = [16]u8{ 0, 1, 0, 0, 1, 1, 0, 1, 1, 2, 4, 0, 0, 0, 0, 0 };
 
-    const instn: u32 = phonemes.phonindex(prog);
+    const instn: u32 = phoneme_table.phonindex(prog);
     const instn_type = instn >> 12;
     var n: usize = n_words[instn_type];
     if (n > 0)
@@ -432,7 +432,7 @@ fn numInstnWords(prog: usize) usize {
         },
         else => {
             // instn_type 11 to 15, 2 words
-            const instn2: u32 = phonemes.phonindex(prog + 2);
+            const instn2: u32 = phoneme_table.phonindex(prog + 2);
             if ((instn2 >> 12) == 0xf) {
                 // This instruction is followed by addWav(), 2 more words
                 return 4;
@@ -445,9 +445,9 @@ fn numInstnWords(prog: usize) usize {
 }
 
 /// Interpret the program of the phoneme `list[ix]`; `list[0]` is plist_start.
-/// control: bit 0: PreVoicing, bit 8: change phonemes.
+/// control: bit 0: PreVoicing, bit 8: change phoneme_table.
 /// list[ix].ph must be non-null.
-pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme, ix: usize, phdata: *PhonemeData, worddata: ?*WordPhonemeData) void {
+pub fn interpretPhoneme(tr: ?*const translator.Translator, control: u32, list: []Phoneme, ix: usize, phdata: *PhonemeData, worddata: ?*WordPhonemeData) void {
     const N_RETURN = 10;
     var n_return: usize = 0;
     var return_addr: [N_RETURN]usize = undefined; // return address stack
@@ -473,7 +473,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
 
     var prog: usize = ph.program;
     while (end_flag != 1) : (prog +%= 1) {
-        var instn: u32 = phonemes.phonindex(prog);
+        var instn: u32 = phoneme_table.phonindex(prog);
         var instn2: u32 = (instn >> 8) & 0xf;
 
         switch (instn >> 12) {
@@ -490,9 +490,9 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
                     // the next phoneme may not be in the current phoneme table (e.g.
                     // a phoneme from another table after a mid-clause phoneme-table
                     // switch); it cannot be shown to be a vowel, so don't append
-                    const ph_next = phonemes.phoneme_tab[at(list, ix + 1).phcode];
+                    const ph_next = phoneme_table.phoneme_tab[at(list, ix + 1).phcode];
 
-                    if (ph_next != null and ph_next.?.type == defs.phVOWEL)
+                    if (ph_next != null and ph_next.?.type == types.phVOWEL)
                         phdata.pd_param[i_APPEND_PHONEME] = data;
                 } else if (instn2 == i_ADD_LENGTH) {
                     if ((data & 0x80) != 0) {
@@ -505,7 +505,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
                     var k: usize = 0;
                     while (k < data and k < 16) : (k += 2) {
                         prog += 1;
-                        const w = phonemes.phonindex(prog);
+                        const w = phoneme_table.phonindex(prog);
                         phdata.ipa_string[k] = @truncate(w >> 8);
                         phdata.ipa_string[k + 1] = @truncate(w & 0xff);
                     }
@@ -535,7 +535,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
                     // process a sequence of conditions, using  boolean accumulator
                     var truth2 = interpretCondition(tr, control, list, ix, prog, worddata);
                     prog += numInstnWords(prog);
-                    if (phonemes.phonindex(prog) == i_NOT) {
+                    if (phoneme_table.phonindex(prog) == i_NOT) {
                         truth2 = !truth2;
                         prog += 1;
                     }
@@ -545,7 +545,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
                     else
                         truth = truth and truth2;
                     or_flag = instn & 0x1000;
-                    instn = phonemes.phonindex(prog);
+                    instn = phoneme_table.phonindex(prog);
                 }
 
                 if (!truth) {
@@ -554,7 +554,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
                     } else {
                         // instruction after a condition is not JUMP_FALSE, so skip the instruction.
                         prog += numInstnWords(prog);
-                        if ((phonemes.phonindex(prog) & 0xfe00) == 0x6000)
+                        if ((phoneme_table.phonindex(prog) & 0xfe00) == 0x6000)
                             prog += 1; // and skip ELSE jump
                     }
                 }
@@ -571,7 +571,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
                 }
             },
             9 => {
-                const data: usize = ((instn & 0xf) << 16) + phonemes.phonindex(prog + 1);
+                const data: usize = ((instn & 0xf) << 16) + phoneme_table.phonindex(prog + 1);
                 prog += 1;
                 switch (instn2) {
                     1 => {
@@ -590,23 +590,23 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
             10 => { //  Vowelin, Vowelout
                 const k: usize = if (instn2 == 1) 0 else 2;
 
-                const p0: u32 = phonemes.phonindex(prog);
-                const p1: u32 = phonemes.phonindex(prog + 1);
-                const p2: u32 = phonemes.phonindex(prog + 2);
-                const p3: u32 = phonemes.phonindex(prog + 3);
+                const p0: u32 = phoneme_table.phonindex(prog);
+                const p1: u32 = phoneme_table.phonindex(prog + 1);
+                const p2: u32 = phoneme_table.phonindex(prog + 2);
+                const p3: u32 = phoneme_table.phonindex(prog + 3);
                 phdata.vowel_transition[k] = @bitCast(((p0 & 0xff) << 16) + p1);
                 phdata.vowel_transition[k + 1] = @bitCast((p2 << 16) + p3);
                 prog += 3;
             },
             11, 12, 13, 14, 15 => { // FMT, WAV, VowelStart, VowelEnd, addWav
                 instn2 = (instn >> 12) - 11;
-                phdata.sound_addr[instn2] = @intCast(((instn & 0xf) << 18) + (@as(u32, phonemes.phonindex(prog + 1)) << 2));
+                phdata.sound_addr[instn2] = @intCast(((instn & 0xf) << 18) + (@as(u32, phoneme_table.phonindex(prog + 1)) << 2));
                 const param_u: u32 = (instn >> 4) & 0xff;
                 const param_sc: i8 = @bitCast(@as(u8, @intCast(param_u)));
                 phdata.sound_param[instn2] = @intCast(param_u);
                 prog += 1;
 
-                const nxt: u32 = phonemes.phonindex(prog + 1);
+                const nxt: u32 = phoneme_table.phonindex(prog + 1);
                 if (nxt != INSTN_CONTINUE) {
                     if (instn2 < 2) {
                         // FMT() and WAV() imply Return
@@ -638,7 +638,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
     }
 
     if (worddata) |wd| {
-        if (plist.type == defs.phVOWEL)
+        if (plist.type == types.phVOWEL)
             wd.prev_vowel = plist.*;
     }
 
@@ -663,8 +663,8 @@ pub fn interpretPhoneme2WithData(phcode: u8, ph: ?*const PhonemeDef, phdata: *Ph
     };
 
     for (&plist) |*e| {
-        e.phcode = defs.phonPAUSE;
-        e.ph = phonemes.phoneme_tab[defs.phonPAUSE];
+        e.phcode = types.phonPAUSE;
+        e.ph = phoneme_table.phoneme_tab[types.phonPAUSE];
     }
 
     plist[1].phcode = phcode;
@@ -678,5 +678,5 @@ pub fn interpretPhoneme2WithData(phcode: u8, ph: ?*const PhonemeDef, phdata: *Ph
 pub fn tonePhoneme(plist: *const Phoneme) ?*const PhonemeDef {
     if (plist.tone_ph_data != null)
         return plist.tone_ph_data;
-    return phonemes.phoneme_tab[plist.tone_ph];
+    return phoneme_table.phoneme_tab[plist.tone_ph];
 }

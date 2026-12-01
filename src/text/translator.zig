@@ -8,10 +8,10 @@
 //! "null": offset 0 is never a valid rule/list pointer as the file starts
 //! with a header).
 
-const defs = @import("types.zig");
+const types = @import("types.zig");
 
 pub const Translator = struct {
-    langopts: defs.LanguageOptions = .{},
+    langopts: types.LanguageOptions = .{},
     translator_name: i32 = 0,
     transpose_max: i32 = 0,
     transpose_min: i32 = 0,
@@ -39,7 +39,7 @@ pub const Translator = struct {
     letter_bits_offset: i32 = 0,
 
     /// index1=option, index2 by 0=. 1=, 2=?, 3=! 4=none
-    punct_to_tone: [defs.INTONATION_TYPES][defs.PUNCT_INTONATIONS]u8 = undefined,
+    punct_to_tone: [types.INTONATION_TYPES][types.PUNCT_INTONATIONS]u8 = undefined,
 
     /// the whole compiled dictionary file (en_dict)
     data: []const u8 = &[_]u8{},
@@ -47,15 +47,15 @@ pub const Translator = struct {
     data_dictrules: ?[*]const u8 = null,
     /// the dictionary lookup list (language_2) within `data`
     data_dictlist: ?[*]const u8 = null,
-    dict_hashtab: [defs.N_HASH_DICT]?[*]const u8 = @splat(null),
-    letterGroups: [defs.N_LETTER_GROUPS]?[*]const u8 = @splat(null),
+    dict_hashtab: [types.N_HASH_DICT]?[*]const u8 = @splat(null),
+    letterGroups: [types.N_LETTER_GROUPS]?[*]const u8 = @splat(null),
 
     // groups1 and groups2 point into `data`, set up by initGroups()
     // the two-letter rules for each letter must be consecutive in the language_rules source
     groups1: [256]?[*]const u8 = @splat(null),
     groups3: [128]?[*]const u8 = @splat(null),
-    groups2: [defs.N_RULE_GROUP2]?[*]const u8 = @splat(null),
-    groups2_name: [defs.N_RULE_GROUP2]u32 = @splat(0),
+    groups2: [types.N_RULE_GROUP2]?[*]const u8 = @splat(null),
+    groups2_name: [types.N_RULE_GROUP2]u32 = @splat(0),
     n_groups2: i32 = 0,
 
     groups2_count: [256]u8 = @splat(0),
@@ -75,7 +75,7 @@ pub const Translator = struct {
 
     prepause_timeout: i32 = 0,
     end_stressed_vowel: i32 = 0,
-    prev_dict_flags: defs.DictFlags = .{},
+    prev_dict_flags: types.DictFlags = .{},
     clause_terminator: i32 = 0,
     /// the clause text being translated, up to translator->clause_end.
     /// In C this buffer is a local of TranslateClause, so text in any buffer
@@ -91,10 +91,11 @@ pub const Translator = struct {
 };
 
 /// The main (and only) translator.
-pub var translator: Translator = .{};
+/// The one translator (English).
+pub var current: Translator = .{};
 pub var dictionary_name: [40]u8 = @splat(0);
 /// a word translated into phoneme codes (word_phonemes in translate.c)
-pub var word_phonemes: [defs.N_WORD_PHONEMES]u8 = @splat(0);
+pub var word_phonemes: [types.N_WORD_PHONEMES]u8 = @splat(0);
 
 // options (see translate.c)
 pub var option_tone_flags: i32 = 0;
@@ -110,8 +111,8 @@ pub var pre_pause: i32 = 0;
 // first stage of text->phonemes (ph_list2 in translate.c): uses the synthflags,
 // phcode, stresslevel, sourceix, wordstress and tone_ph fields of Phoneme
 pub var n_ph_list2: usize = 0;
-pub var ph_list2: [defs.N_PHONEME_LIST]defs.Phoneme = @splat(.{});
+pub var ph_list2: [types.N_PHONEME_LIST]types.Phoneme = @splat(.{});
 
 // the phonemes of the current clause (phoneme_list in synthesize.c)
 pub var n_phoneme_list: usize = 0;
-pub var phoneme_list: [defs.N_PHONEME_LIST + 4]defs.Phoneme = @splat(.{});
+pub var phoneme_list: [types.N_PHONEME_LIST + 4]types.Phoneme = @splat(.{});

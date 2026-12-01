@@ -66,7 +66,6 @@ const lengths = internal.lengths;
 const commands = internal.commands;
 const generator = internal.generator;
 const phl = internal.phl;
-const st = translator;
 
 /// Samples per second of the output.
 pub const sample_rate = 22050;
@@ -123,10 +122,10 @@ pub const Phonemizer = struct {
         if (self.done) return null;
         const c = phonemize.nextClause();
         const n = c.list.len;
-        lengths.calcLengths(&st.translator, st.phoneme_list[0..], n);
+        lengths.calcLengths(&translator.current, translator.phoneme_list[0..], n);
         internal.synth_types.embedded_list = @splat(0);
         if (phonemize.eof()) self.done = true;
-        return .{ .phonemes = st.phoneme_list[0..n], .padded = st.phoneme_list[0 .. n + 3] };
+        return .{ .phonemes = translator.phoneme_list[0..n], .padded = translator.phoneme_list[0 .. n + 3] };
     }
 };
 

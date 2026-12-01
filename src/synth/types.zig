@@ -4,11 +4,11 @@
 //! libsonic): the en-us voice has klattv[0] == 0 and speed 175.
 
 const std = @import("std");
-const phonemes = @import("../phonemes/table.zig");
-pub const defs = @import("../text/types.zig");
+const phoneme_table = @import("../phonemes/table.zig");
+pub const text_types = @import("../text/types.zig");
 
-pub const Phoneme = defs.Phoneme;
-pub const PhonemeDef = phonemes.PhonemeDef;
+pub const Phoneme = text_types.Phoneme;
+pub const PhonemeDef = phoneme_table.PhonemeDef;
 
 pub const STEPSIZE = 64; // 2.9mS at 22 kHz sample rate
 pub const N_SEQ_FRAMES = 25;
@@ -17,7 +17,7 @@ pub const MIN_WCMDQ = 25;
 pub const N_ECHO_BUF = 5500;
 pub const ENV_LEN = 128;
 pub const N_PEAKS = 9;
-pub const N_PHONEME_LIST = defs.N_PHONEME_LIST;
+pub const N_PHONEME_LIST = text_types.N_PHONEME_LIST;
 pub const N_TONE_ADJUST = 1000;
 
 // flags set for frames within a spectrum sequence
@@ -233,13 +233,13 @@ pub fn romFrame(off: usize) *Frame {
         if (g.rom_off[i] == off) return &g.rom_pool[i];
     }
     std.debug.assert(g.n_rom < MAX_ROM_FRAMES);
-    const b = phonemes.phondata;
+    const b = phoneme_table.phondata;
     const fr = &g.rom_pool[g.n_rom];
     g.rom_off[g.n_rom] = @intCast(off);
     g.n_rom += 1;
     fr.* = .{};
-    fr.frflags = phonemes.rd16(b, off);
-    for (0..7) |i| fr.ffreq[i] = @bitCast(phonemes.rd16(b, off + 2 + i * 2));
+    fr.frflags = phoneme_table.rd16(b, off);
+    for (0..7) |i| fr.ffreq[i] = @bitCast(phoneme_table.rd16(b, off + 2 + i * 2));
     fr.length = b[off + 16];
     fr.rms = b[off + 17];
     for (0..8) |i| fr.fheight[i] = b[off + 18 + i];

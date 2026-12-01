@@ -5,10 +5,10 @@
 // (output buffer of `outbuf_size` bytes, Generate()/WavegenFill() interleaved).
 
 const std = @import("std");
-pub const t = @import("types.zig");
-pub const wg = @import("generator.zig");
-pub const synthesize = @import("commands.zig");
-pub const phonemes = @import("../phonemes/table.zig");
+pub const types = @import("types.zig");
+pub const generator = @import("generator.zig");
+pub const commands = @import("commands.zig");
+pub const phoneme_table = @import("../phonemes/table.zig");
 
 /// espeak_Initialize(.., buf_length=0): min_buffer_length = 60 ms ->
 /// (60*22050 + 1000 - 0) / 500 bytes
@@ -16,11 +16,11 @@ pub const outbuf_size = 2648;
 
 pub const Clause = struct {
     speed: [8]i32 = @splat(0),
-    embedded_value: [t.N_EMBEDDED_VALUES]i32 = @splat(0),
+    embedded_value: [types.N_EMBEDDED_VALUES]i32 = @splat(0),
     embedded_list: [64]u32 = @splat(0),
     n_ph: usize = 0,
     /// phoneme_list[0 .. n_ph+3]
-    ph: []t.Phoneme = &.{},
+    ph: []types.Phoneme = &.{},
 };
 
 pub const Phl = struct {
@@ -49,7 +49,7 @@ pub fn parse(arena: std.mem.Allocator, text: []const u8) !Phl {
     while (lines.next()) |line| {
         var it = std.mem.tokenizeAny(u8, line, " \t\r");
         const key = it.next() orelse continue;
-        const v = &t.voice;
+        const v = &types.voice;
         if (std.mem.eql(u8, key, "clause")) {
             try clauses.append(arena, .{});
             cur = &clauses.items[clauses.items.len - 1];
@@ -60,7 +60,7 @@ pub fn parse(arena: std.mem.Allocator, text: []const u8) !Phl {
         } else if (std.mem.eql(u8, key, "nph")) {
             const c = cur.?;
             c.n_ph = @intCast(try num(it.next().?));
-            c.ph = try arena.alloc(t.Phoneme, c.n_ph + 3);
+            c.ph = try arena.alloc(types.Phoneme, c.n_ph + 3);
             @memset(c.ph, .{});
         } else if (std.mem.eql(u8, key, "ph")) {
             const c = cur.?;
@@ -85,13 +85,13 @@ pub fn parse(arena: std.mem.Allocator, text: []const u8) !Phl {
                 .std_length = @truncate(@as(u64, @bitCast(a[15]))),
             };
             const code: usize = @intCast(a[16]);
-            c.ph[ix].ph = phonemes.phoneme_tab[code];
+            c.ph[ix].ph = phoneme_table.phoneme_tab[code];
         } else if (std.mem.eql(u8, key, "embedded_list")) {
             var tmp: [64]i64 = undefined;
             try nums(&it, i64, &tmp);
             for (tmp, 0..) |x, i| cur.?.embedded_list[i] = @truncate(@as(u64, @bitCast(x)));
         } else if (std.mem.eql(u8, key, "voice.phoneme_tab_ix")) {
-            phonemes.selectPhonemeTable(@intCast(try num(it.next().?)));
+            phoneme_table.selectPhonemeTable(@intCast(try num(it.next().?)));
         } else if (std.mem.eql(u8, key, "voice.pitch_base")) {
             v.pitch_base = @intCast(try num(it.next().?));
         } else if (std.mem.eql(u8, key, "voice.pitch_range")) {
@@ -149,7 +149,7 @@ pub fn parse(arena: std.mem.Allocator, text: []const u8) !Phl {
         } else if (std.mem.eql(u8, key, "voice.tone_adjust")) {
             try nums(&it, u8, &v.tone_adjust);
         } else if (std.mem.eql(u8, key, "tr.param")) {
-            try nums(&it, i32, &t.lang_param);
+            try nums(&it, i32, &types.lang_param);
         }
     }
     return .{ .clauses = try clauses.toOwnedSlice(arena) };
@@ -161,18 +161,18 @@ var initialised = false;
 pub fn init() void {
     if (initialised) return;
     initialised = true;
-    phonemes.init();
-    phonemes.selectPhonemeTable(80);
-    wg.wavegenInit(22050, 0);
-    synthesize.synthesizeInit();
+    phoneme_table.init();
+    phoneme_table.selectPhonemeTable(80);
+    generator.wavegenInit(22050, 0);
+    commands.synthesizeInit();
     // the voice change queued by SetVoiceByName(), consumed by the first fill
-    wg.wcmdq[0] = .voice;
-    wg.wcmdq_head = 0;
-    wg.wcmdq_tail = 1;
+    generator.wcmdq[0] = .voice;
+    generator.wcmdq_head = 0;
+    generator.wcmdq_tail = 1;
 }
 
 fn loadClause(c: *const Clause) void {
-    t.speed = .{
+    types.speed = .{
         .pause_factor = c.speed[0],
         .clause_pause_factor = c.speed[1],
         .min_pause = @bitCast(c.speed[2]),
@@ -182,13 +182,13 @@ fn loadClause(c: *const Clause) void {
         .min_sample_len = c.speed[6],
         .fast_settings = c.speed[7],
     };
-    t.embedded_value = c.embedded_value;
-    t.embedded_list = c.embedded_list;
+    types.embedded_value = c.embedded_value;
+    types.embedded_list = c.embedded_list;
     @memcpy(phoneme_list[0 .. c.n_ph + 3], c.ph);
     n_phoneme_list = c.n_ph;
 }
 
-var phoneme_list: [t.N_PHONEME_LIST + 4]t.Phoneme = @splat(.{});
+var phoneme_list: [types.N_PHONEME_LIST + 4]types.Phoneme = @splat(.{});
 var n_phoneme_list: usize = 0;
 
 /// One espeak_Synth() call (speech.c Synthesize()): all clauses of the
@@ -201,21 +201,21 @@ pub fn synthLine(gpa: std.mem.Allocator, phl: Phl, out: *std.ArrayList(u8)) !voi
     if (next < phl.clauses.len) {
         loadClause(&phl.clauses[next]);
         next += 1;
-        _ = synthesize.generate(&phoneme_list, &n_phoneme_list, false);
+        _ = commands.generate(&phoneme_list, &n_phoneme_list, false);
     }
 
     var chunk: [outbuf_size / 2]i16 = undefined;
     while (true) {
-        const n = wg.fill(&chunk);
+        const n = generator.fill(&chunk);
         try out.appendSlice(gpa, std.mem.sliceAsBytes(chunk[0..n]));
 
-        if (synthesize.generate(&phoneme_list, &n_phoneme_list, true) == 0) {
-            if (wg.wcmdqUsed() == 0) {
+        if (commands.generate(&phoneme_list, &n_phoneme_list, true) == 0) {
+            if (generator.wcmdqUsed() == 0) {
                 // SpeakNextClause(1)
                 if (next >= phl.clauses.len) return;
                 loadClause(&phl.clauses[next]);
                 next += 1;
-                _ = synthesize.generate(&phoneme_list, &n_phoneme_list, false);
+                _ = commands.generate(&phoneme_list, &n_phoneme_list, false);
             }
         }
     }
