@@ -318,7 +318,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
         }
 
         if (!found and util.iswdigit(@intCast(first_char))) {
-            _ = dict.Lookup(tr, "_0lang", word_phonemes.ptr, word_phonemes.len);
+            _ = dict.Lookup(tr, "_0lang", word_phonemes);
             if (word_phonemes[0] == defs.phonSWITCH)
                 return 0;
 
@@ -934,10 +934,10 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
     if ((control & 2) != 0) {
         // include CAPITAL information
         if (util.iswupper(@intCast(letter)))
-            _ = dict.Lookup(tr, "_cap", &capital, capital.len);
+            _ = dict.Lookup(tr, "_cap", &capital);
     }
     letter = @intCast(towlower2(@intCast(letter), tr));
-    numbers.LookupLetter(tr, @intCast(letter), next_byte, &ph_buf, ph_buf.len, control & 1);
+    numbers.LookupLetter(tr, @intCast(letter), next_byte, &ph_buf, control & 1);
 
     if (ph_buf[0] == 0) {
         // is this a subscript or superscript letter ?
@@ -948,12 +948,12 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
             if ((control & 4) != 0) {
                 if (letter_modifiers[@intCast(c >> 14)]) |modifier| {
                     // don't say "superscript" during normal text reading
-                    _ = dict.Lookup(tr, modifier.ptr, &capital, capital.len);
+                    _ = dict.Lookup(tr, modifier.ptr, &capital);
                     // (no translator3: no fallback to the English name)
                 }
             }
         }
-        numbers.LookupLetter(tr, @intCast(letter), next_byte, &ph_buf, ph_buf.len, control & 1);
+        numbers.LookupLetter(tr, @intCast(letter), next_byte, &ph_buf, control & 1);
     }
 
     if (ph_buf[0] == defs.phonSWITCH) {
@@ -968,7 +968,7 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
         const number = NonAsciiNumber(letter);
         if (number > 0) {
             // convert a non-ascii number to 0-9
-            numbers.LookupLetter(tr, @intCast(number), 0, &ph_buf, ph_buf.len, control & 1);
+            numbers.LookupLetter(tr, @intCast(number), 0, &ph_buf, control & 1);
         }
     }
 
@@ -983,7 +983,7 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
     // speak the name of the alphabet (current_alphabet is always null in C)
     if (alphabet != null and (al_flags & util.AL_DONT_NAME) == 0 and al_offset != 0) {
         // if English has no name for it either, nothing is said
-        _ = dict.Lookup(tr, alphabet.?.name.ptr, &ph_alphabet, ph_alphabet.len);
+        _ = dict.Lookup(tr, alphabet.?.name.ptr, &ph_alphabet);
     }
 
     // caution: SetWordStress() etc don't expect phonSWITCH + phoneme table number
@@ -996,10 +996,10 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
         var speak_letter_number = true;
         if ((al_flags & util.AL_NO_SYMBOL) == 0) {
             if (util.iswalpha(@intCast(letter)))
-                _ = dict.Lookup(tr, "_?A", &ph_buf, ph_buf.len);
+                _ = dict.Lookup(tr, "_?A", &ph_buf);
 
             if (ph_buf[0] == 0 and !util.iswspace(@intCast(letter)))
-                _ = dict.Lookup(tr, "_??", &ph_buf, ph_buf.len);
+                _ = dict.Lookup(tr, "_??", &ph_buf);
 
             if (ph_buf[0] == 0)
                 _ = dict.EncodePhonemes("l'et@", &ph_buf, null);
@@ -1028,15 +1028,16 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
             }
             hexbuf[hex.len] = 0;
 
-            var pbuf: [*]u8 = &ph_buf;
+            var pos: usize = 0;
             for (hex) |hc| {
-                pbuf += util.strlen(pbuf);
-                pbuf[0] = defs.phonPAUSE_VSHORT;
-                pbuf += 1;
-                numbers.LookupLetter(tr, hc, 0, pbuf, ph_buf.len - (@intFromPtr(pbuf) - @intFromPtr(&ph_buf)), 1);
-                if ((pbuf[0] == 0 or pbuf[0] == defs.phonSWITCH) and hc >= 'a') {
+                pos += cstr.len(ph_buf[pos..]);
+                ph_buf[pos] = defs.phonPAUSE_VSHORT;
+                pos += 1;
+                const out = ph_buf[pos..];
+                numbers.LookupLetter(tr, hc, 0, out, 1);
+                if ((out[0] == 0 or out[0] == defs.phonSWITCH) and hc >= 'a') {
                     // This language has no translation for 'a' to 'f', speak English names using base phonemes
-                    _ = dict.EncodePhonemes(hex_letters[hc - 'a'].ptr, pbuf, null);
+                    _ = dict.EncodePhonemes(hex_letters[hc - 'a'].ptr, out.ptr, null);
                 }
             }
             cstr.cat(&ph_buf, &pause_string);

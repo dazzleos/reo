@@ -1706,7 +1706,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
             string[0] = '_';
             @memcpy(string[1..][0..wc_bytes], p[0..wc_bytes]);
             string[1 + wc_bytes] = 0;
-            _ = Lookup(tr, &string, &buf, buf.len);
+            _ = Lookup(tr, &string, &buf);
             digit_count += 1;
             if (digit_count >= 2) {
                 appendByte(&buf, str_pause[0]);
@@ -1841,7 +1841,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
                             break;
                         }
                     } else {
-                        numbers.LookupLetter(tr, uw(wc), -1, &ph_buf, ph_buf.len, 0);
+                        numbers.LookupLetter(tr, uw(wc), -1, &ph_buf, 0);
                         if (ph_buf[0] != 0) {
                             match1.phonemes = &ph_buf;
                             match1.points = 1;
@@ -1897,16 +1897,6 @@ fn utf8_nbytes(buf: CP) usize {
     if (c < 0xe0) return 2;
     if (c < 0xf0) return 3;
     return 4;
-}
-
-/// copies at most dest_size-1 bytes, returns the full length of src
-fn CopyBoundedPhoneticString(dest: [*]u8, dest_size: usize, src: CP) usize {
-    const src_len = util.strlen(src);
-    var copy_len = src_len;
-    if (copy_len >= dest_size) copy_len = dest_size - 1;
-    @memcpy(dest[0..copy_len], src[0..copy_len]);
-    dest[copy_len] = 0;
-    return src_len;
 }
 
 inline fn bit(n: anytype) u32 {
@@ -2036,7 +2026,9 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: [*]u8, flags: *[2
         if (no_phonemes) {
             phonetic[0] = 0;
         } else {
-            phoneme_len = CopyBoundedPhoneticString(phonetic, defs.N_PHONEME_BYTES, p);
+            const ph = cstr.span(p);
+            cstr.copy(phonetic[0..defs.N_PHONEME_BYTES], ph);
+            phoneme_len = ph.len;
             p += phoneme_len + 1;
         }
 
@@ -2269,7 +2261,7 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: [*]u8, flags: *[2]u
         var w2: CP = &word;
         if (w2[0] == '_') w2 += 1;
         const len = util.utf8_in(&letter, w2);
-        numbers.LookupAccentedLetter(tr, uw(letter), ph_out, defs.N_PHONEME_BYTES);
+        numbers.LookupAccentedLetter(tr, uw(letter), ph_out[0..defs.N_PHONEME_BYTES]);
         found = w2 + len;
     }
 
@@ -2320,7 +2312,7 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: [*]u8, flags: *[2]u
 }
 
 /// Look up in *_list, returns dictionary flags[0] and phonemes
-pub fn Lookup(tr: *Translator, word: CP, ph_out: [*]u8, ph_out_size: usize) i32 {
+pub fn Lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
     var flags0: i32 = 0;
     var flags: [2]u32 = .{ 0, defs.FLAG_LOOKUP_SYMBOL };
     var word1: CP = word;
@@ -2328,7 +2320,7 @@ pub fn Lookup(tr: *Translator, word: CP, ph_out: [*]u8, ph_out_size: usize) i32 
 
     flags0 = LookupDictList(tr, &word1, &ph_buf, &flags, defs.FLAG_ALLOW_TEXTMODE, null, 0);
     if (flags0 != 0) flags0 = @bitCast(flags[0]);
-    if (ph_out_size > 0) _ = CopyBoundedPhoneticString(ph_out, ph_out_size, &ph_buf);
+    cstr.copy(ph_out, cstr.span(&ph_buf));
 
     if ((flags[0] & defs.FLAG_TEXTMODE) != 0) {
         const say_as = st.option_sayas;
@@ -2343,7 +2335,7 @@ pub fn Lookup(tr: *Translator, word: CP, ph_out: [*]u8, ph_out_size: usize) i32 
         @memcpy(text[3..][0..s.len], s);
         text[3 + s.len] = 0;
         flags0 = @as(i32, @bitCast(translate.TranslateWord(tr, @as([*]u8, &text) + 3, null, null)));
-        if (ph_out_size > 0) _ = CopyBoundedPhoneticString(ph_out, ph_out_size, &st.word_phonemes);
+        cstr.copy(ph_out, cstr.span(&st.word_phonemes));
         st.option_sayas = say_as;
     }
     return flags0;

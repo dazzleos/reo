@@ -20,7 +20,7 @@ pub fn main(init: std.process.Init) !void {
         while (args.next()) |w| {
             var ph: [200]u8 = @splat(0);
             var dec: [400]u8 = @splat(0);
-            const f = front.dict.Lookup(&front.state.translator, w.ptr, &ph, ph.len);
+            const f = front.dict.Lookup(&front.state.translator, w.ptr, &ph);
             front.dict.DecodePhonemes(&ph, &dec);
             const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, front.dict.HashDictionary(w.ptr), f, std.mem.sliceTo(&dec, 0) });
             defer gpa.free(s);

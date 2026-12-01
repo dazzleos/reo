@@ -19,10 +19,6 @@ const Translator = st.Translator;
 const CP = util.CP;
 
 // ---------------------------------------------------------------------------
-/// Lookup() into a buffer.
-fn lk(tr: *Translator, word: CP, out: []u8) i32 {
-    return dict.Lookup(tr, word, out.ptr, out.len);
-}
 
 /// p[off], where off may be negative
 inline fn at(p: CP, off: isize) u8 {
@@ -417,15 +413,15 @@ fn LookupLetter2(tr: *Translator, letter: u32, ph_buf: []u8) i32 {
     single_letter[len + 2] = ' ';
     single_letter[len + 3] = 0;
 
-    if (lk(tr, single_letter[1..].ptr, ph_buf) == 0) {
+    if (dict.Lookup(tr, single_letter[1..].ptr, ph_buf) == 0) {
         single_letter[1] = ' ';
-        if (lk(tr, single_letter[2..].ptr, ph_buf) == 0)
+        if (dict.Lookup(tr, single_letter[2..].ptr, ph_buf) == 0)
             _ = dict.TranslateRules(tr, single_letter[2..].ptr, ph_buf.ptr, 20, null, 0, null);
     }
     return ph_buf[0];
 }
 
-pub fn LookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: [*]u8, ph_buf_size: usize) void {
+pub fn LookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
     // lookup the character in the accents table
     var accent_data: u32 = 0;
     var accent1: u32 = 0;
@@ -466,14 +462,14 @@ pub fn LookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: [*]u8, ph_buf_
         return;
     }
 
-    var out: []u8 = ph_buf[0..ph_buf_size];
+    var out: []u8 = ph_buf;
 
-    const flags1 = lk(tr, accents_tab[accent1].name.ptr, &ph_accent1);
+    const flags1 = dict.Lookup(tr, accents_tab[accent1].name.ptr, &ph_accent1);
     if (flags1 == 0) return;
     if (LookupLetter2(tr, basic_letter, &ph_letter1) == 0) return;
 
     if (accent2 != 0) {
-        const flags2 = lk(tr, accents_tab[accent2].name.ptr, &ph_accent2);
+        const flags2 = dict.Lookup(tr, accents_tab[accent2].name.ptr, &ph_accent2);
         if ((flags2 & defs.FLAG_ACCENT_BEFORE) != 0) {
             cstr.copy(out, cstr.span(&ph_accent2));
             const used = cstr.len(out);
@@ -515,7 +511,7 @@ pub fn LookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: [*]u8, ph_buf_
 }
 
 /// control, bit 0:  not the first letter of a word
-pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: [*]u8, ph_buf1_size: usize, control: i32) void {
+pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: []u8, control: i32) void {
     var next_byte = next_byte_in;
     var single_letter: [10]u8 = @splat(0);
     var dict_flags: [2]u32 = .{ 0, 0 };
@@ -527,10 +523,10 @@ pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: [*
 
     if (next_byte == -1) {
         // speaking normal text, not individual characters
-        if (dict.Lookup(tr, single_letter[2..].ptr, ph_buf1, ph_buf1_size) != 0) return;
+        if (dict.Lookup(tr, single_letter[2..].ptr, ph_buf1) != 0) return;
 
         single_letter[1] = '_';
-        if (lk(tr, single_letter[1..].ptr, &ph_buf3) != 0) return; // the character is specified as _* so ignore it when speaking normal text
+        if (dict.Lookup(tr, single_letter[1..].ptr, &ph_buf3) != 0) return; // the character is specified as _* so ignore it when speaking normal text
 
         // (English only: we are already using English, there is no other translator to try)
         return;
@@ -539,7 +535,7 @@ pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: [*
     if (letter <= 32 or util.iswspace(letter)) {
         // lookup space as _#32 etc.
         _ = cstr.print(single_letter[1..], "_#{d} ", .{letter}).ptr;
-        _ = dict.Lookup(tr, single_letter[1..].ptr, ph_buf1, ph_buf1_size);
+        _ = dict.Lookup(tr, single_letter[1..].ptr, ph_buf1);
         return;
     }
 
@@ -551,20 +547,20 @@ pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: [*
     // if the $accent flag is set for this letter, use the accents table (below)
     dict_flags[1] = 0;
 
-    if (lk(tr, single_letter[1..].ptr, &ph_buf3) == 0) {
+    if (dict.Lookup(tr, single_letter[1..].ptr, &ph_buf3) == 0) {
         single_letter[1] = ' ';
-        if (lk(tr, single_letter[2..].ptr, &ph_buf3) == 0)
+        if (dict.Lookup(tr, single_letter[2..].ptr, &ph_buf3) == 0)
             _ = dict.TranslateRules(tr, single_letter[2..].ptr, &ph_buf3, ph_buf3.len, null, defs.FLAG_NO_TRACE, null);
     }
 
-    if (ph_buf3[0] == 0) LookupAccentedLetter(tr, letter, &ph_buf3, ph_buf3.len);
+    if (ph_buf3[0] == 0) LookupAccentedLetter(tr, letter, &ph_buf3);
 
-    cstr.copy(ph_buf1[0..ph_buf1_size], cstr.span(&ph_buf3));
+    cstr.copy(ph_buf1, cstr.span(&ph_buf3));
     if (ph_buf1[0] == 0 or ph_buf1[0] == defs.phonSWITCH) return;
 
     dict_flags[0] = 0;
     dict_flags[1] = 0;
-    dict.SetWordStress(tr, ph_buf1, &dict_flags[0], -1, control & 1);
+    dict.SetWordStress(tr, ph_buf1.ptr, &dict_flags[0], -1, control & 1);
 }
 
 const L_SUB: u16 = 0x4000; // subscript
@@ -808,7 +804,7 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: [*]u8, ph_out_size: 
 
     if (acc > tr.langopts.max_roman) return 0;
 
-    _ = lk(tr, "_roman", &ph_roman); // precede by "roman" if _rom is defined in *_list
+    _ = dict.Lookup(tr, "_roman", &ph_roman); // precede by "roman" if _rom is defined in *_list
     const roman_len = cstr.len(&ph_roman);
     var p_off: usize = 0;
     var out_size = ph_out_size;
@@ -867,53 +863,53 @@ fn LookupThousands(tr: *Translator, value: i32, thousandplex: i32, thousands_exa
         if ((thousands_exact & 1) != 0) {
             if ((thousands_exact & 2) != 0) {
                 // ordinal number
-                found_value = lk(tr, cstr.print(&string, "_{d}M{d}o", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
+                found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M{d}o", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
             }
             if (!found_value and (g.number_control & 1) != 0) {
                 // look for the 'e' variant
-                found_value = lk(tr, cstr.print(&string, "_{d}M{d}e", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
+                found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M{d}e", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
             }
             if (!found_value) {
                 // is there a different pronunciation if there are no hundreds,tens,or units ? (LANG=ta)
-                found_value = lk(tr, cstr.print(&string, "_{d}M{d}x", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
+                found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M{d}x", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
             }
         }
         if (!found_value) {
-            found_value = lk(tr, cstr.print(&string, "_{d}M{d}", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
+            found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M{d}", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
         }
     }
 
     if (!found_value) {
-        if (@rem(value, 100) >= 20) _ = lk(tr, "_0of", &ph_of);
+        if (@rem(value, 100) >= 20) _ = dict.Lookup(tr, "_0of", &ph_of);
 
         found = false;
         if ((thousands_exact & 1) != 0) {
             if ((thousands_exact & 2) != 0) {
                 // ordinal number
-                found = lk(tr, cstr.print(&string, "_{s}{d}o", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
+                found = dict.Lookup(tr, cstr.print(&string, "_{s}{d}o", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
             }
             if (!found and (g.number_control & 1) != 0) {
                 // look for the 'e' variant
-                found = lk(tr, cstr.print(&string, "_{s}{d}e", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
+                found = dict.Lookup(tr, cstr.print(&string, "_{s}{d}e", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
             }
             if (!found) {
                 // is there a different pronunciation if there are no hundreds,tens,or units ?
-                found = lk(tr, cstr.print(&string, "_{s}{d}x", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
+                found = dict.Lookup(tr, cstr.print(&string, "_{s}{d}x", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
             }
         }
         if (!found) {
-            if (lk(tr, cstr.print(&string, "_{s}{d}", .{ mv, thousandplex }).ptr, &ph_thousands) == 0) {
+            if (dict.Lookup(tr, cstr.print(&string, "_{s}{d}", .{ mv, thousandplex }).ptr, &ph_thousands) == 0) {
                 if (thousandplex > 3) {
-                    if (lk(tr, cstr.print(&string, "_0M{d}", .{thousandplex - 1}).ptr, &ph_buf) == 0) {
+                    if (dict.Lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex - 1}).ptr, &ph_buf) == 0) {
                         // say "millions" if this name is not available and neither is the next lower
-                        _ = lk(tr, "_0M2", &ph_thousands);
+                        _ = dict.Lookup(tr, "_0M2", &ph_thousands);
                         g.speak_missing_thousands = 3;
                     }
                 }
                 if (ph_thousands[0] == 0) {
                     // repeat "thousand" if higher order names are not available
-                    found_value = lk(tr, cstr.print(&string, "_{d}M1", .{value}).ptr, &ph_thousands) != 0;
-                    if (!found_value) _ = lk(tr, "_0M1", &ph_thousands);
+                    found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M1", .{value}).ptr, &ph_thousands) != 0;
+                    if (!found_value) _ = dict.Lookup(tr, "_0M1", &ph_thousands);
                     g.speak_missing_thousands = 2;
                 }
             }
@@ -965,22 +961,22 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
             // is there a special pronunciation for this 2-digit number
             if ((control & 8) != 0) {
                 // is there a feminine or thousands-variant form?
-                found = lk(tr, cstr.print(&string, "_{d}fx", .{value}).ptr, &ph_digits) != 0;
+                found = dict.Lookup(tr, cstr.print(&string, "_{d}fx", .{value}).ptr, &ph_digits) != 0;
                 if (!found) {
-                    found = lk(tr, cstr.print(&string, "_{d}f", .{value}).ptr, &ph_digits) != 0;
+                    found = dict.Lookup(tr, cstr.print(&string, "_{d}f", .{value}).ptr, &ph_digits) != 0;
                 }
             } else if (is_ordinal) {
                 cstr.copy(&ph_ordinal, cstr.span(&g.ph_ordinal2));
 
                 if ((control & 4) != 0) {
-                    found = lk(tr, cstr.print(&string, "_{d}{c}x", .{ value, ord_type }).ptr, &ph_digits) != 0; // LANG=hu, special word for 1. 2. when there are no higher digits
+                    found = dict.Lookup(tr, cstr.print(&string, "_{d}{c}x", .{ value, ord_type }).ptr, &ph_digits) != 0; // LANG=hu, special word for 1. 2. when there are no higher digits
                     if (found) {
                         if (g.ph_ordinal2x[0] != 0)
                             cstr.copy(&ph_ordinal, cstr.span(&g.ph_ordinal2x)); // alternate pronunciation (lang=an)
                     }
                 }
                 if (!found) {
-                    found = lk(tr, cstr.print(&string, "_{d}{c}", .{ value, ord_type }).ptr, &ph_digits) != 0;
+                    found = dict.Lookup(tr, cstr.print(&string, "_{d}{c}", .{ value, ord_type }).ptr, &ph_digits) != 0;
                 }
                 found_ordinal = found;
             }
@@ -990,7 +986,7 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                     // the final tens and units of a number
                     if ((g.number_control & 1) != 0) {
                         // look for 'e' variant
-                        found = lk(tr, cstr.print(&string, "_{d}e", .{value}).ptr, &ph_digits) != 0;
+                        found = dict.Lookup(tr, cstr.print(&string, "_{d}e", .{value}).ptr, &ph_digits) != 0;
                     }
                 } else {
                     // followed by hundreds or thousands etc
@@ -999,14 +995,14 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                     } else {
                         _ = cstr.print(&string, "_{d}a", .{value}).ptr;
                     }
-                    found = lk(tr, &string, &ph_digits) != 0;
+                    found = dict.Lookup(tr, &string, &ph_digits) != 0;
                 }
 
                 if (!found) {
                     if (is_ordinal and (tr.langopts.numbers2 & defs.NUM2_NO_TEEN_ORDINALS) != 0) {
                         // don't use numbers 10-99 to make ordinals, always use _1Xo etc (lang=pt)
                     } else {
-                        found = lk(tr, cstr.print(&string, "_{d}", .{value}).ptr, &ph_digits) != 0;
+                        found = dict.Lookup(tr, cstr.print(&string, "_{d}", .{value}).ptr, &ph_digits) != 0;
                     }
                 }
             }
@@ -1016,13 +1012,13 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
 
         if (value < 10 and (control & 0x10) != 0) {
             // speak leading zero
-            _ = lk(tr, "_0", &ph_tens);
+            _ = dict.Lookup(tr, "_0", &ph_tens);
         } else {
             if (found) {
                 ph_tens[0] = 0;
             } else {
                 if (is_ordinal) {
-                    if (lk(tr, cstr.print(&string, "_{d}X{c}", .{ tens, ord_type }).ptr, &ph_tens) != 0) {
+                    if (dict.Lookup(tr, cstr.print(&string, "_{d}X{c}", .{ tens, ord_type }).ptr, &ph_tens) != 0) {
                         found_ordinal = true;
 
                         if (units != 0 and (tr.langopts.numbers2 & defs.NUM2_MULTIPLE_ORDINAL) != 0) {
@@ -1037,13 +1033,13 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                     } else {
                         _ = cstr.print(&string, "_{d}X", .{tens}).ptr;
                     }
-                    _ = lk(tr, &string, &ph_tens);
+                    _ = dict.Lookup(tr, &string, &ph_tens);
                 }
 
                 if (ph_tens[0] == 0 and (tr.langopts.numbers & defs.NUM_VIGESIMAL) != 0) {
                     // tens not found,  (for example) 73 is 60+13
                     units = @rem(value, 20);
-                    _ = lk(tr, cstr.print(&string, "_{d}X", .{tens & 0xfe}).ptr, &ph_tens);
+                    _ = dict.Lookup(tr, cstr.print(&string, "_{d}X", .{tens & 0xfe}).ptr, &ph_tens);
                 }
 
                 ph_digits[0] = 0;
@@ -1058,17 +1054,17 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                     } else {
                         if ((control & 8) != 0) {
                             // is there a variant form of this number?
-                            found = lk(tr, cstr.print(&string, "_{d}f", .{units}).ptr, &ph_digits) != 0;
+                            found = dict.Lookup(tr, cstr.print(&string, "_{d}f", .{units}).ptr, &ph_digits) != 0;
                         }
                         if (is_ordinal and (tr.langopts.numbers & defs.NUM_SWAP_TENS) == 0) {
                             // ordinal
-                            found = lk(tr, cstr.print(&string, "_{d}{c}", .{ units, ord_type }).ptr, &ph_digits) != 0;
+                            found = dict.Lookup(tr, cstr.print(&string, "_{d}{c}", .{ units, ord_type }).ptr, &ph_digits) != 0;
                             if (found) found_ordinal = true;
                         }
                         if (!found) {
                             if ((g.number_control & 1) != 0 and (control & 2) != 0) {
                                 // look for 'e' variant
-                                found = lk(tr, cstr.print(&string, "_{d}e", .{units}).ptr, &ph_digits) != 0;
+                                found = dict.Lookup(tr, cstr.print(&string, "_{d}e", .{units}).ptr, &ph_digits) != 0;
                             } else if ((control & 2) == 0 or (tr.langopts.numbers & defs.NUM_SWAP_TENS) != 0) {
                                 // followed by hundreds or thousands (or tens)
                                 if ((tr.langopts.numbers2 & defs.NUM2_ORDINAL_AND_THOUSANDS) != 0 and thousandplex <= 1) {
@@ -1076,11 +1072,11 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                                 } else {
                                     _ = cstr.print(&string, "_{d}a", .{units}).ptr;
                                 }
-                                found = lk(tr, &string, &ph_digits) != 0;
+                                found = dict.Lookup(tr, &string, &ph_digits) != 0;
                             }
                         }
                         if (!found) {
-                            _ = lk(tr, cstr.print(&string, "_{d}", .{units}).ptr, &ph_digits);
+                            _ = dict.Lookup(tr, cstr.print(&string, "_{d}", .{units}).ptr, &ph_digits);
                         }
                     }
                 }
@@ -1089,13 +1085,13 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
 
         if (is_ordinal and !found_ordinal and ph_ordinal[0] == 0) {
             if (value >= 20 and ((@rem(value, 10) == 0) or (tr.langopts.numbers & defs.NUM_SWAP_TENS) != 0))
-                _ = lk(tr, "_ord20", &ph_ordinal);
+                _ = dict.Lookup(tr, "_ord20", &ph_ordinal);
             if (ph_ordinal[0] == 0)
-                _ = lk(tr, "_ord", &ph_ordinal);
+                _ = dict.Lookup(tr, "_ord", &ph_ordinal);
         }
 
         if ((tr.langopts.numbers & (defs.NUM_SWAP_TENS | defs.NUM_AND_UNITS)) != 0 and ph_tens[0] != 0 and ph_digits[0] != 0) {
-            _ = lk(tr, "_0and", &ph_and);
+            _ = dict.Lookup(tr, "_0and", &ph_and);
 
             if (is_ordinal and (tr.langopts.numbers2 & defs.NUM2_ORDINAL_NO_AND) != 0)
                 ph_and[0] = 0;
@@ -1203,15 +1199,15 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
         var found = false;
         if (ordinal != 0 and tensunits == 0) {
             // ordinal number, with no tens or units
-            found = lk(tr, "_0Co", &ph_100) != 0;
+            found = dict.Lookup(tr, "_0Co", &ph_100) != 0;
         }
         if (!found) {
             if (tensunits == 0) {
                 // special form for exact hundreds?
-                found = lk(tr, "_0C0", &ph_100) != 0;
+                found = dict.Lookup(tr, "_0C0", &ph_100) != 0;
             }
             if (!found)
-                _ = lk(tr, "_0C", &ph_100);
+                _ = dict.Lookup(tr, "_0C", &ph_100);
         }
 
         if ((tr.langopts.numbers & defs.NUM_1900) != 0 and hundreds == 19) {
@@ -1257,14 +1253,14 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
 
         if (hundreds > 0 or say_zero_hundred) {
             if ((tr.langopts.numbers & defs.NUM_AND_HUNDRED) != 0 and ((control & 1) != 0 or ph_thousands[0] != 0))
-                _ = lk(tr, "_0and", &ph_thousand_and);
+                _ = dict.Lookup(tr, "_0and", &ph_thousand_and);
 
             suppress_null = true;
 
             found = false;
             if (ordinal != 0 and (tensunits == 0 or (tr.langopts.numbers2 & defs.NUM2_MULTIPLE_ORDINAL) != 0)) {
                 // ordinal number
-                found = lk(tr, cstr.print(&string, "_{d}Co", .{hundreds}).ptr, &ph_digits) != 0;
+                found = dict.Lookup(tr, cstr.print(&string, "_{d}Co", .{hundreds}).ptr, &ph_digits) != 0;
 
                 if ((tr.langopts.numbers2 & defs.NUM2_MULTIPLE_ORDINAL) != 0 and tensunits > 0) {
                     // Use ordinal form of hundreds, as well as for tens and units
@@ -1274,18 +1270,18 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
             }
 
             if (hundreds == 0 and say_zero_hundred) {
-                _ = lk(tr, "_0", &ph_digits);
+                _ = dict.Lookup(tr, "_0", &ph_digits);
             } else {
                 if (hundreds == 1 and (tr.langopts.numbers2 & defs.NUM2_OMIT_1_HUNDRED_ONLY) != 0 and (control & 1) == 0) {
                     // only look for special 100 if there are previous thousands
                 } else {
                     if (!found and tensunits == 0) {
                         // is there a special pronunciation for exactly n00 ?
-                        found = lk(tr, cstr.print(&string, "_{d}C0", .{hundreds}).ptr, &ph_digits) != 0;
+                        found = dict.Lookup(tr, cstr.print(&string, "_{d}C0", .{hundreds}).ptr, &ph_digits) != 0;
                     }
 
                     if (!found) {
-                        found = lk(tr, cstr.print(&string, "_{d}C", .{hundreds}).ptr, &ph_digits) != 0; // is there a specific pronunciation for n-hundred ?
+                        found = dict.Lookup(tr, cstr.print(&string, "_{d}C", .{hundreds}).ptr, &ph_digits) != 0; // is there a specific pronunciation for n-hundred ?
                     }
                 }
 
@@ -1319,10 +1315,10 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
         } else {
             if (value > 100 or ((control & 1) != 0 and thousandplex == 0)) {
                 if ((tr.langopts.numbers & defs.NUM_HUNDRED_AND) != 0 or ((tr.langopts.numbers & defs.NUM_HUNDRED_AND_DIGIT) != 0 and tensunits < 10))
-                    _ = lk(tr, "_0and", &ph_hundred_and);
+                    _ = dict.Lookup(tr, "_0and", &ph_hundred_and);
             }
             if ((tr.langopts.numbers & defs.NUM_THOUSAND_AND) != 0 and hundreds == 0 and ((control & 1) != 0 or ph_thousands[0] != 0))
-                _ = lk(tr, "_0and", &ph_hundred_and);
+                _ = dict.Lookup(tr, "_0and", &ph_hundred_and);
         }
     }
 
@@ -1476,12 +1472,12 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
                 flags[0] |= defs.FLAG_SKIPWORDS;
                 skipwords = 1;
             } else if (!util.IsDigit09(suffix[0])) { // not _#9 (tab)
-                if (lk(tr, cstr.print(&string, "_#{s}", .{sfx}).ptr, &g.ph_ordinal2) != 0) {
+                if (dict.Lookup(tr, cstr.print(&string, "_#{s}", .{sfx}).ptr, &g.ph_ordinal2) != 0) {
                     // this is an ordinal suffix
                     ordinal = 2;
                     flags[0] |= defs.FLAG_SKIPWORDS;
                     skipwords = 1;
-                    _ = lk(tr, cstr.print(&string, "_x#{s}", .{sfx}).ptr, &g.ph_ordinal2x); // is there an alternate pronunciation?
+                    _ = dict.Lookup(tr, cstr.print(&string, "_x#{s}", .{sfx}).ptr, &g.ph_ordinal2x); // is there an alternate pronunciation?
                 }
             }
         }
@@ -1505,7 +1501,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
             var ix: usize = 0;
             while (word[ix] == '0' and ix + 1 < n_digits) : (ix += 1) {
                 const l = cstr.len(&ph_zeros);
-                _ = lk(tr, "_0", ph_zeros[l..]);
+                _ = dict.Lookup(tr, "_0", ph_zeros[l..]);
             }
         }
     }
@@ -1543,7 +1539,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
 
     if (@as(i32, word[n_digits]) == tr.langopts.decimal_sep and util.IsDigit09(word[n_digits + 1])) {
         // this "word" ends with a decimal point
-        _ = lk(tr, "_dpt", &ph_append);
+        _ = dict.Lookup(tr, "_dpt", &ph_append);
         decimal_point = 0x100;
     } else if (!suppress_null) {
         if (thousands_inc > 0) {
@@ -1557,13 +1553,13 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
         }
     } else if (g.speak_missing_thousands == 1) {
         // speak this thousandplex if there was no word for the previous thousandplex
-        if (lk(tr, cstr.print(&string, "_0M{d}", .{thousandplex + 1}).ptr, &buf1) == 0) {
-            _ = lk(tr, cstr.print(&string, "_0M{d}", .{thousandplex}).ptr, &ph_append);
+        if (dict.Lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex + 1}).ptr, &buf1) == 0) {
+            _ = dict.Lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex}).ptr, &ph_append);
         }
     }
 
     if (ph_append[0] == 0 and word[n_digits] == '.' and thousandplex == 0)
-        _ = lk(tr, "_.", &ph_append);
+        _ = dict.Lookup(tr, "_.", &ph_append);
 
     if (thousandplex == 0) {
         // look for combinations of the number with the next word
@@ -1586,7 +1582,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
         if (prev_thousands == 0) {
             if (decimal_point == 0 and ordinal == 0) {
                 // Look for special pronunciation for this number in isolation (LANG=kl)
-                if (dict.Lookup(tr, cstr.print(&string, "_{d}n", .{value}).ptr, ph_out.ptr, ph_out.len) != 0)
+                if (dict.Lookup(tr, cstr.print(&string, "_{d}n", .{value}).ptr, ph_out) != 0)
                     return 1;
             }
 
@@ -1595,7 +1591,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
                 var p2i: usize = 0;
                 while (word[p2i] != ' ' and word[p2i] != 0) p2i += 1;
                 if (word[p2i + 1] == '%') {
-                    _ = dict.Lookup(tr, "%", ph_out.ptr, ph_out.len);
+                    _ = dict.Lookup(tr, "%", ph_out);
                     ph_out = ph_out[cstr.len(ph_out)..];
                     word[p2i + 1] = ' ';
                 }
@@ -1646,7 +1642,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
             }
 
             // something after the decimal part ?
-            if (lk(tr, "_dpt2", &buf1) != 0) {
+            if (dict.Lookup(tr, "_dpt2", &buf1) != 0) {
                 const len = cstr.len(&buf1);
                 if (cur + len + 1 > ph_out.len) break :stop;
                 cstr.copy(ph_out[cur..], cstr.span(&buf1));
@@ -1654,7 +1650,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
             }
 
             if (@as(i32, c) == tr.langopts.decimal_sep and util.IsDigit09(word[n_digits + 1])) {
-                _ = lk(tr, "_dpt", &buf1);
+                _ = dict.Lookup(tr, "_dpt", &buf1);
                 const len = cstr.len(&buf1);
                 if (cur + len + 1 > ph_out.len) break :stop;
                 cstr.copy(ph_out[cur..], cstr.span(&buf1));
