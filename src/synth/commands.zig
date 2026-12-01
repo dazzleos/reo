@@ -50,6 +50,19 @@ const State = struct {
 
 var g: State = .{};
 
+/// Start the synthesiser with the voice in `types.voice` and the phoneme
+/// table named `phonemes` (espeak_Initialize() + espeak_SetVoiceByName()).
+pub fn init(phonemes: []const u8) error{NoPhonemeTable}!void {
+    phoneme_table.init();
+    _ = phoneme_table.selectPhonemeTableName(phonemes) orelse return error.NoPhonemeTable;
+    generator.wavegenInit(22050, 0);
+    synthesizeInit();
+    // the voice change queued by SetVoiceByName(), consumed by the first fill
+    generator.wcmdq[0] = .voice;
+    generator.wcmdq_head = 0;
+    generator.wcmdq_tail = 1;
+}
+
 pub fn synthesizeInit() void {
     g.last_pitch_cmd = 0;
     g.last_amp_cmd = 0;

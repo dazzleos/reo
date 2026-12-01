@@ -14,7 +14,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    for ([_][]const u8{ "en_dict", "intonations", "phontab", "phonindex", "phondata", "voice_hdr" }) |name|
+    for ([_][]const u8{ "en_dict", "intonations", "phontab", "phonindex", "phondata" }) |name|
         speak.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("data/{s}", .{name})) });
 
     const cli = addTool(b, "speak", "tools/speak.zig", speak, target, optimize);

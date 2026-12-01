@@ -57,6 +57,7 @@ pub const internal = struct {
     pub const commands = @import("synth/commands.zig");
     pub const generator = @import("synth/generator.zig");
     pub const synth_types = @import("synth/types.zig");
+    pub const voice = @import("synth/voice.zig");
     pub const phl = @import("synth/phl.zig");
 };
 
@@ -75,18 +76,14 @@ pub const Phoneme = internal.types.Phoneme;
 
 pub const Error = error{InitFailed};
 
-/// The en-us voice (voice.* and tr.* header lines of a .phl).
-const voice_hdr = @embedFile("voice_hdr");
-
 var initialised = false;
 
 fn ensureInit() Error!void {
     if (initialised) return;
-    var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    defer arena_state.deinit();
-    _ = phl.parse(arena_state.allocator(), voice_hdr) catch return error.InitFailed;
     if (!internal.clause.init()) return error.InitFailed;
-    phl.init();
+    internal.synth_types.voice = internal.voice.en_us;
+    internal.synth_types.lang_param = translator.current.langopts.param;
+    commands.init(internal.voice.en_us_phonemes) catch return error.InitFailed;
     lengths.initSpeed();
     initialised = true;
 }

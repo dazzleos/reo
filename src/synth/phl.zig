@@ -161,14 +161,8 @@ var initialised = false;
 pub fn init() void {
     if (initialised) return;
     initialised = true;
-    phoneme_table.init();
-    phoneme_table.selectPhonemeTable(80);
-    generator.wavegenInit(22050, 0);
-    commands.synthesizeInit();
-    // the voice change queued by SetVoiceByName(), consumed by the first fill
-    generator.wcmdq[0] = .voice;
-    generator.wcmdq_head = 0;
-    generator.wcmdq_tail = 1;
+    // the .phl header has set the voice
+    commands.init(@import("voice.zig").en_us_phonemes) catch unreachable;
 }
 
 fn loadClause(c: *const Clause) void {

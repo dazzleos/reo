@@ -34,3 +34,19 @@ test "the synthesiser matches gold/*.pcm" {
     std.debug.print("synthesiser: {d}/{d} lines match gold PCM\n", .{ matched, total });
     try std.testing.expectEqual(total, matched);
 }
+
+test "the en-us voice is eSpeak NG's" {
+    const internal = @import("speak").internal;
+    const types = internal.synth_types;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    // test/voice_hdr: the voice and language lines of the C reference's .phl dumps
+    const text = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "test/voice_hdr", arena_state.allocator(), .unlimited);
+    const saved = types.voice;
+    defer types.voice = saved;
+    _ = try phl.parse(arena_state.allocator(), text);
+    try std.testing.expectEqualDeep(types.voice, internal.voice.en_us);
+    try std.testing.expectEqual(80, internal.phoneme_table.lookupPhonemeTable(internal.voice.en_us_phonemes));
+    try std.testing.expect(internal.clause.init());
+    try std.testing.expectEqualSlices(i32, &types.lang_param, &internal.translator.current.langopts.param);
+}
