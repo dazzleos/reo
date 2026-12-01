@@ -1,5 +1,6 @@
 // usage: speak "text" out.wav      (16 bit mono 22050 Hz WAV)
 //        speak --corpus corpus.txt outdir (outdir/NNN.pcm per line)
+//        speak --phl "text"           (phoneme list after CalcLengths)
 //        speak --raw "text" out.pcm (headerless PCM)
 const std = @import("std");
 const speak = @import("speak");
@@ -15,6 +16,18 @@ pub fn main(init: std.process.Init) !void {
     _ = args.next();
     var raw = false;
     var text_arg = args.next();
+    if (text_arg != null and std.mem.eql(u8, text_arg.?, "--phl")) {
+        // speak --phl "text": the phoneme list after CalcLengths, to stdout
+        const t = args.next() orelse std.process.exit(2);
+        const z = try gpa.allocSentinel(u8, t.len, 0);
+        defer gpa.free(z);
+        @memcpy(z, t);
+        var out: std.ArrayList(u8) = .empty;
+        defer out.deinit(gpa);
+        try speak.dumpPhl(gpa, z, &out);
+        try std.Io.File.stdout().writeStreamingAll(io, out.items);
+        return;
+    }
     if (text_arg != null and std.mem.eql(u8, text_arg.?, "--corpus")) {
         // speak --corpus corpus.txt outdir: every line, in one process (as
         // eSpeak NG state carries over between calls), to outdir/NNN.pcm
@@ -22,6 +35,7 @@ pub fn main(init: std.process.Init) !void {
         const dir = args.next() orelse std.process.exit(2);
         const data = try std.Io.Dir.cwd().readFileAlloc(io, corpus, gpa, .unlimited);
         defer gpa.free(data);
+        try std.Io.Dir.cwd().createDirPath(io, dir);
         var it = std.mem.splitScalar(u8, data, '\n');
         var k: usize = 0;
         while (it.next()) |line| : (k += 1) {

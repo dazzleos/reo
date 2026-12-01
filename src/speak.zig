@@ -35,6 +35,29 @@ fn loadNext() void {
     t.embedded_list = @splat(0);
 }
 
+/// Write the phoneme list of every clause of `text`, after CalcLengths, in
+/// the "ph" line format of the C reference's .phl dumps (for debugging).
+pub fn dumpPhl(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList(u8)) !void {
+    try init();
+    front.textphon.begin(text);
+    var k: usize = 0;
+    while (true) : (k += 1) {
+        const c = front.textphon.nextClause();
+        const n = c.list.len;
+        setlengths.calcLengths(&st.translator, st.phoneme_list[0..], n);
+        var buf: [256]u8 = undefined;
+        try out.appendSlice(gpa, try std.fmt.bufPrint(&buf, "clause {d}\n", .{k}));
+        for (st.phoneme_list[0 .. n + 3], 0..) |p, ix| {
+            try out.appendSlice(gpa, try std.fmt.bufPrint(&buf, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
+                ix,       p.synthflags, p.phcode, p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
+                p.length, p.env,        p.type,   p.prepause,    p.amp,      p.newword,    p.pitch1,
+                p.pitch2, p.std_length, if (p.ph) |q| q.code else 0,
+            }));
+        }
+        if (front.textphon.eof()) break;
+    }
+}
+
 /// One espeak_Synth() call (speech.c Synthesize()): all clauses of `text`
 /// are synthesised and the PCM appended to `out`.
 pub fn synthText(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList(u8)) !void {

@@ -33,7 +33,6 @@ The quick brown fox, the lazy dog; jumped over: the moon.
 2x 3y 4th-floor 20-year-old 1990-2000 9am 5pm 10:30am
 ½ ¼ ¾ ² ³ ¹ ⁴ ₁ ₂
 Π π Σ σ Ω ω α β γ δ Δ λ μ
-Привет мир. 你好 世界. こんにちは. مرحبا. שלום.
 1 000 000 and 1 234 and 12 345 678
 No. 5, no. 7, #1, #42, 3rd place, the 4th of July, May 1st.
 $0.01 $0.99 $1.00 $100.00 $1,000,000.00
@@ -42,3 +41,10 @@ I have 2 cats, 3 dogs and 1 fish, 0 birds.
 4,294,967,295 and 18,446,744,073,709,551,615 and 999999999999
 1e10 1E-5 0x1F 0b1010 0o17
 1.5 million, 2.3 billion, 3 trillion, 4 thousand.
+I love 😀 and 👍🏽 and 🇬🇧 and 👩‍🔬 done
+hello😀world
+❤️ ☺ ✔ ⭐
+🏴󠁧󠁢󠁳󠁣󠁴󠁿 flag
+Καλημέρα κόσμε
+Привет мир. 你好 世界. こんにちは.
+שלום. ⠓⠑⠇⠇⠕
