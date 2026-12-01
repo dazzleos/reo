@@ -106,7 +106,7 @@ fn at(list: []const Phoneme, i: usize) *const Phoneme {
     return if (i < list.len) &list[i] else &zero_entry;
 }
 
-fn stressCondition(tr: ?*const translator.Translator, cur: *const Phoneme, next: ?*const Phoneme, condition: u32, control: u32) bool {
+fn stressCondition(tr: ?*translator.Translator, cur: *const Phoneme, next: ?*const Phoneme, condition: u32, control: u32) bool {
     const condition_level = [4]i32{ 1, 2, 4, 15 };
     var pl: *const Phoneme = undefined;
 
@@ -166,7 +166,7 @@ fn countVowelPosition(list: []const Phoneme, ix_in: usize) i32 {
     return count;
 }
 
-fn interpretCondition(tr: ?*const translator.Translator, control: u32, list: []Phoneme, ix_in: usize, p_prog_in: usize, worddata: ?*WordPhonemeData) bool {
+fn interpretCondition(tr: ?*translator.Translator, control: u32, list: []Phoneme, ix_in: usize, p_prog_in: usize, worddata: ?*WordPhonemeData) bool {
     // instruction: 2xxx, 3xxx
 
     // bits 8-10 = 0 to 5,  which phoneme, =6 the 'which' information is in the next instruction.
@@ -447,7 +447,7 @@ fn numInstnWords(prog: usize) usize {
 /// Interpret the program of the phoneme `list[ix]`; `list[0]` is plist_start.
 /// control: bit 0: PreVoicing, bit 8: change phoneme_table.
 /// list[ix].ph must be non-null.
-pub fn interpretPhoneme(tr: ?*const translator.Translator, control: u32, list: []Phoneme, ix: usize, phdata: *PhonemeData, worddata: ?*WordPhonemeData) void {
+pub fn interpretPhoneme(tr: ?*translator.Translator, control: u32, list: []Phoneme, ix: usize, phdata: *PhonemeData, worddata: ?*WordPhonemeData) void {
     const max_return = 10;
     var n_return: usize = 0;
     var return_addr: [max_return]usize = undefined; // return address stack

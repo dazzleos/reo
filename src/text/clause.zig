@@ -33,7 +33,7 @@ inline fn isRegionalIndicator(c: u21) bool {
 }
 
 /// towlower2(): lower case, with the dotless-i special case.
-fn towlower2(c: u21, tr: *const Translator) u21 {
+fn towlower2(c: u21, tr: *Translator) u21 {
     return translate_word.towlower2(c, tr);
 }
 
@@ -1598,7 +1598,7 @@ pub fn init() bool {
     tr.stress_lengths = .{ 140, 120, 190, 170, 0, 0, 255, 300 }; // stressLength
     tr.stress_amps = .{ 17, 16, 19, 19, 19, 19, 21, 19 }; // stressAmp
 
-    phoneme_list.initReplacePhonemes(); // replace 03 I i, replace 03 I2 i
+    phoneme_list.initReplacePhonemes(tr); // replace 03 I i, replace 03 I2 i
     translator.option_wordgap = 0;
     return true;
 }

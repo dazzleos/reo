@@ -4,8 +4,17 @@
 const std = @import("std");
 const types = @import("../text/types.zig");
 const translator = @import("../text/translator.zig");
+const Translator = translator.Translator;
 const phoneme_table = @import("table.zig");
 const program = @import("program.zig");
+
+/// This module's state, in the translator (`tr.phoneme_list`).
+pub const State = struct {
+    replace_phonemes: [max_replace_phonemes]ReplacePhoneme = undefined,
+    n_replace_phonemes: usize = 0,
+    /// third stage list (ph_list3 in MakePhonemeList)
+    ph_list3: [types.max_phoneme_list]Phoneme = @splat(.{}),
+};
 
 const Phoneme = types.Phoneme;
 const PhonemeDef = phoneme_table.PhonemeDef;
@@ -33,27 +42,22 @@ pub const ReplacePhoneme = struct {
 };
 
 pub const max_replace_phonemes = 60;
-pub var replace_phonemes: [max_replace_phonemes]ReplacePhoneme = undefined;
-pub var n_replace_phonemes: usize = 0;
 
 /// Set up the en-us voice's `replace 03 I i` and `replace 03 I2 i` lines.
 /// Call after the en-us phoneme table has been selected.
-pub fn initReplacePhonemes() void {
-    n_replace_phonemes = 0;
+pub fn initReplacePhonemes(tr: *Translator) void {
+    tr.phoneme_list.n_replace_phonemes = 0;
     const new_ph = phoneme_table.lookupPhonemeString("i");
     const olds = [2][]const u8{ "I", "I2" };
     for (olds) |name| {
         const old_ph = phoneme_table.lookupPhonemeString(name);
         if (old_ph == 0 or new_ph == 0) continue;
-        replace_phonemes[n_replace_phonemes] = .{ .old_ph = old_ph, .new_ph = new_ph, .type = 3 };
-        n_replace_phonemes += 1;
+        tr.phoneme_list.replace_phonemes[tr.phoneme_list.n_replace_phonemes] = .{ .old_ph = old_ph, .new_ph = new_ph, .type = 3 };
+        tr.phoneme_list.n_replace_phonemes += 1;
     }
 }
 
-/// third stage list (ph_list3 in MakePhonemeList)
-var ph_list3: [types.max_phoneme_list]Phoneme = @splat(.{});
-
-fn substitutePhonemes(plist_out: []Phoneme) usize {
+fn substitutePhonemes(tr: *Translator, plist_out: []Phoneme) usize {
     // Copy the phonemes list and perform any substitutions that are required for the
     // current voice
     var n_plist_out: usize = 0;
@@ -83,7 +87,7 @@ fn substitutePhonemes(plist_out: []Phoneme) usize {
                 word_end = true; // this phoneme is the end of a word
 
             // check whether a Voice has specified that we should replace this phoneme
-            for (replace_phonemes[0..n_replace_phonemes]) |rp| {
+            for (tr.phoneme_list.replace_phonemes[0..tr.phoneme_list.n_replace_phonemes]) |rp| {
                 if (plist2.phcode == rp.old_ph) {
                     const replace_flags = rp.type;
 
@@ -139,8 +143,8 @@ fn substitutePhonemes(plist_out: []Phoneme) usize {
     return n_plist_out;
 }
 
-fn reInterpretPhoneme(ph: *const PhonemeDef, ph2: *const PhonemeDef, ix: usize, tr: *const translator.Translator, phdata: *program.PhonemeData, worddata: *program.WordPhonemeData) void {
-    const plist3 = &ph_list3[ix];
+fn reInterpretPhoneme(ph: *const PhonemeDef, ph2: *const PhonemeDef, ix: usize, tr: *translator.Translator, phdata: *program.PhonemeData, worddata: *program.WordPhonemeData) void {
+    const plist3 = &tr.phoneme_list.ph_list3[ix];
     if (ph.type == .vowel) {
         plist3.synthflags |= types.sflag_syllable;
         if (ph2.type != .vowel)
@@ -151,10 +155,10 @@ fn reInterpretPhoneme(ph: *const PhonemeDef, ph2: *const PhonemeDef, ix: usize, 
 
     // re-interpret the changed phoneme
     // But it doesn't obey a second ChangePhoneme()
-    program.interpretPhoneme(tr, 0x100, &ph_list3, ix, phdata, worddata);
+    program.interpretPhoneme(tr, 0x100, &tr.phoneme_list.ph_list3, ix, phdata, worddata);
 }
 
-fn setRegressiveVoicing(regression: i32, tr: *const translator.Translator) void {
+fn setRegressiveVoicing(regression: i32, tr: *translator.Translator) void {
     // set consonant clusters to all voiced or all unvoiced
     // Regressive
     var stop_propagation = false;
@@ -233,7 +237,7 @@ fn setRegressiveVoicing(regression: i32, tr: *const translator.Translator) void 
     }
 }
 
-pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_sentence_in: bool) void {
+pub fn makePhonemeList(tr: *translator.Translator, post_pause: i32, start_sentence_in: bool) void {
     var start_sentence = start_sentence_in;
     var ix: usize = 0;
     var insert_ph: u8 = 0;
@@ -323,35 +327,35 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
     }
 
     phoneme_table.selectPhonemeTable(@intCast(tr.phoneme_tab_ix));
-    const n_ph_list3: isize = @as(isize, @intCast(substitutePhonemes(&ph_list3))) - 2;
+    const n_ph_list3: isize = @as(isize, @intCast(substitutePhonemes(tr, &tr.phoneme_list.ph_list3))) - 2;
 
     {
         var jj: isize = 0;
         while (jj < n_ph_list3 and ix < types.max_phoneme_list - 3) {
-            if (ph_list3[@intCast(jj)].sourceix != 0) {
+            if (tr.phoneme_list.ph_list3[@intCast(jj)].sourceix != 0) {
                 // start of a word
                 word_stress = 0;
 
                 // find the highest stress level in this word
                 var nextw: isize = jj;
                 while (nextw < n_ph_list3) {
-                    if (ph_list3[@intCast(nextw)].stresslevel > word_stress)
-                        word_stress = ph_list3[@intCast(nextw)].stresslevel;
+                    if (tr.phoneme_list.ph_list3[@intCast(nextw)].stresslevel > word_stress)
+                        word_stress = tr.phoneme_list.ph_list3[@intCast(nextw)].stresslevel;
 
                     nextw += 1;
-                    if (ph_list3[@intCast(nextw)].sourceix != 0)
+                    if (tr.phoneme_list.ph_list3[@intCast(nextw)].sourceix != 0)
                         break; // start of the next word
                 }
                 var k = jj;
                 while (k < nextw) : (k += 1)
-                    ph_list3[@intCast(k)].wordstress = word_stress;
+                    tr.phoneme_list.ph_list3[@intCast(k)].wordstress = word_stress;
                 jj = nextw;
             } else jj += 1;
         }
     }
 
     // transfer all the phonemes of the clause into phoneme_list
-    ph_list3[0].ph = phoneme_table.phoneme_tab[types.phon_pause];
+    tr.phoneme_list.ph_list3[0].ph = phoneme_table.phoneme_tab[types.phon_pause];
     var word_start: isize = 1;
 
     phoneme_table.selectPhonemeTable(@intCast(tr.phoneme_tab_ix));
@@ -364,7 +368,7 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
         var deleted = false;
         if (insert_ph != 0) {
             // we have a (linking) phoneme which we need to insert here
-            next = phoneme_table.phoneme_tab[ph_list3[p3].phcode]; // this phoneme, i.e. after the insert
+            next = phoneme_table.phoneme_tab[tr.phoneme_list.ph_list3[p3].phcode]; // this phoneme, i.e. after the insert
 
             // re-use the previous entry for the inserted phoneme.
             // That's OK because we don't look backwards from plist3   *** but CountVowelPosition() and isAfterStress does !!!
@@ -379,40 +383,40 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
                     word_start -= 1;
                 } else k = 2; // No more space, don't loose the start of word mark at ph_list2[word_start]
                 while (k <= j) : (k += 1)
-                    ph_list3[@intCast(k - 1)] = ph_list3[@intCast(k)];
+                    tr.phoneme_list.ph_list3[@intCast(k - 1)] = tr.phoneme_list.ph_list3[@intCast(k)];
             }
-            ph_list3[p3] = .{};
-            ph_list3[p3].phcode = insert_ph;
+            tr.phoneme_list.ph_list3[p3] = .{};
+            tr.phoneme_list.ph_list3[p3].phcode = insert_ph;
             ph = phoneme_table.phoneme_tab[insert_ph];
-            ph_list3[p3].ph = ph;
+            tr.phoneme_list.ph_list3[p3].ph = ph;
             insert_ph = 0;
             inserted = true; // don't insert the same phoneme repeatedly
         } else {
             // otherwise get the next phoneme from the list
-            if (ph_list3[p3].sourceix != 0)
+            if (tr.phoneme_list.ph_list3[p3].sourceix != 0)
                 word_start = j;
 
-            ph = phoneme_table.phoneme_tab[ph_list3[p3].phcode];
-            ph_list3[p3].ph = ph;
+            ph = phoneme_table.phoneme_tab[tr.phoneme_list.ph_list3[p3].phcode];
+            tr.phoneme_list.ph_list3[p3].ph = ph;
 
-            if (ph_list3[p3].phcode == types.phon_switch) {
+            if (tr.phoneme_list.ph_list3[p3].phcode == types.phon_switch) {
                 // change phoneme table
-                phoneme_table.selectPhonemeTable(ph_list3[p3].tone_ph);
+                phoneme_table.selectPhonemeTable(tr.phoneme_list.ph_list3[p3].tone_ph);
             }
-            next = phoneme_table.phoneme_tab[ph_list3[p3 + 1].phcode]; // the phoneme after this one
-            ph_list3[p3 + 1].ph = next;
+            next = phoneme_table.phoneme_tab[tr.phoneme_list.ph_list3[p3 + 1].phcode]; // the phoneme after this one
+            tr.phoneme_list.ph_list3[p3 + 1].ph = next;
         }
 
         var phv: *const PhonemeDef = ph orelse continue;
 
-        program.interpretPhoneme(tr, 0x100, &ph_list3, p3, &phdata, &worddata);
+        program.interpretPhoneme(tr, 0x100, &tr.phoneme_list.ph_list3, p3, &phdata, &worddata);
 
         var alternative: i32 = phdata.pd_param[program.pd_change_nextphoneme];
         if (alternative > 0) {
             const alt = phoneme_table.phoneme_tab[@intCast(alternative)];
-            ph_list3[p3 + 1].ph = alt;
-            ph_list3[p3 + 1].phcode = @intCast(alternative);
-            ph_list3[p3 + 1].type = if (alt) |a| a.type else .pause;
+            tr.phoneme_list.ph_list3[p3 + 1].ph = alt;
+            tr.phoneme_list.ph_list3[p3 + 1].phcode = @intCast(alternative);
+            tr.phoneme_list.ph_list3[p3 + 1].type = if (alt) |a| a.type else .pause;
             next = alt;
         }
 
@@ -421,10 +425,10 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
             // PROBLEM: if we insert a phoneme before a vowel then we loose the stress.
             const ph2 = phv;
 
-            insert_ph = ph_list3[p3].phcode;
+            insert_ph = tr.phoneme_list.ph_list3[p3].phcode;
             phv = phoneme_table.phoneme_tab[@intCast(alternative)].?;
-            ph_list3[p3].ph = phv;
-            ph_list3[p3].phcode = @intCast(alternative);
+            tr.phoneme_list.ph_list3[p3].ph = phv;
+            tr.phoneme_list.ph_list3[p3].phcode = @intCast(alternative);
 
             reInterpretPhoneme(phv, ph2, p3, tr, &phdata, &worddata);
         }
@@ -433,8 +437,8 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
         if (alternative > 0) {
             const ph2 = phv;
             phv = phoneme_table.phoneme_tab[@intCast(alternative)].?;
-            ph_list3[p3].ph = phv;
-            ph_list3[p3].phcode = @intCast(alternative);
+            tr.phoneme_list.ph_list3[p3].ph = phv;
+            tr.phoneme_list.ph_list3[p3].phcode = @intCast(alternative);
 
             if (alternative == 1)
                 deleted = true // NULL phoneme, discard
@@ -446,20 +450,20 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
         if (phv.type == .vowel and !deleted) {
             // Check for consecutive unstressed syllables, even across word boundaries.
             // Do this after changing phonemes according to stress level.
-            if (ph_list3[p3].stresslevel <= 1) {
+            if (tr.phoneme_list.ph_list3[p3].stresslevel <= 1) {
                 // an unstressed vowel
                 unstress_count += 1;
 
                 if ((tr.langopts.stress_flags & 0x08) != 0) {
                     // change sequences of consecutive unstressed vowels in unstressed words to diminished stress (TEST)
                     var p = p3 + 1;
-                    while (p < ph_list3.len and ph_list3[p].type != .pause) : (p += 1) {
-                        if (ph_list3[p].type == .vowel) {
-                            if (ph_list3[p].stresslevel <= 1) {
-                                if (ph_list3[p3].wordstress < 4)
-                                    ph_list3[p3].stresslevel = 0;
-                                if (ph_list3[p].wordstress < 4)
-                                    ph_list3[p].stresslevel = 0;
+                    while (p < tr.phoneme_list.ph_list3.len and tr.phoneme_list.ph_list3[p].type != .pause) : (p += 1) {
+                        if (tr.phoneme_list.ph_list3[p].type == .vowel) {
+                            if (tr.phoneme_list.ph_list3[p].stresslevel <= 1) {
+                                if (tr.phoneme_list.ph_list3[p3].wordstress < 4)
+                                    tr.phoneme_list.ph_list3[p3].stresslevel = 0;
+                                if (tr.phoneme_list.ph_list3[p].wordstress < 4)
+                                    tr.phoneme_list.ph_list3[p].stresslevel = 0;
                             }
                             break;
                         }
@@ -468,10 +472,10 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
                     if (unstress_count > 1 and (unstress_count & 1) == 0) {
                         // in a sequence of unstressed syllables, reduce alternate syllables to 'diminished'
                         // stress.  But not for the last phoneme of a stressed word
-                        if ((tr.langopts.stress_flags & types.s_no_dim) != 0 or (word_stress > 3 and ph_list3[p3 + 1].sourceix != 0)) {
+                        if ((tr.langopts.stress_flags & types.s_no_dim) != 0 or (word_stress > 3 and tr.phoneme_list.ph_list3[p3 + 1].sourceix != 0)) {
                             // An unstressed final vowel of a stressed word
                             unstress_count = 1; // try again for next syllable
-                        } else ph_list3[p3].stresslevel = 0; // change stress to 'diminished'
+                        } else tr.phoneme_list.ph_list3[p3].stresslevel = 0; // change stress to 'diminished'
                     }
                 }
             } else unstress_count = 0;
@@ -480,7 +484,7 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
         // next phoneme type (the C code dereferences next unconditionally)
         const next_type: ?types.PhonemeType = if (next) |n| n.type else null;
 
-        if ((ph_list3[p3 + 1].synthflags & types.sflag_lengthen) != 0) {
+        if ((tr.phoneme_list.ph_list3[p3 + 1].synthflags & types.sflag_lengthen) != 0) {
             // strchr(types_double, next->type), where the list's terminating 0
             // also matches a pause
             const is_double = if (next_type) |t| switch (t) {
@@ -491,11 +495,11 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
                 // lengthen this consonant by doubling it
                 // BUT, can't insert a phoneme at position plist3[0] because it crashes PrevPh()
                 insert_ph = next.?.code;
-                ph_list3[p3 + 1].synthflags ^= types.sflag_lengthen;
+                tr.phoneme_list.ph_list3[p3 + 1].synthflags ^= types.sflag_lengthen;
             }
         }
 
-        if (ph_list3[p3 + 1].sourceix != 0) {
+        if (tr.phoneme_list.ph_list3[p3 + 1].sourceix != 0) {
             if (tr.langopts.vowel_pause != 0 and phv.type != .pause) {
                 if (phv.type != .vowel and (tr.langopts.vowel_pause & 0x200) != 0) {
                     // add a pause after a word which ends in a consonant
@@ -521,7 +525,7 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
                             insert_ph = types.phon_pause_vshort;
                     }
 
-                    if (ph_list3[p3 + 1].stresslevel >= 4 and (tr.langopts.vowel_pause & 0x100) != 0) {
+                    if (tr.phoneme_list.ph_list3[p3 + 1].stresslevel >= 4 and (tr.langopts.vowel_pause & 0x100) != 0) {
                         // pause before a words which starts with a stressed vowel
                         insert_ph = types.phon_pause_short;
                     }
@@ -541,13 +545,13 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
             }
         }
 
-        ph_list3[p3 + 2].ph = phoneme_table.phoneme_tab[ph_list3[p3 + 2].phcode];
+        tr.phoneme_list.ph_list3[p3 + 2].ph = phoneme_table.phoneme_tab[tr.phoneme_list.ph_list3[p3 + 2].phcode];
 
         if (insert_ph == 0 and phdata.pd_param[program.pd_appendphoneme] != 0)
             insert_ph = @intCast(phdata.pd_param[program.pd_appendphoneme]);
 
         if (!deleted) {
-            const plist3 = &ph_list3[p3];
+            const plist3 = &tr.phoneme_list.ph_list3[p3];
             phlist[ix] = .{};
             phlist[ix].ph = phv;
             phlist[ix].type = phv.type;
@@ -579,7 +583,7 @@ pub fn makePhonemeList(tr: *const translator.Translator, post_pause: i32, start_
             } else phlist[ix].newword = 0;
 
             phlist[ix].length = @bitCast(phdata.pd_param[program.i_set_length] *% 2);
-            if (phv.code == types.phon_pause_long and translator.option_wordgap > 0 and ph_list3[p3 + 1].sourceix != 0) {
+            if (phv.code == types.phon_pause_long and translator.option_wordgap > 0 and tr.phoneme_list.ph_list3[p3 + 1].sourceix != 0) {
                 phlist[ix].ph = phoneme_table.phoneme_tab[types.phon_pause_short];
                 phlist[ix].length = @bitCast(translator.option_wordgap *% 14); // 10mS per unit at the default speed
             }

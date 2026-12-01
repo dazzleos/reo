@@ -11,6 +11,7 @@
 const types = @import("types.zig");
 
 pub const Translator = struct {
+    phoneme_list: @import("../phonemes/list.zig").State = .{},
     intonation: @import("../phonemes/intonation.zig").State = .{},
     dictionary: @import("dictionary.zig").State = .{},
     word: @import("word.zig").State = .{},
@@ -90,7 +91,7 @@ pub const Translator = struct {
     clause_end: usize = 0,
 
     /// C's `word_end < translator->clause_end`
-    pub fn beforeClauseEnd(tr: *const Translator, p: [*]const u8) bool {
+    pub fn beforeClauseEnd(tr: *Translator, p: [*]const u8) bool {
         const off = @intFromPtr(p) -% @intFromPtr(tr.clause_buf.ptr);
         return off >= tr.clause_buf.len or off < tr.clause_end;
     }

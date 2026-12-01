@@ -39,7 +39,7 @@ pub fn isEmojiTag(c: u21) bool {
 }
 
 /// Lower case, with the Turkish-style dotless i handling.
-pub fn towlower2(c: u21, tr: *const Translator) u21 {
+pub fn towlower2(c: u21, tr: *Translator) u21 {
     if (c == 'I' and tr.langopts.dotless_i != 0) return 0x131;
     return chars.towlower(c);
 }
