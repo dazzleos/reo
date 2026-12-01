@@ -645,7 +645,7 @@ pub fn IsSuperscript(letter: i32) i32 {
 }
 
 /// Individual letter names, reduce the stress of some.
-pub fn SetSpellingStress(tr: *Translator, phonemes: [*]u8, control: i32, n_chars: i32) void {
+pub fn SetSpellingStress(tr: *Translator, phonemes: []u8, control: i32, n_chars: i32) void {
     var n_stress: i32 = 0;
     var prev: u32 = 0;
     var buf: [defs.N_WORD_PHONEMES]u8 = @splat(0);

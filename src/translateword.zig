@@ -60,7 +60,7 @@ inline fn prevByte(p: [*]u8) *u8 {
     return &(p - 1)[0];
 }
 
-fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: [*]u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) bool {
+fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) bool {
     var cp: CP = wp.*;
     const r = dict.LookupDictList(tr, &cp, ph_out, flags, end_flags, wtab, wtab_remaining);
     wp.* = @constCast(cp);
@@ -774,16 +774,16 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     }
 
     if ((tr.langopts.param[defs.LOPT_ALT] & 2) != 0 and (dictionary_flags[0] & (defs.FLAG_ALT_TRANS | defs.FLAG_ALT2_TRANS)) != 0)
-        ApplySpecialAttribute2(tr, word_phonemes.ptr, dictionary_flags[0]);
+        ApplySpecialAttribute2(tr, word_phonemes, dictionary_flags[0]);
 
     dictionary_flags[0] |= was_unpronouncable;
     @memcpy(word_start[0..word_copy_length], word_copy2[0..word_copy_length]);
     return dictionary_flags[0];
 }
 
-pub fn ApplySpecialAttribute2(tr: *Translator, phonemes: [*]u8, dict_flags: u32) void {
+pub fn ApplySpecialAttribute2(tr: *Translator, phonemes: []u8, dict_flags: u32) void {
     // apply after the translation is complete
-    const len = util.strlen(phonemes);
+    const len = cstr.len(phonemes);
 
     if ((tr.langopts.param[defs.LOPT_ALT] & 2) != 0) {
         var ix: usize = 0;
@@ -877,7 +877,7 @@ fn SpeakIndividualLetters(tr: *Translator, word_in: CP, phonemes: []u8, spell_wo
             return null;
         }
     }
-    numbers.SetSpellingStress(tr, phonemes.ptr, spell_word, posn);
+    numbers.SetSpellingStress(tr, phonemes, spell_word, posn);
     return word;
 }
 
@@ -891,7 +891,7 @@ pub fn SpellForeignWord(tr: *Translator, word_in: CP, phonemes: []u8) void {
         word += TranslateLetter(tr, word, phonemes, 8 | @as(i32, @intFromBool(posn > 0)));
         posn += 1;
     }
-    numbers.SetSpellingStress(tr, phonemes.ptr, 0, posn);
+    numbers.SetSpellingStress(tr, phonemes, 0, posn);
 }
 
 const hex_letters = [6][:0]const u8{ "'e:j", "b'i:", "s'i:", "d'i:", "'i:", "'ef" };
@@ -1035,7 +1035,7 @@ pub fn TranslateLetter(tr: *Translator, word: CP, phonemes: []u8, control: i32) 
                 numbers.LookupLetter(tr, hc, 0, out, 1);
                 if ((out[0] == 0 or out[0] == defs.phonSWITCH) and hc >= 'a') {
                     // This language has no translation for 'a' to 'f', speak English names using base phonemes
-                    _ = dict.EncodePhonemes(hex_letters[hc - 'a'].ptr, out.ptr, null);
+                    _ = dict.EncodePhonemes(hex_letters[hc - 'a'].ptr, out, null);
                 }
             }
             cstr.cat(&ph_buf, &pause_string);

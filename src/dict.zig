@@ -203,9 +203,9 @@ pub fn HashDictionary(string: CP) i32 {
 /// Translate a phoneme string from ascii mnemonics to internal phoneme numbers,
 /// from 'p' up to next blank.  Returns advanced 'p'.
 /// outptr contains encoded phonemes, unrecognized phoneme stops the encoding.
-pub fn EncodePhonemes(p_in: CP, outptr_in: [*]u8, bad_phoneme: ?*i32) CP {
+pub fn EncodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
     var p = p_in;
-    var outptr = outptr_in;
+    var o: usize = 0;
     if (bad_phoneme) |b| b.* = 0;
 
     // skip initial blanks
@@ -251,31 +251,31 @@ pub fn EncodePhonemes(p_in: CP, outptr_in: [*]u8, bad_phoneme: ?*i32) CP {
 
         if (max <= 0) max = 1;
         p += @as(usize, @intCast(max));
-        outptr[0] = max_ph;
-        outptr += 1;
+        out[o] = max_ph;
+        o += 1;
 
         if (max_ph == defs.phonSWITCH) {
             // Switch Language: this phoneme is followed by a text string
-            const p_lang = outptr;
+            const lang_start = o;
             while (!util.isSpaceAscii(p[0]) and p[0] != 0) {
-                outptr[0] = std.ascii.toLower(p[0]);
-                outptr += 1;
+                out[o] = std.ascii.toLower(p[0]);
+                o += 1;
                 p += 1;
             }
-            outptr[0] = 0;
+            out[o] = 0;
             if (p[0] == 0) {
-                if (std.mem.eql(u8, std.mem.sliceTo(p_lang[0..64], 0), "en")) {
-                    p_lang[0] = 0; // don't need the default voice, it's assumed by default
+                if (std.mem.eql(u8, std.mem.sliceTo(out[lang_start..], 0), "en")) {
+                    out[lang_start] = 0; // don't need the default voice, it's assumed by default
                     return p;
                 }
             } else {
-                outptr[0] = '|'; // more phonemes follow, terminate language string with separator
-                outptr += 1;
+                out[o] = '|'; // more phonemes follow, terminate language string with separator
+                o += 1;
             }
         }
     }
     // terminate the encoded string
-    outptr[0] = 0;
+    out[o] = 0;
     return p;
 }
 
@@ -1975,7 +1975,7 @@ pub fn TransposeAlphabet(tr: *Translator, text: [*]u8) usize {
     return util.strlen(text);
 }
 
-fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: [*]u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
+fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
     var condition_failed = false;
     var wflags: u32 = 0;
 
@@ -2027,7 +2027,7 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: [*]u8, flags: *[2
             phonetic[0] = 0;
         } else {
             const ph = cstr.span(p);
-            cstr.copy(phonetic[0..defs.N_PHONEME_BYTES], ph);
+            cstr.copy(phonetic[0..@min(defs.N_PHONEME_BYTES, phonetic.len)], ph);
             phoneme_len = ph.len;
             p += phoneme_len + 1;
         }
@@ -2190,7 +2190,7 @@ var word_replacement: [defs.N_WORD_BYTES]u8 = @splat(0);
 /// Returns phonetic data in 'phonetic' and bits in 'flags'
 ///
 /// end_flags:  indicates if a suffix has been removed
-pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: [*]u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) i32 {
+pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) i32 {
     var length: usize = 0;
     var word: [defs.N_WORD_BYTES]u8 = @splat(0);
     var word1: CP = wordptr.*;
@@ -2244,11 +2244,11 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: [*]u8, flags: *[2]u
 
     if ((flags[0] & defs.FLAG_MAX3) != 0) {
         const repeat = std.mem.sliceTo(&tr.phonemes_repeat, 0);
-        if (std.mem.eql(u8, std.mem.sliceTo(ph_out[0..defs.N_PHONEME_BYTES], 0), repeat)) {
+        if (std.mem.eql(u8, std.mem.sliceTo(ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)], 0), repeat)) {
             tr.phonemes_repeat_count += 1;
             if (tr.phonemes_repeat_count > 3) ph_out[0] = 0;
         } else {
-            const s = std.mem.sliceTo(ph_out[0..defs.N_PHONEME_BYTES], 0);
+            const s = std.mem.sliceTo(ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)], 0);
             const n = @min(s.len, tr.phonemes_repeat.len - 1);
             @memcpy(tr.phonemes_repeat[0..n], s[0..n]);
             tr.phonemes_repeat[n] = 0;
@@ -2261,7 +2261,7 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: [*]u8, flags: *[2]u
         var w2: CP = &word;
         if (w2[0] == '_') w2 += 1;
         const len = util.utf8_in(&letter, w2);
-        numbers.LookupAccentedLetter(tr, uw(letter), ph_out[0..defs.N_PHONEME_BYTES]);
+        numbers.LookupAccentedLetter(tr, uw(letter), ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)]);
         found = w2 + len;
     }
 
@@ -2291,7 +2291,7 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: [*]u8, flags: *[2]u
                 // only use replacement text if this is the original word, not if a prefix or suffix has been removed
                 word_replacement[0] = 0;
                 word_replacement[1] = ' ';
-                const s = std.mem.sliceTo(ph_out[0..defs.N_PHONEME_BYTES], 0);
+                const s = std.mem.sliceTo(ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)], 0);
                 const n = @min(s.len, word_replacement.len - 4);
                 @memcpy(word_replacement[2..][0..n], s[0..n]);
                 word_replacement[2 + n] = ' ';
