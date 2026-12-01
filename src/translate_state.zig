@@ -50,7 +50,7 @@ pub const Translator = struct {
     dict_hashtab: [defs.N_HASH_DICT]?[*]const u8 = @splat(null),
     letterGroups: [defs.N_LETTER_GROUPS]?[*]const u8 = @splat(null),
 
-    // groups1 and groups2 point into `data`, set up by InitGroups()
+    // groups1 and groups2 point into `data`, set up by initGroups()
     // the two-letter rules for each letter must be consecutive in the language_rules source
     groups1: [256]?[*]const u8 = @splat(null),
     groups3: [128]?[*]const u8 = @splat(null),

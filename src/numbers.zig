@@ -404,24 +404,24 @@ comptime {
     std.debug.assert(letter_accents_250.len == 89);
 }
 
-fn LookupLetter2(tr: *Translator, letter: u32, ph_buf: []u8) i32 {
+fn lookupLetter2(tr: *Translator, letter: u32, ph_buf: []u8) i32 {
     var single_letter: [10]u8 = @splat(0);
 
     single_letter[0] = 0;
     single_letter[1] = '_';
-    const len = util.utf8_out(letter, single_letter[2..].ptr);
+    const len = util.utf8Out(letter, single_letter[2..].ptr);
     single_letter[len + 2] = ' ';
     single_letter[len + 3] = 0;
 
-    if (dict.Lookup(tr, single_letter[1..].ptr, ph_buf) == 0) {
+    if (dict.lookup(tr, single_letter[1..].ptr, ph_buf) == 0) {
         single_letter[1] = ' ';
-        if (dict.Lookup(tr, single_letter[2..].ptr, ph_buf) == 0)
-            _ = dict.TranslateRules(tr, single_letter[2..].ptr, ph_buf[0..20], null, 0, null);
+        if (dict.lookup(tr, single_letter[2..].ptr, ph_buf) == 0)
+            _ = dict.translateRules(tr, single_letter[2..].ptr, ph_buf[0..20], null, 0, null);
     }
     return ph_buf[0];
 }
 
-pub fn LookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
+pub fn lookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
     // lookup the character in the accents table
     var accent_data: u32 = 0;
     var accent1: u32 = 0;
@@ -464,12 +464,12 @@ pub fn LookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
 
     var out: []u8 = ph_buf;
 
-    const flags1 = dict.Lookup(tr, accents_tab[accent1].name.ptr, &ph_accent1);
+    const flags1 = dict.lookup(tr, accents_tab[accent1].name.ptr, &ph_accent1);
     if (flags1 == 0) return;
-    if (LookupLetter2(tr, basic_letter, &ph_letter1) == 0) return;
+    if (lookupLetter2(tr, basic_letter, &ph_letter1) == 0) return;
 
     if (accent2 != 0) {
-        const flags2 = dict.Lookup(tr, accents_tab[accent2].name.ptr, &ph_accent2);
+        const flags2 = dict.lookup(tr, accents_tab[accent2].name.ptr, &ph_accent2);
         if ((flags2 & defs.FLAG_ACCENT_BEFORE) != 0) {
             cstr.copy(out, cstr.span(&ph_accent2));
             const used = cstr.len(out);
@@ -479,7 +479,7 @@ pub fn LookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
     }
     if (letter2 != 0) {
         // ligature
-        _ = LookupLetter2(tr, letter2, &ph_letter2);
+        _ = lookupLetter2(tr, letter2, &ph_letter2);
         var o = cstr.Builder{ .buf = out };
         o.str(cstr.span(&ph_accent1));
         o.chr(defs.phonPAUSE_VSHORT);
@@ -511,22 +511,22 @@ pub fn LookupAccentedLetter(tr: *Translator, letter: u32, ph_buf: []u8) void {
 }
 
 /// control, bit 0:  not the first letter of a word
-pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: []u8, control: i32) void {
+pub fn lookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: []u8, control: i32) void {
     var next_byte = next_byte_in;
     var single_letter: [10]u8 = @splat(0);
     var dict_flags: [2]u32 = .{ 0, 0 };
     var ph_buf3: [defs.N_PHONEME_BYTES]u8 = @splat(0);
 
     ph_buf1[0] = 0;
-    const len = util.utf8_out(letter, single_letter[2..].ptr);
+    const len = util.utf8Out(letter, single_letter[2..].ptr);
     single_letter[len + 2] = ' ';
 
     if (next_byte == -1) {
         // speaking normal text, not individual characters
-        if (dict.Lookup(tr, single_letter[2..].ptr, ph_buf1) != 0) return;
+        if (dict.lookup(tr, single_letter[2..].ptr, ph_buf1) != 0) return;
 
         single_letter[1] = '_';
-        if (dict.Lookup(tr, single_letter[1..].ptr, &ph_buf3) != 0) return; // the character is specified as _* so ignore it when speaking normal text
+        if (dict.lookup(tr, single_letter[1..].ptr, &ph_buf3) != 0) return; // the character is specified as _* so ignore it when speaking normal text
 
         // (English only: we are already using English, there is no other translator to try)
         return;
@@ -535,7 +535,7 @@ pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: []
     if (letter <= 32 or util.iswspace(letter)) {
         // lookup space as _#32 etc.
         _ = cstr.print(single_letter[1..], "_#{d} ", .{letter}).ptr;
-        _ = dict.Lookup(tr, single_letter[1..].ptr, ph_buf1);
+        _ = dict.lookup(tr, single_letter[1..].ptr, ph_buf1);
         return;
     }
 
@@ -547,20 +547,20 @@ pub fn LookupLetter(tr: *Translator, letter: u32, next_byte_in: i32, ph_buf1: []
     // if the $accent flag is set for this letter, use the accents table (below)
     dict_flags[1] = 0;
 
-    if (dict.Lookup(tr, single_letter[1..].ptr, &ph_buf3) == 0) {
+    if (dict.lookup(tr, single_letter[1..].ptr, &ph_buf3) == 0) {
         single_letter[1] = ' ';
-        if (dict.Lookup(tr, single_letter[2..].ptr, &ph_buf3) == 0)
-            _ = dict.TranslateRules(tr, single_letter[2..].ptr, &ph_buf3, null, defs.FLAG_NO_TRACE, null);
+        if (dict.lookup(tr, single_letter[2..].ptr, &ph_buf3) == 0)
+            _ = dict.translateRules(tr, single_letter[2..].ptr, &ph_buf3, null, defs.FLAG_NO_TRACE, null);
     }
 
-    if (ph_buf3[0] == 0) LookupAccentedLetter(tr, letter, &ph_buf3);
+    if (ph_buf3[0] == 0) lookupAccentedLetter(tr, letter, &ph_buf3);
 
     cstr.copy(ph_buf1, cstr.span(&ph_buf3));
     if (ph_buf1[0] == 0 or ph_buf1[0] == defs.phonSWITCH) return;
 
     dict_flags[0] = 0;
     dict_flags[1] = 0;
-    dict.SetWordStress(tr, ph_buf1, &dict_flags[0], -1, control & 1);
+    dict.setWordStress(tr, ph_buf1, &dict_flags[0], -1, control & 1);
 }
 
 const L_SUB: u16 = 0x4000; // subscript
@@ -634,7 +634,7 @@ const derived_letters = [_]u16{
 };
 
 /// is this a subscript or superscript letter ?
-pub fn IsSuperscript(letter: i32) i32 {
+pub fn isSuperscript(letter: i32) i32 {
     var ix: usize = 0;
     while (derived_letters[ix] != 0) : (ix += 2) {
         const c: i32 = derived_letters[ix];
@@ -645,7 +645,7 @@ pub fn IsSuperscript(letter: i32) i32 {
 }
 
 /// Individual letter names, reduce the stress of some.
-pub fn SetSpellingStress(tr: *Translator, phonemes: []u8, control: i32, n_chars: i32) void {
+pub fn setSpellingStress(tr: *Translator, phonemes: []u8, control: i32, n_chars: i32) void {
     var n_stress: i32 = 0;
     var prev: u32 = 0;
     var buf: [defs.N_WORD_PHONEMES]u8 = @splat(0);
@@ -703,7 +703,7 @@ pub fn SetSpellingStress(tr: *Translator, phonemes: []u8, control: i32, n_chars:
 /// State carried from one call to the next.
 const State = struct {
     n_digit_lookup: i32 = 0,
-    /// pronunciation of the last 1 or 2 digits found by LookupDictList (the C
+    /// pronunciation of the last 1 or 2 digits found by lookupDictList (the C
     /// code points `digit_lookup` at a stack buffer in TranslateNumber_1)
     digit_lookup_buf: [defs.N_PHONEME_BYTES]u8 = @splat(0),
     speak_missing_thousands: i32 = 0,
@@ -716,7 +716,7 @@ var g: State = .{};
 
 /// Is the number followed by a dot which marks it as an ordinal?
 /// (lang=hu specific handling is omitted)
-fn CheckDotOrdinal(tr: *Translator, word_end: [*]u8, wtab: [*]defs.WordTab, wtab_remaining: i32, roman: bool) i32 {
+fn checkDotOrdinal(tr: *Translator, word_end: [*]u8, wtab: [*]defs.WordTab, wtab_remaining: i32, roman: bool) i32 {
     var ordinal: i32 = 0;
     var c2: i32 = 0;
     var next_wtab_flags: u32 = 0;
@@ -726,12 +726,12 @@ fn CheckDotOrdinal(tr: *Translator, word_end: [*]u8, wtab: [*]defs.WordTab, wtab
     if ((tr.langopts.numbers & defs.NUM_ORDINAL_DOT) != 0 and (word_end[0] == '.' or (wtab[0].flags & defs.FLAG_HAS_DOT) != 0) and (next_wtab_flags & defs.FLAG_NOSPACE) == 0) {
         if (roman or (next_wtab_flags & defs.FLAG_FIRST_UPPER) == 0) {
             if (word_end[0] == '.') {
-                _ = util.utf8_in(&c2, word_end + 2);
+                _ = util.utf8In(&c2, word_end + 2);
             } else {
-                _ = util.utf8_in(&c2, word_end);
+                _ = util.utf8In(&c2, word_end);
             }
 
-            if (word_end[0] != 0 and word_end[1] != 0 and (c2 == 0 or (wtab[0].flags & defs.FLAG_COMMA_AFTER) != 0 or util.IsAlpha(uw(c2)))) {
+            if (word_end[0] != 0 and word_end[1] != 0 and (c2 == 0 or (wtab[0].flags & defs.FLAG_COMMA_AFTER) != 0 or util.isAlpha(uw(c2)))) {
                 // ordinal number is indicated by dot after the number
                 // but not if the next word starts with an upper-case letter
                 // (c2 == 0) is for cases such as, "2.,"
@@ -749,7 +749,7 @@ const roman_values = [_]i32{ 1, 10, 100, 1000, 5, 50, 500 };
 /// Speak a word consisting of Roman numerals as a number.
 /// `word` must have two readable characters before it.
 /// Returns 1 if it was translated, in which case `ph_out` holds the phonemes.
-pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.WordTab, wtab_remaining: i32) i32 {
+pub fn translateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.WordTab, wtab_remaining: i32) i32 {
     var acc: i32 = 0;
     var prev: i32 = 0;
     var subtract: i32 = 0x7fff;
@@ -760,7 +760,7 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
 
     ph_out[0] = 0;
 
-    if (((tr.langopts.numbers & defs.NUM_ROMAN_CAPITALS) != 0 and (wtab[0].flags & defs.FLAG_ALL_UPPER) == 0) or util.IsDigit09(at(word, -2)))
+    if (((tr.langopts.numbers & defs.NUM_ROMAN_CAPITALS) != 0 and (wtab[0].flags & defs.FLAG_ALL_UPPER) == 0) or util.isDigit09(at(word, -2)))
         return 0; // not '2xx'
 
     if (word[1] == ' ') {
@@ -797,14 +797,14 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
         prev = value;
     }
 
-    if (util.IsDigit09(w[0])) return 0; // e.g. 'xx2'
+    if (util.isDigit09(w[0])) return 0; // e.g. 'xx2'
 
     acc += prev;
     if (acc < tr.langopts.min_roman) return 0;
 
     if (acc > tr.langopts.max_roman) return 0;
 
-    _ = dict.Lookup(tr, "_roman", &ph_roman); // precede by "roman" if _rom is defined in *_list
+    _ = dict.lookup(tr, "_roman", &ph_roman); // precede by "roman" if _rom is defined in *_list
     const roman_len = cstr.len(&ph_roman);
     var p_off: usize = 0;
     var out_size = ph_out.len;
@@ -825,7 +825,7 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
         return 0;
     }
 
-    if (CheckDotOrdinal(tr, w, wtab, wtab_remaining, true) != 0)
+    if (checkDotOrdinal(tr, w, wtab, wtab_remaining, true) != 0)
         wtab[0].flags |= defs.FLAG_ORDINAL;
 
     if ((tr.langopts.numbers & defs.NUM_ROMAN_ORDINAL) != 0)
@@ -834,7 +834,7 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
     _ = word_start;
     tr.prev_dict_flags[0] = 0;
     tr.prev_dict_flags[1] = 0;
-    _ = TranslateNumber(tr, number_chars[3..].ptr, ph_out[p_off..@max(out_size, p_off)], &flags, wtab, wtab_remaining, 0);
+    _ = translateNumber(tr, number_chars[3..].ptr, ph_out[p_off..@max(out_size, p_off)], &flags, wtab, wtab_remaining, 0);
 
     if ((tr.langopts.numbers & defs.NUM_ROMAN_AFTER) != 0)
         cstr.cat(ph_out, cstr.span(&ph_roman));
@@ -843,73 +843,73 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
 }
 
 /// returns M, or perhaps MA or MB for some cases (English: always "0M")
-fn M_Variant(value: i32) []const u8 {
+fn mVariant(value: i32) []const u8 {
     _ = value;
     return "0M";
 }
 
 /// thousands_exact:  bit 0  no hundreds,tens,or units,  bit 1  ordinal number
-fn LookupThousands(tr: *Translator, value: i32, thousandplex: i32, thousands_exact: i32, ph_out: []u8) i32 {
+fn lookupThousands(tr: *Translator, value: i32, thousandplex: i32, thousands_exact: i32, ph_out: []u8) i32 {
     var found = false;
     var found_value = false;
     var string: [26]u8 = @splat(0);
     var ph_of: [12]u8 = @splat(0);
     var ph_thousands: [defs.N_PHONEME_BYTES]u8 = @splat(0);
     var ph_buf: [defs.N_PHONEME_BYTES]u8 = @splat(0);
-    const mv = M_Variant(value);
+    const mv = mVariant(value);
 
     // first look for a match with the exact value of thousands
     if (value > 0) {
         if ((thousands_exact & 1) != 0) {
             if ((thousands_exact & 2) != 0) {
                 // ordinal number
-                found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M{d}o", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
+                found_value = dict.lookup(tr, cstr.print(&string, "_{d}M{d}o", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
             }
             if (!found_value and (g.number_control & 1) != 0) {
                 // look for the 'e' variant
-                found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M{d}e", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
+                found_value = dict.lookup(tr, cstr.print(&string, "_{d}M{d}e", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
             }
             if (!found_value) {
                 // is there a different pronunciation if there are no hundreds,tens,or units ? (LANG=ta)
-                found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M{d}x", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
+                found_value = dict.lookup(tr, cstr.print(&string, "_{d}M{d}x", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
             }
         }
         if (!found_value) {
-            found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M{d}", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
+            found_value = dict.lookup(tr, cstr.print(&string, "_{d}M{d}", .{ value, thousandplex }).ptr, &ph_thousands) != 0;
         }
     }
 
     if (!found_value) {
-        if (@rem(value, 100) >= 20) _ = dict.Lookup(tr, "_0of", &ph_of);
+        if (@rem(value, 100) >= 20) _ = dict.lookup(tr, "_0of", &ph_of);
 
         found = false;
         if ((thousands_exact & 1) != 0) {
             if ((thousands_exact & 2) != 0) {
                 // ordinal number
-                found = dict.Lookup(tr, cstr.print(&string, "_{s}{d}o", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
+                found = dict.lookup(tr, cstr.print(&string, "_{s}{d}o", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
             }
             if (!found and (g.number_control & 1) != 0) {
                 // look for the 'e' variant
-                found = dict.Lookup(tr, cstr.print(&string, "_{s}{d}e", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
+                found = dict.lookup(tr, cstr.print(&string, "_{s}{d}e", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
             }
             if (!found) {
                 // is there a different pronunciation if there are no hundreds,tens,or units ?
-                found = dict.Lookup(tr, cstr.print(&string, "_{s}{d}x", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
+                found = dict.lookup(tr, cstr.print(&string, "_{s}{d}x", .{ mv, thousandplex }).ptr, &ph_thousands) != 0;
             }
         }
         if (!found) {
-            if (dict.Lookup(tr, cstr.print(&string, "_{s}{d}", .{ mv, thousandplex }).ptr, &ph_thousands) == 0) {
+            if (dict.lookup(tr, cstr.print(&string, "_{s}{d}", .{ mv, thousandplex }).ptr, &ph_thousands) == 0) {
                 if (thousandplex > 3) {
-                    if (dict.Lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex - 1}).ptr, &ph_buf) == 0) {
+                    if (dict.lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex - 1}).ptr, &ph_buf) == 0) {
                         // say "millions" if this name is not available and neither is the next lower
-                        _ = dict.Lookup(tr, "_0M2", &ph_thousands);
+                        _ = dict.lookup(tr, "_0M2", &ph_thousands);
                         g.speak_missing_thousands = 3;
                     }
                 }
                 if (ph_thousands[0] == 0) {
                     // repeat "thousand" if higher order names are not available
-                    found_value = dict.Lookup(tr, cstr.print(&string, "_{d}M1", .{value}).ptr, &ph_thousands) != 0;
-                    if (!found_value) _ = dict.Lookup(tr, "_0M1", &ph_thousands);
+                    found_value = dict.lookup(tr, cstr.print(&string, "_{d}M1", .{value}).ptr, &ph_thousands) != 0;
+                    if (!found_value) _ = dict.lookup(tr, "_0M1", &ph_thousands);
                     g.speak_missing_thousands = 2;
                 }
             }
@@ -935,7 +935,7 @@ fn LookupThousands(tr: *Translator, value: i32, thousandplex: i32, thousands_exa
 /// control bit 5: variant of ordinal number (lang=hu)
 ///         bit 8   followed by decimal fraction
 ///         bit 9: use #f form for both tens and units (lang=ml)
-fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_out: []u8) i32 {
+fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_out: []u8) i32 {
     var units = @rem(value, 10);
     const tens = @divTrunc(value, 10);
 
@@ -961,22 +961,22 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
             // is there a special pronunciation for this 2-digit number
             if ((control & 8) != 0) {
                 // is there a feminine or thousands-variant form?
-                found = dict.Lookup(tr, cstr.print(&string, "_{d}fx", .{value}).ptr, &ph_digits) != 0;
+                found = dict.lookup(tr, cstr.print(&string, "_{d}fx", .{value}).ptr, &ph_digits) != 0;
                 if (!found) {
-                    found = dict.Lookup(tr, cstr.print(&string, "_{d}f", .{value}).ptr, &ph_digits) != 0;
+                    found = dict.lookup(tr, cstr.print(&string, "_{d}f", .{value}).ptr, &ph_digits) != 0;
                 }
             } else if (is_ordinal) {
                 cstr.copy(&ph_ordinal, cstr.span(&g.ph_ordinal2));
 
                 if ((control & 4) != 0) {
-                    found = dict.Lookup(tr, cstr.print(&string, "_{d}{c}x", .{ value, ord_type }).ptr, &ph_digits) != 0; // LANG=hu, special word for 1. 2. when there are no higher digits
+                    found = dict.lookup(tr, cstr.print(&string, "_{d}{c}x", .{ value, ord_type }).ptr, &ph_digits) != 0; // LANG=hu, special word for 1. 2. when there are no higher digits
                     if (found) {
                         if (g.ph_ordinal2x[0] != 0)
                             cstr.copy(&ph_ordinal, cstr.span(&g.ph_ordinal2x)); // alternate pronunciation (lang=an)
                     }
                 }
                 if (!found) {
-                    found = dict.Lookup(tr, cstr.print(&string, "_{d}{c}", .{ value, ord_type }).ptr, &ph_digits) != 0;
+                    found = dict.lookup(tr, cstr.print(&string, "_{d}{c}", .{ value, ord_type }).ptr, &ph_digits) != 0;
                 }
                 found_ordinal = found;
             }
@@ -986,7 +986,7 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                     // the final tens and units of a number
                     if ((g.number_control & 1) != 0) {
                         // look for 'e' variant
-                        found = dict.Lookup(tr, cstr.print(&string, "_{d}e", .{value}).ptr, &ph_digits) != 0;
+                        found = dict.lookup(tr, cstr.print(&string, "_{d}e", .{value}).ptr, &ph_digits) != 0;
                     }
                 } else {
                     // followed by hundreds or thousands etc
@@ -995,14 +995,14 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                     } else {
                         _ = cstr.print(&string, "_{d}a", .{value}).ptr;
                     }
-                    found = dict.Lookup(tr, &string, &ph_digits) != 0;
+                    found = dict.lookup(tr, &string, &ph_digits) != 0;
                 }
 
                 if (!found) {
                     if (is_ordinal and (tr.langopts.numbers2 & defs.NUM2_NO_TEEN_ORDINALS) != 0) {
                         // don't use numbers 10-99 to make ordinals, always use _1Xo etc (lang=pt)
                     } else {
-                        found = dict.Lookup(tr, cstr.print(&string, "_{d}", .{value}).ptr, &ph_digits) != 0;
+                        found = dict.lookup(tr, cstr.print(&string, "_{d}", .{value}).ptr, &ph_digits) != 0;
                     }
                 }
             }
@@ -1012,13 +1012,13 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
 
         if (value < 10 and (control & 0x10) != 0) {
             // speak leading zero
-            _ = dict.Lookup(tr, "_0", &ph_tens);
+            _ = dict.lookup(tr, "_0", &ph_tens);
         } else {
             if (found) {
                 ph_tens[0] = 0;
             } else {
                 if (is_ordinal) {
-                    if (dict.Lookup(tr, cstr.print(&string, "_{d}X{c}", .{ tens, ord_type }).ptr, &ph_tens) != 0) {
+                    if (dict.lookup(tr, cstr.print(&string, "_{d}X{c}", .{ tens, ord_type }).ptr, &ph_tens) != 0) {
                         found_ordinal = true;
 
                         if (units != 0 and (tr.langopts.numbers2 & defs.NUM2_MULTIPLE_ORDINAL) != 0) {
@@ -1033,13 +1033,13 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                     } else {
                         _ = cstr.print(&string, "_{d}X", .{tens}).ptr;
                     }
-                    _ = dict.Lookup(tr, &string, &ph_tens);
+                    _ = dict.lookup(tr, &string, &ph_tens);
                 }
 
                 if (ph_tens[0] == 0 and (tr.langopts.numbers & defs.NUM_VIGESIMAL) != 0) {
                     // tens not found,  (for example) 73 is 60+13
                     units = @rem(value, 20);
-                    _ = dict.Lookup(tr, cstr.print(&string, "_{d}X", .{tens & 0xfe}).ptr, &ph_tens);
+                    _ = dict.lookup(tr, cstr.print(&string, "_{d}X", .{tens & 0xfe}).ptr, &ph_tens);
                 }
 
                 ph_digits[0] = 0;
@@ -1054,17 +1054,17 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                     } else {
                         if ((control & 8) != 0) {
                             // is there a variant form of this number?
-                            found = dict.Lookup(tr, cstr.print(&string, "_{d}f", .{units}).ptr, &ph_digits) != 0;
+                            found = dict.lookup(tr, cstr.print(&string, "_{d}f", .{units}).ptr, &ph_digits) != 0;
                         }
                         if (is_ordinal and (tr.langopts.numbers & defs.NUM_SWAP_TENS) == 0) {
                             // ordinal
-                            found = dict.Lookup(tr, cstr.print(&string, "_{d}{c}", .{ units, ord_type }).ptr, &ph_digits) != 0;
+                            found = dict.lookup(tr, cstr.print(&string, "_{d}{c}", .{ units, ord_type }).ptr, &ph_digits) != 0;
                             if (found) found_ordinal = true;
                         }
                         if (!found) {
                             if ((g.number_control & 1) != 0 and (control & 2) != 0) {
                                 // look for 'e' variant
-                                found = dict.Lookup(tr, cstr.print(&string, "_{d}e", .{units}).ptr, &ph_digits) != 0;
+                                found = dict.lookup(tr, cstr.print(&string, "_{d}e", .{units}).ptr, &ph_digits) != 0;
                             } else if ((control & 2) == 0 or (tr.langopts.numbers & defs.NUM_SWAP_TENS) != 0) {
                                 // followed by hundreds or thousands (or tens)
                                 if ((tr.langopts.numbers2 & defs.NUM2_ORDINAL_AND_THOUSANDS) != 0 and thousandplex <= 1) {
@@ -1072,11 +1072,11 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
                                 } else {
                                     _ = cstr.print(&string, "_{d}a", .{units}).ptr;
                                 }
-                                found = dict.Lookup(tr, &string, &ph_digits) != 0;
+                                found = dict.lookup(tr, &string, &ph_digits) != 0;
                             }
                         }
                         if (!found) {
-                            _ = dict.Lookup(tr, cstr.print(&string, "_{d}", .{units}).ptr, &ph_digits);
+                            _ = dict.lookup(tr, cstr.print(&string, "_{d}", .{units}).ptr, &ph_digits);
                         }
                     }
                 }
@@ -1085,13 +1085,13 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
 
         if (is_ordinal and !found_ordinal and ph_ordinal[0] == 0) {
             if (value >= 20 and ((@rem(value, 10) == 0) or (tr.langopts.numbers & defs.NUM_SWAP_TENS) != 0))
-                _ = dict.Lookup(tr, "_ord20", &ph_ordinal);
+                _ = dict.lookup(tr, "_ord20", &ph_ordinal);
             if (ph_ordinal[0] == 0)
-                _ = dict.Lookup(tr, "_ord", &ph_ordinal);
+                _ = dict.lookup(tr, "_ord", &ph_ordinal);
         }
 
         if ((tr.langopts.numbers & (defs.NUM_SWAP_TENS | defs.NUM_AND_UNITS)) != 0 and ph_tens[0] != 0 and ph_digits[0] != 0) {
-            _ = dict.Lookup(tr, "_0and", &ph_and);
+            _ = dict.lookup(tr, "_0and", &ph_and);
 
             if (is_ordinal and (tr.langopts.numbers2 & defs.NUM2_ORDINAL_NO_AND) != 0)
                 ph_and[0] = 0;
@@ -1175,7 +1175,7 @@ fn LookupNum2(tr: *Translator, value: i32, thousandplex: i32, control: i32, ph_o
 ///           bit 5   variant form of ordinal number
 ///           bit 8   followed by decimal fraction
 ///           bit 10  feminine number
-fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool, thousandplex: i32, control_in: i32) i32 {
+fn lookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool, thousandplex: i32, control_in: i32) i32 {
     var suppress_null = suppress_null_in;
     var control = control_in;
     var hundreds = @divTrunc(value, 100);
@@ -1199,15 +1199,15 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
         var found = false;
         if (ordinal != 0 and tensunits == 0) {
             // ordinal number, with no tens or units
-            found = dict.Lookup(tr, "_0Co", &ph_100) != 0;
+            found = dict.lookup(tr, "_0Co", &ph_100) != 0;
         }
         if (!found) {
             if (tensunits == 0) {
                 // special form for exact hundreds?
-                found = dict.Lookup(tr, "_0C0", &ph_100) != 0;
+                found = dict.lookup(tr, "_0C0", &ph_100) != 0;
             }
             if (!found)
-                _ = dict.Lookup(tr, "_0C", &ph_100);
+                _ = dict.lookup(tr, "_0C", &ph_100);
         }
 
         if ((tr.langopts.numbers & defs.NUM_1900) != 0 and hundreds == 19) {
@@ -1221,11 +1221,11 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
             var tplex = thousandplex + 1;
             if ((tr.langopts.numbers2 & defs.NUM2_MYRIADS) != 0) tplex = 0;
 
-            if (LookupThousands(tr, @divTrunc(hundreds, 10), tplex, exact | ordinal, &ph_10T) == 0) {
+            if (lookupThousands(tr, @divTrunc(hundreds, 10), tplex, exact | ordinal, &ph_10T) == 0) {
                 var x: i32 = 0;
                 if (tplex <= 3 and (tr.langopts.numbers2 & (@as(i32, 1) << @intCast(tplex))) != 0)
                     x = 8; // use variant (feminine) for before thousands and millions
-                _ = LookupNum2(tr, @divTrunc(hundreds, 10), thousandplex, x, &ph_digits);
+                _ = lookupNum2(tr, @divTrunc(hundreds, 10), thousandplex, x, &ph_digits);
             }
 
             var o = cstr.Builder{ .buf = &ph_thousands };
@@ -1253,14 +1253,14 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
 
         if (hundreds > 0 or say_zero_hundred) {
             if ((tr.langopts.numbers & defs.NUM_AND_HUNDRED) != 0 and ((control & 1) != 0 or ph_thousands[0] != 0))
-                _ = dict.Lookup(tr, "_0and", &ph_thousand_and);
+                _ = dict.lookup(tr, "_0and", &ph_thousand_and);
 
             suppress_null = true;
 
             found = false;
             if (ordinal != 0 and (tensunits == 0 or (tr.langopts.numbers2 & defs.NUM2_MULTIPLE_ORDINAL) != 0)) {
                 // ordinal number
-                found = dict.Lookup(tr, cstr.print(&string, "_{d}Co", .{hundreds}).ptr, &ph_digits) != 0;
+                found = dict.lookup(tr, cstr.print(&string, "_{d}Co", .{hundreds}).ptr, &ph_digits) != 0;
 
                 if ((tr.langopts.numbers2 & defs.NUM2_MULTIPLE_ORDINAL) != 0 and tensunits > 0) {
                     // Use ordinal form of hundreds, as well as for tens and units
@@ -1270,18 +1270,18 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
             }
 
             if (hundreds == 0 and say_zero_hundred) {
-                _ = dict.Lookup(tr, "_0", &ph_digits);
+                _ = dict.lookup(tr, "_0", &ph_digits);
             } else {
                 if (hundreds == 1 and (tr.langopts.numbers2 & defs.NUM2_OMIT_1_HUNDRED_ONLY) != 0 and (control & 1) == 0) {
                     // only look for special 100 if there are previous thousands
                 } else {
                     if (!found and tensunits == 0) {
                         // is there a special pronunciation for exactly n00 ?
-                        found = dict.Lookup(tr, cstr.print(&string, "_{d}C0", .{hundreds}).ptr, &ph_digits) != 0;
+                        found = dict.lookup(tr, cstr.print(&string, "_{d}C0", .{hundreds}).ptr, &ph_digits) != 0;
                     }
 
                     if (!found) {
-                        found = dict.Lookup(tr, cstr.print(&string, "_{d}C", .{hundreds}).ptr, &ph_digits) != 0; // is there a specific pronunciation for n-hundred ?
+                        found = dict.lookup(tr, cstr.print(&string, "_{d}C", .{hundreds}).ptr, &ph_digits) != 0; // is there a specific pronunciation for n-hundred ?
                     }
                 }
 
@@ -1295,7 +1295,7 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
                     }
 
                     if (say_one_hundred)
-                        _ = LookupNum2(tr, hundreds, thousandplex, 0, &ph_digits);
+                        _ = lookupNum2(tr, hundreds, thousandplex, 0, &ph_digits);
                 }
             }
         }
@@ -1315,10 +1315,10 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
         } else {
             if (value > 100 or ((control & 1) != 0 and thousandplex == 0)) {
                 if ((tr.langopts.numbers & defs.NUM_HUNDRED_AND) != 0 or ((tr.langopts.numbers & defs.NUM_HUNDRED_AND_DIGIT) != 0 and tensunits < 10))
-                    _ = dict.Lookup(tr, "_0and", &ph_hundred_and);
+                    _ = dict.lookup(tr, "_0and", &ph_hundred_and);
             }
             if ((tr.langopts.numbers & defs.NUM_THOUSAND_AND) != 0 and hundreds == 0 and ((control & 1) != 0 or ph_thousands[0] != 0))
-                _ = dict.Lookup(tr, "_0and", &ph_hundred_and);
+                _ = dict.lookup(tr, "_0and", &ph_hundred_and);
         }
     }
 
@@ -1345,7 +1345,7 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
             x |= 0x10;
         }
 
-        if (LookupNum2(tr, tensunits, thousandplex, x | (control & 0x100), &buf2) != 0) {
+        if (lookupNum2(tr, tensunits, thousandplex, x | (control & 0x100), &buf2) != 0) {
             if ((tr.langopts.numbers & defs.NUM_SINGLE_AND) != 0)
                 ph_hundred_and[0] = 0; // don't put 'and' after 'hundred' if there's 'and' between tens and units
         }
@@ -1369,13 +1369,13 @@ fn LookupNum3(tr: *Translator, value: i32, ph_out: []u8, suppress_null_in: bool,
 }
 
 /// Is this a group of 3 digits which looks like a thousands group?
-fn CheckThousandsGroup(word: CP, group_len: usize) bool {
+fn checkThousandsGroup(word: CP, group_len: usize) bool {
     var ix: usize = 0;
     while (ix < group_len) : (ix += 1) {
-        if (!util.IsDigit09(word[ix])) return false;
+        if (!util.isDigit09(word[ix])) return false;
     }
 
-    if (util.IsDigit09(word[group_len]) or util.IsDigit09(at(word, -1)))
+    if (util.isDigit09(word[group_len]) or util.isDigit09(at(word, -1)))
         return false;
 
     return true;
@@ -1384,7 +1384,7 @@ fn CheckThousandsGroup(word: CP, group_len: usize) bool {
 /// Number translation with various options
 /// the "word" may be up to 4 digits
 /// "words" of 3 digits may be preceded by another number "word" for thousands or millions
-fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
+fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
     var ph_out = ph_out_in;
     var n_digits: usize = 0;
     var suppress_null = false;
@@ -1407,7 +1407,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
     g.digit_lookup_buf[0] = 0;
     g.number_control = control;
 
-    while (util.IsDigit09(word[n_digits])) n_digits += 1;
+    while (util.isDigit09(word[n_digits])) n_digits += 1;
     if (n_digits == 0) return 0;
 
     // strtol(): a long number is spoken as individual digits
@@ -1425,11 +1425,11 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
     if ((tr.langopts.numbers2 & defs.NUM2_MYRIADS) != 0) group_len = 4;
 
     // is there a previous thousands part (as a previous "word") ?
-    if (n_digits == group_len and @as(i32, at(word, -2)) == tr.langopts.thousands_sep and util.IsDigit09(at(word, -3))) {
+    if (n_digits == group_len and @as(i32, at(word, -2)) == tr.langopts.thousands_sep and util.isDigit09(at(word, -3))) {
         prev_thousands = 1;
     } else if (tr.langopts.thousands_sep == ' ' or (tr.langopts.numbers & defs.NUM_ALLOW_SPACE) != 0) {
         // thousands groups can be separated by spaces
-        if (n_digits == 3 and (wtab[0].flags & defs.FLAG_MULTIPLE_SPACES) == 0 and util.IsDigit09(at(word, -2)))
+        if (n_digits == 3 and (wtab[0].flags & defs.FLAG_MULTIPLE_SPACES) == 0 and util.isDigit09(at(word, -2)))
             prev_thousands = 1;
     }
     if (prev_thousands == 0)
@@ -1440,10 +1440,10 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
 
     if (prev_thousands != 0 or word[0] != '0') {
         // don't check for ordinal if the number has a leading zero
-        ordinal = CheckDotOrdinal(tr, word + n_digits, wtab, wtab_remaining, false);
+        ordinal = checkDotOrdinal(tr, word + n_digits, wtab, wtab_remaining, false);
     }
 
-    if (word[n_digits] == '.' and !util.IsDigit09(word[n_digits + 1]) and !util.IsDigit09(word[n_digits + 2]) and (wtab_remaining <= 1 or (wtab[1].flags & defs.FLAG_NOSPACE) == 0)) {
+    if (word[n_digits] == '.' and !util.isDigit09(word[n_digits + 1]) and !util.isDigit09(word[n_digits + 2]) and (wtab_remaining <= 1 or (wtab[1].flags & defs.FLAG_NOSPACE) == 0)) {
         // remove dot unless followed by another number
         word[n_digits] = 0;
     }
@@ -1471,13 +1471,13 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
                 ordinal = 2;
                 flags[0] |= defs.FLAG_SKIPWORDS;
                 skipwords = 1;
-            } else if (!util.IsDigit09(suffix[0])) { // not _#9 (tab)
-                if (dict.Lookup(tr, cstr.print(&string, "_#{s}", .{sfx}).ptr, &g.ph_ordinal2) != 0) {
+            } else if (!util.isDigit09(suffix[0])) { // not _#9 (tab)
+                if (dict.lookup(tr, cstr.print(&string, "_#{s}", .{sfx}).ptr, &g.ph_ordinal2) != 0) {
                     // this is an ordinal suffix
                     ordinal = 2;
                     flags[0] |= defs.FLAG_SKIPWORDS;
                     skipwords = 1;
-                    _ = dict.Lookup(tr, cstr.print(&string, "_x#{s}", .{sfx}).ptr, &g.ph_ordinal2x); // is there an alternate pronunciation?
+                    _ = dict.lookup(tr, cstr.print(&string, "_x#{s}", .{sfx}).ptr, &g.ph_ordinal2x); // is there an alternate pronunciation?
                 }
             }
         }
@@ -1489,7 +1489,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
     ph_append[0] = 0;
 
     if (word[0] == '0' and prev_thousands == 0 and word[1] != ' ' and @as(i32, word[1]) != tr.langopts.decimal_sep) {
-        if (n_digits == 2 and word[3] == ':' and util.IsDigit09(word[5]) and util.isSpaceAscii(word[7])) {
+        if (n_digits == 2 and word[3] == ':' and util.isDigit09(word[5]) and util.isSpaceAscii(word[7])) {
             // looks like a time 02:30, omit the leading zero
         } else {
             if (n_digits > 3) {
@@ -1501,7 +1501,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
             var ix: usize = 0;
             while (word[ix] == '0' and ix + 1 < n_digits) : (ix += 1) {
                 const l = cstr.len(&ph_zeros);
-                _ = dict.Lookup(tr, "_0", ph_zeros[l..]);
+                _ = dict.lookup(tr, "_0", ph_zeros[l..]);
             }
         }
     }
@@ -1517,7 +1517,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
         // a "thousand"/"million" suffix to this one
         var digix = n_digits + thousands_inc;
 
-        while (thousandplex + 1 < wtab_remaining and (wtab[@intCast(thousandplex + 1)].flags & defs.FLAG_MULTIPLE_SPACES) == 0 and CheckThousandsGroup(word + digix, group_len)) {
+        while (thousandplex + 1 < wtab_remaining and (wtab[@intCast(thousandplex + 1)].flags & defs.FLAG_MULTIPLE_SPACES) == 0 and checkThousandsGroup(word + digix, group_len)) {
             var ix: usize = 0;
             while (ix < group_len) : (ix += 1) {
                 if (word[digix + ix] != '0') {
@@ -1537,14 +1537,14 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
     if (value == 0 and prev_thousands != 0)
         suppress_null = true;
 
-    if (@as(i32, word[n_digits]) == tr.langopts.decimal_sep and util.IsDigit09(word[n_digits + 1])) {
+    if (@as(i32, word[n_digits]) == tr.langopts.decimal_sep and util.isDigit09(word[n_digits + 1])) {
         // this "word" ends with a decimal point
-        _ = dict.Lookup(tr, "_dpt", &ph_append);
+        _ = dict.lookup(tr, "_dpt", &ph_append);
         decimal_point = 0x100;
     } else if (!suppress_null) {
         if (thousands_inc > 0) {
             if (thousandplex > 0) {
-                if (!suppress_null and LookupThousands(tr, value, thousandplex, thousands_exact, &ph_append) != 0) {
+                if (!suppress_null and lookupThousands(tr, value, thousandplex, thousands_exact, &ph_append) != 0) {
                     // found an exact match for N thousand
                     value = 0;
                     suppress_null = true;
@@ -1553,21 +1553,21 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
         }
     } else if (g.speak_missing_thousands == 1) {
         // speak this thousandplex if there was no word for the previous thousandplex
-        if (dict.Lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex + 1}).ptr, &buf1) == 0) {
-            _ = dict.Lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex}).ptr, &ph_append);
+        if (dict.lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex + 1}).ptr, &buf1) == 0) {
+            _ = dict.lookup(tr, cstr.print(&string, "_0M{d}", .{thousandplex}).ptr, &ph_append);
         }
     }
 
     if (ph_append[0] == 0 and word[n_digits] == '.' and thousandplex == 0)
-        _ = dict.Lookup(tr, "_.", &ph_append);
+        _ = dict.lookup(tr, "_.", &ph_append);
 
     if (thousandplex == 0) {
         // look for combinations of the number with the next word
         var p: [*]u8 = word;
-        while (util.IsDigit09(p[1])) p += 1; // just use the last digit
-        if (util.IsDigit09(at(p, -1))) {
+        while (util.isDigit09(p[1])) p += 1; // just use the last digit
+        if (util.isDigit09(at(p, -1))) {
             var p2: CP = p - 1;
-            if (dict.LookupDictList(tr, &p2, &g.digit_lookup_buf, flags, defs.FLAG_SUFX, wtab, wtab_remaining) != 0) // lookup 2 digits
+            if (dict.lookupDictList(tr, &p2, &g.digit_lookup_buf, flags, defs.FLAG_SUFX, wtab, wtab_remaining) != 0) // lookup 2 digits
                 g.n_digit_lookup = 2;
         }
 
@@ -1575,14 +1575,14 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
             // LANG=hu ?
             // not found, lookup only the last digit (?? but not if dot-ordinal has been found)
             var p3: CP = p;
-            if (dict.LookupDictList(tr, &p3, &g.digit_lookup_buf, flags, defs.FLAG_SUFX, wtab, wtab_remaining) != 0) // don't match '0', or entries with $only
+            if (dict.lookupDictList(tr, &p3, &g.digit_lookup_buf, flags, defs.FLAG_SUFX, wtab, wtab_remaining) != 0) // don't match '0', or entries with $only
                 g.n_digit_lookup = 1;
         }
 
         if (prev_thousands == 0) {
             if (decimal_point == 0 and ordinal == 0) {
                 // Look for special pronunciation for this number in isolation (LANG=kl)
-                if (dict.Lookup(tr, cstr.print(&string, "_{d}n", .{value}).ptr, ph_out) != 0)
+                if (dict.lookup(tr, cstr.print(&string, "_{d}n", .{value}).ptr, ph_out) != 0)
                     return 1;
             }
 
@@ -1591,7 +1591,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
                 var p2i: usize = 0;
                 while (word[p2i] != ' ' and word[p2i] != 0) p2i += 1;
                 if (word[p2i + 1] == '%') {
-                    _ = dict.Lookup(tr, "%", ph_out);
+                    _ = dict.lookup(tr, "%", ph_out);
                     ph_out = ph_out[cstr.len(ph_out)..];
                     word[p2i + 1] = ' ';
                 }
@@ -1599,7 +1599,7 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
         }
     }
 
-    _ = LookupNum3(tr, value, &ph_buf, suppress_null, thousandplex, prev_thousands | ordinal | decimal_point);
+    _ = lookupNum3(tr, value, &ph_buf, suppress_null, thousandplex, prev_thousands | ordinal | decimal_point);
     var cur: usize = 0; // ph_cur - ph_out
     {
         var o = cstr.Builder{ .buf = ph_out };
@@ -1627,12 +1627,12 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
             var c: u8 = 0;
             while (true) {
                 c = word[n_digits];
-                if (!(util.IsDigit09(c) and cstr.len(ph_out) < (defs.N_WORD_PHONEMES - 10))) break;
+                if (!(util.isDigit09(c) and cstr.len(ph_out) < (defs.N_WORD_PHONEMES - 10))) break;
 
                 // speak any remaining decimal fraction digits individually
                 const dvalue: i32 = word[n_digits] - '0';
                 n_digits += 1;
-                _ = LookupNum2(tr, dvalue, 0, 2, &buf1);
+                _ = lookupNum2(tr, dvalue, 0, 2, &buf1);
 
                 const len = cstr.len(&buf1);
                 if (cur + 1 + len + 1 > ph_out.len) break :stop;
@@ -1642,15 +1642,15 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
             }
 
             // something after the decimal part ?
-            if (dict.Lookup(tr, "_dpt2", &buf1) != 0) {
+            if (dict.lookup(tr, "_dpt2", &buf1) != 0) {
                 const len = cstr.len(&buf1);
                 if (cur + len + 1 > ph_out.len) break :stop;
                 cstr.copy(ph_out[cur..], cstr.span(&buf1));
                 cur += len;
             }
 
-            if (@as(i32, c) == tr.langopts.decimal_sep and util.IsDigit09(word[n_digits + 1])) {
-                _ = dict.Lookup(tr, "_dpt", &buf1);
+            if (@as(i32, c) == tr.langopts.decimal_sep and util.isDigit09(word[n_digits + 1])) {
+                _ = dict.lookup(tr, "_dpt", &buf1);
                 const len = cstr.len(&buf1);
                 if (cur + len + 1 > ph_out.len) break :stop;
                 cstr.copy(ph_out[cur..], cstr.span(&buf1));
@@ -1663,9 +1663,9 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
         var next_char: i32 = 0;
         var p: CP = word + (n_digits + 1);
 
-        p += util.utf8_in(&next_char, p);
+        p += util.utf8In(&next_char, p);
         if ((tr.langopts.numbers & defs.NUM_NOPAUSE) != 0 and next_char == ' ')
-            _ = util.utf8_in(&next_char, p);
+            _ = util.utf8In(&next_char, p);
 
         if (!util.iswalpha(uw(next_char)) and thousands_exact == 0) {
             // don't add pause for 100s,  6th, etc.
@@ -1691,11 +1691,11 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
 /// should be spoken as individual digits.
 ///
 /// control: bit 0 is for the 'e' variant of numbers (lang=hu)
-pub fn TranslateNumber(tr: *Translator, word1: [*]u8, ph_out: []u8, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
+pub fn translateNumber(tr: *Translator, word1: [*]u8, ph_out: []u8, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
     if (st.option_sayas == defs.SAYAS_DIGITS1 or (wtab[0].flags & defs.FLAG_INDIVIDUAL_DIGITS) != 0)
         return 0; // speak digits individually
 
     if (tr.langopts.numbers != 0)
-        return TranslateNumber_1(tr, word1, ph_out, flags, wtab, wtab_remaining, control);
+        return translateNumber1(tr, word1, ph_out, flags, wtab, wtab_remaining, control);
     return 0;
 }

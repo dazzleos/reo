@@ -14,15 +14,15 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     };
     if (std.mem.eql(u8, path, "--lookup")) {
-        if (!front.translate.Init()) std.process.exit(1);
+        if (!front.translate.init()) std.process.exit(1);
         var o: std.ArrayList(u8) = .empty;
         defer o.deinit(gpa);
         while (args.next()) |w| {
             var ph: [200]u8 = @splat(0);
             var dec: [400]u8 = @splat(0);
-            const f = front.dict.Lookup(&front.state.translator, w.ptr, &ph);
-            front.dict.DecodePhonemes(&ph, &dec);
-            const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, front.dict.HashDictionary(w.ptr), f, std.mem.sliceTo(&dec, 0) });
+            const f = front.dict.lookup(&front.state.translator, w.ptr, &ph);
+            front.dict.decodePhonemes(&ph, &dec);
+            const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, front.dict.hashDictionary(w.ptr), f, std.mem.sliceTo(&dec, 0) });
             defer gpa.free(s);
             try o.appendSlice(gpa, s);
         }
@@ -38,7 +38,7 @@ pub fn main(init: std.process.Init) !void {
     const data = try std.Io.Dir.cwd().readFileAlloc(io, corpus, gpa, .unlimited);
     defer gpa.free(data);
 
-    if (!front.translate.Init()) {
+    if (!front.translate.init()) {
         try std.Io.File.stderr().writeStreamingAll(io, "front: init failed\n");
         std.process.exit(1);
     }

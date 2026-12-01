@@ -8,11 +8,11 @@ const uc = @import("unicode_tables.zig");
 pub const CP = [*]const u8;
 
 /// Read a unicode character from a UTF-8 string. Returns bytes used.
-pub fn utf8_in(c: *i32, buf: CP) usize {
-    return utf8_in2(c, buf, false);
+pub fn utf8In(c: *i32, buf: CP) usize {
+    return utf8In2(c, buf, false);
 }
 
-pub fn utf8_in2(c: *i32, buf_in: CP, backwards: bool) usize {
+pub fn utf8In2(c: *i32, buf_in: CP, backwards: bool) usize {
     var buf = buf_in;
     while ((buf[0] & 0xc0) == 0x80) {
         if (backwards) buf -= 1 else buf += 1;
@@ -37,7 +37,7 @@ pub fn utf8_in2(c: *i32, buf_in: CP, backwards: bool) usize {
 }
 
 /// Write a character as UTF-8, returns the number of bytes written.
-pub fn utf8_out(c: u32, buf: [*]u8) usize {
+pub fn utf8Out(c: u32, buf: [*]u8) usize {
     const code = [4]u8{ 0, 0xc0, 0xe0, 0xf0 };
     if (c < 0x80) {
         buf[0] = @intCast(c);
@@ -140,8 +140,8 @@ pub fn iswlower(c: u32) bool {
     return inRanges(&uc.lower, c);
 }
 
-/// Emoji and symbol ranges that IsAlpha() admits as word characters.
-pub fn IsEmoji(c: u32) bool {
+/// Emoji and symbol ranges that isAlpha() admits as word characters.
+pub fn isEmoji(c: u32) bool {
     return (c >= 0x2194 and c <= 0x2199) or // arrows with emoji presentation
         c == 0x21a9 or c == 0x21aa or // hooked arrows
         (c >= 0x2600 and c <= 0x27bf) or // Miscellaneous Symbols + Dingbats
@@ -152,12 +152,12 @@ pub fn IsEmoji(c: u32) bool {
 }
 
 /// Emoji skin tone modifiers, which attach to the preceding emoji.
-pub fn IsEmojiModifier(c: u32) bool {
+pub fn isEmojiModifier(c: u32) bool {
     return c >= 0x1f3fb and c <= 0x1f3ff;
 }
 
 /// Tag characters (subdivision flags), including the cancel tag U+E007F.
-pub fn IsEmojiTag(c: u32) bool {
+pub fn isEmojiTag(c: u32) bool {
     return c >= 0xe0020 and c <= 0xe007f;
 }
 
@@ -178,44 +178,44 @@ pub const Alphabet = struct {
     flags: u8,
 };
 
-fn L(a: u8, b: u8) u32 {
+fn langCode(a: u8, b: u8) u32 {
     return (@as(u32, a) << 8) | b;
 }
 
 /// tr_languages.c alphabets[], in ascending unicode order
 pub const alphabets = [_]Alphabet{
-    .{ .name = "_el", .offset = 0x380, .range_min = 0x380, .range_max = 0x3ff, .language = L('e', 'l'), .flags = AL_DONT_NAME | AL_NOT_LETTERS | AL_WORDS },
+    .{ .name = "_el", .offset = 0x380, .range_min = 0x380, .range_max = 0x3ff, .language = langCode('e', 'l'), .flags = AL_DONT_NAME | AL_NOT_LETTERS | AL_WORDS },
     .{ .name = "_cyr", .offset = 0x420, .range_min = 0x400, .range_max = 0x52f, .language = 0, .flags = 0 },
-    .{ .name = "_hy", .offset = 0x530, .range_min = 0x530, .range_max = 0x58f, .language = L('h', 'y'), .flags = AL_WORDS },
-    .{ .name = "_he", .offset = 0x590, .range_min = 0x590, .range_max = 0x5ff, .language = L('h', 'e'), .flags = 0 },
-    .{ .name = "_ar", .offset = 0x600, .range_min = 0x600, .range_max = 0x6ff, .language = L('a', 'r'), .flags = AL_WORDS },
+    .{ .name = "_hy", .offset = 0x530, .range_min = 0x530, .range_max = 0x58f, .language = langCode('h', 'y'), .flags = AL_WORDS },
+    .{ .name = "_he", .offset = 0x590, .range_min = 0x590, .range_max = 0x5ff, .language = langCode('h', 'e'), .flags = 0 },
+    .{ .name = "_ar", .offset = 0x600, .range_min = 0x600, .range_max = 0x6ff, .language = langCode('a', 'r'), .flags = AL_WORDS },
     .{ .name = "_syc", .offset = 0x700, .range_min = 0x700, .range_max = 0x74f, .language = 0, .flags = 0 },
-    .{ .name = "_hi", .offset = 0x900, .range_min = 0x900, .range_max = 0x97f, .language = L('h', 'i'), .flags = AL_WORDS },
-    .{ .name = "_bn", .offset = 0x980, .range_min = 0x980, .range_max = 0x9ff, .language = L('b', 'n'), .flags = AL_WORDS },
-    .{ .name = "_gur", .offset = 0xa00, .range_min = 0xa00, .range_max = 0xa7f, .language = L('p', 'a'), .flags = AL_WORDS },
-    .{ .name = "_gu", .offset = 0xa80, .range_min = 0xa80, .range_max = 0xaff, .language = L('g', 'u'), .flags = AL_WORDS },
+    .{ .name = "_hi", .offset = 0x900, .range_min = 0x900, .range_max = 0x97f, .language = langCode('h', 'i'), .flags = AL_WORDS },
+    .{ .name = "_bn", .offset = 0x980, .range_min = 0x980, .range_max = 0x9ff, .language = langCode('b', 'n'), .flags = AL_WORDS },
+    .{ .name = "_gur", .offset = 0xa00, .range_min = 0xa00, .range_max = 0xa7f, .language = langCode('p', 'a'), .flags = AL_WORDS },
+    .{ .name = "_gu", .offset = 0xa80, .range_min = 0xa80, .range_max = 0xaff, .language = langCode('g', 'u'), .flags = AL_WORDS },
     .{ .name = "_or", .offset = 0xb00, .range_min = 0xb00, .range_max = 0xb7f, .language = 0, .flags = 0 },
-    .{ .name = "_ta", .offset = 0xb80, .range_min = 0xb80, .range_max = 0xbff, .language = L('t', 'a'), .flags = AL_WORDS },
-    .{ .name = "_te", .offset = 0xc00, .range_min = 0xc00, .range_max = 0xc7f, .language = L('t', 'e'), .flags = 0 },
-    .{ .name = "_kn", .offset = 0xc80, .range_min = 0xc80, .range_max = 0xcff, .language = L('k', 'n'), .flags = AL_WORDS },
-    .{ .name = "_ml", .offset = 0xd00, .range_min = 0xd00, .range_max = 0xd7f, .language = L('m', 'l'), .flags = AL_WORDS },
-    .{ .name = "_si", .offset = 0xd80, .range_min = 0xd80, .range_max = 0xdff, .language = L('s', 'i'), .flags = AL_WORDS },
+    .{ .name = "_ta", .offset = 0xb80, .range_min = 0xb80, .range_max = 0xbff, .language = langCode('t', 'a'), .flags = AL_WORDS },
+    .{ .name = "_te", .offset = 0xc00, .range_min = 0xc00, .range_max = 0xc7f, .language = langCode('t', 'e'), .flags = 0 },
+    .{ .name = "_kn", .offset = 0xc80, .range_min = 0xc80, .range_max = 0xcff, .language = langCode('k', 'n'), .flags = AL_WORDS },
+    .{ .name = "_ml", .offset = 0xd00, .range_min = 0xd00, .range_max = 0xd7f, .language = langCode('m', 'l'), .flags = AL_WORDS },
+    .{ .name = "_si", .offset = 0xd80, .range_min = 0xd80, .range_max = 0xdff, .language = langCode('s', 'i'), .flags = AL_WORDS },
     .{ .name = "_th", .offset = 0xe00, .range_min = 0xe00, .range_max = 0xe7f, .language = 0, .flags = 0 },
     .{ .name = "_lo", .offset = 0xe80, .range_min = 0xe80, .range_max = 0xeff, .language = 0, .flags = 0 },
     .{ .name = "_ti", .offset = 0xf00, .range_min = 0xf00, .range_max = 0xfff, .language = 0, .flags = 0 },
     .{ .name = "_my", .offset = 0x1000, .range_min = 0x1000, .range_max = 0x109f, .language = 0, .flags = 0 },
-    .{ .name = "_ka", .offset = 0x10a0, .range_min = 0x10a0, .range_max = 0x10ff, .language = L('k', 'a'), .flags = AL_WORDS },
-    .{ .name = "_ko", .offset = 0x1100, .range_min = 0x1100, .range_max = 0x11ff, .language = L('k', 'o'), .flags = AL_WORDS },
+    .{ .name = "_ka", .offset = 0x10a0, .range_min = 0x10a0, .range_max = 0x10ff, .language = langCode('k', 'a'), .flags = AL_WORDS },
+    .{ .name = "_ko", .offset = 0x1100, .range_min = 0x1100, .range_max = 0x11ff, .language = langCode('k', 'o'), .flags = AL_WORDS },
     .{ .name = "_eth", .offset = 0x1200, .range_min = 0x1200, .range_max = 0x139f, .language = 0, .flags = 0 },
     .{ .name = "_braille", .offset = 0x2800, .range_min = 0x2800, .range_max = 0x28ff, .language = 0, .flags = AL_NO_SYMBOL },
     .{ .name = "_ja", .offset = 0x3040, .range_min = 0x3040, .range_max = 0x30ff, .language = 0, .flags = AL_NOT_CODE },
     .{ .name = "_zh", .offset = 0x3100, .range_min = 0x3100, .range_max = 0x9fff, .language = 0, .flags = AL_NOT_CODE | AL_IDEOGRAPHS },
-    .{ .name = "_ko", .offset = 0xa700, .range_min = 0xa700, .range_max = 0xd7ff, .language = L('k', 'o'), .flags = AL_NOT_CODE | AL_WORDS },
-    .{ .name = "_shaw", .offset = 0x10450, .range_min = 0x10450, .range_max = 0x1047f, .language = L('e', 'n'), .flags = 0 },
+    .{ .name = "_ko", .offset = 0xa700, .range_min = 0xa700, .range_max = 0xd7ff, .language = langCode('k', 'o'), .flags = AL_NOT_CODE | AL_WORDS },
+    .{ .name = "_shaw", .offset = 0x10450, .range_min = 0x10450, .range_max = 0x1047f, .language = langCode('e', 'n'), .flags = 0 },
 };
 
 /// Find the alphabet of a character.
-pub fn AlphabetFromChar(c: u32) ?*const Alphabet {
+pub fn alphabetFromChar(c: u32) ?*const Alphabet {
     for (&alphabets) |*a| {
         if (c <= a.range_max) return if (c >= a.range_min) a else null;
     }
@@ -224,11 +224,11 @@ pub fn AlphabetFromChar(c: u32) ?*const Alphabet {
 
 /// Is `c` in an alphabet that is foreign to English?  (letter_bits_offset is 0)
 pub fn isForeignAlphabet(c: u32) bool {
-    return AlphabetFromChar(c) != null;
+    return alphabetFromChar(c) != null;
 }
 
 /// Replacement for iswalpha() which also checks for some in-word symbols.
-pub fn IsAlpha(c: u32) bool {
+pub fn isAlpha(c: u32) bool {
     if (iswalpha(c)) return true;
     if (c < 0x300) return false;
     if (c >= 0x901 and c <= 0xdf7) {
@@ -245,19 +245,19 @@ pub fn IsAlpha(c: u32) bool {
     if (c >= 0x1100 and c <= 0x11ff) return true; // Korean jamo
     if (c >= 0x2800 and c <= 0x28ff) return true; // braille
     if (c > 0x3040 and c <= 0xa700) return true; // Chinese/Japanese
-    return IsEmoji(c);
+    return isEmoji(c);
 }
 
-pub fn IsDigit09(c: u32) bool {
+pub fn isDigit09(c: u32) bool {
     return c >= '0' and c <= '9';
 }
 
-pub fn IsDigit(c: u32) bool {
+pub fn isDigit(c: u32) bool {
     if (iswdigit(c)) return true;
     return c >= 0x966 and c <= 0x96f;
 }
 
-pub fn IsSpace(c: u32) bool {
+pub fn isSpace(c: u32) bool {
     if (c == 0) return false;
     if (c >= 0x2500 and c < 0x25a0) return true; // box drawing characters
     if (c >= 0xfff9 and c <= 0xffff) return true; // unicode specials
@@ -272,14 +272,14 @@ pub fn isspace2(c: u32) bool {
 
 const brackets = [_]u32{ '(', ')', '[', ']', '{', '}', '<', '>', '"', '\'', '`', 0xab, 0xbb, 0x300a, 0x300b, 0xe000 + '<' };
 
-pub fn IsBracket(c: i32) bool {
+pub fn isBracket(c: i32) bool {
     if (c >= 0x2014 and c <= 0x201f) return true;
     for (brackets) |b| if (b == c) return true;
     return false;
 }
 
 /// Pack up to 4 characters into a word
-pub fn StringToWord(string: CP) u32 {
+pub fn stringToWord(string: CP) u32 {
     var word: u32 = 0;
     var ix: u5 = 0;
     while (ix < 4) : (ix += 1) {
@@ -291,8 +291,8 @@ pub fn StringToWord(string: CP) u32 {
 
 test "utf8 round trip" {
     var buf: [8]u8 = @splat(0);
-    const n = utf8_out(0x2c8, &buf);
+    const n = utf8Out(0x2c8, &buf);
     var c: i32 = 0;
-    try std.testing.expectEqual(n, utf8_in(&c, &buf));
+    try std.testing.expectEqual(n, utf8In(&c, &buf));
     try std.testing.expectEqual(@as(i32, 0x2c8), c);
 }

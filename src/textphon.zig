@@ -1,7 +1,7 @@
 //! Front-end API: text -> clauses of phonemes (the input of the synthesizer).
 //!
 //! Typical use (see front_main.zig):
-//!     if (!translate.Init()) return error.InitFailed;
+//!     if (!translate.init()) return error.InitFailed;
 //!     textphon.begin(text);                    // text: []const u8, UTF-8
 //!     while (!textphon.eof()) {
 //!         const c = textphon.nextClause();     // SpeakNextClause() up to CalcLengths
@@ -32,36 +32,36 @@ pub const Clause = struct {
 
 /// Start reading a new text.  The slice must stay valid until all clauses are read.
 pub fn begin(text: []const u8) void {
-    translate.InitText();
-    readclause.SetText(text);
+    translate.initText();
+    readclause.setText(text);
 }
 
 /// True when all clauses of the text have been read.
 pub fn eof() bool {
-    return readclause.Eof();
+    return readclause.eof();
 }
 
 /// Translate the next clause and calculate its pitches (TranslateClause + CalcPitches).
 pub fn nextClause() Clause {
     var tone: i32 = 0;
     var terminator: i32 = 0;
-    translate.TranslateClauseWithTerminator(&st.translator, &tone, &terminator);
+    translate.translateClauseWithTerminator(&st.translator, &tone, &terminator);
     const list = st.phoneme_list[0..st.n_phoneme_list];
-    intonation.CalcPitches(&st.translator, tone, list);
+    intonation.calcPitches(&st.translator, tone, list);
     return .{ .tone = tone, .terminator = terminator, .list = list };
 }
 
 /// Append the phonemes of `text` (clause by clause, '\n' after each) to `out`.
-/// translate.Init() must have been called.
+/// translate.init() must have been called.
 pub fn phonemize(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
     begin(text);
     var buf: [4096]u8 = undefined;
     while (true) {
-        translate.TranslateClauseWithTerminator(&st.translator, null, null);
-        const n = dict.GetTranslatedPhonemeString(st.phoneme_list[0..st.n_phoneme_list], &buf);
+        translate.translateClauseWithTerminator(&st.translator, null, null);
+        const n = dict.getTranslatedPhonemeString(st.phoneme_list[0..st.n_phoneme_list], &buf);
         try out.appendSlice(gpa, buf[0..n]);
         try out.append(gpa, '\n');
-        if (readclause.Eof()) break;
+        if (readclause.eof()) break;
     }
 }
 
@@ -83,7 +83,7 @@ pub fn dumpPhl(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)
                 p.pitch2, p.std_length, if (p.ph) |q| q.code else 0,
             });
         }
-        if (readclause.Eof()) break;
+        if (readclause.eof()) break;
     }
 }
 

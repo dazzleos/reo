@@ -164,7 +164,7 @@ pub const LETTERGP_G = 5;
 pub const LETTERGP_Y = 6;
 pub const LETTERGP_VOWEL2 = 7;
 
-// Punctuation types returned by ReadClause()
+// Punctuation types returned by readClause()
 pub const CLAUSE_PAUSE = 0x00000FFF;
 pub const CLAUSE_INTONATION_TYPE = 0x00007000;
 pub const CLAUSE_OPTIONAL_SPACE_AFTER = 0x00008000;
@@ -493,6 +493,6 @@ pub const PhonemeList = struct {
 
 pub const INTONATION_TUNE_SIZE = 100;
 
-pub fn L(c1: u8, c2: u8) i32 {
+pub fn langCode(c1: u8, c2: u8) i32 {
     return (@as(i32, c1) << 8) + c2;
 }

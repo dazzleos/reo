@@ -66,7 +66,7 @@ fn ensureInit() Error!void {
     var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena_state.deinit();
     _ = back.parse(arena_state.allocator(), voice_hdr) catch return error.InitFailed;
-    if (!front.translate.Init()) return error.InitFailed;
+    if (!front.translate.init()) return error.InitFailed;
     back.init();
     setlengths.initSpeed();
     initialised = true;
@@ -81,7 +81,7 @@ pub const Clause = struct {
 
     /// The phonemes as eSpeak mnemonics, e.g. "h@l'oU w'3:ld", in `buf`.
     pub fn phonemeString(self: Clause, buf: []u8) []const u8 {
-        const n = front.dict.GetTranslatedPhonemeString(self.phonemes, buf);
+        const n = front.dict.getTranslatedPhonemeString(self.phonemes, buf);
         return buf[0..n];
     }
 };

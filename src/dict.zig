@@ -14,7 +14,7 @@ const translate = @import("translate.zig");
 const Translator = st.Translator;
 const PhonemeTab = phon.PhonemeTab;
 const CP = util.CP;
-const L = defs.L;
+const langCode = defs.langCode;
 
 // accented characters which indicate (in some languages) the start of a separate syllable
 pub const diereses_list = [7]u16{ 0xe4, 0xeb, 0xef, 0xf6, 0xfc, 0xff, 0 };
@@ -61,7 +61,7 @@ fn pt(code: usize) *const PhonemeTab {
     return phon.phoneme_tab[code].?;
 }
 
-fn n_phoneme_tab() usize {
+fn nPhonemeTab() usize {
     return phon.n_phoneme_tab;
 }
 
@@ -70,7 +70,7 @@ fn n_phoneme_tab() usize {
 
 /// Called after dictionary 1 is loaded, to set up table of entry points for translation rule chains
 /// for single-letters and two-letter combinations.
-fn InitGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
+fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
     const end = data.len;
     tr.n_groups2 = 0;
     for (0..256) |ix| {
@@ -154,7 +154,7 @@ fn InitGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
 
 /// Load the compiled dictionary (embedded `en_dict`) into the translator.
 /// Returns 0 on success.
-pub fn LoadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
+pub fn loadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
     @memset(&tr.dictionary_name, 0);
     @memcpy(tr.dictionary_name[0..name.len], name);
     tr.data = data;
@@ -170,7 +170,7 @@ pub fn LoadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
     tr.data_dictrules = data.ptr + length;
 
     // set up indices into data_dictrules
-    if (!InitGroups(tr, data, length)) return 2;
+    if (!initGroups(tr, data, length)) return 2;
 
     // set up hash table for data_dictlist
     var p: usize = 8;
@@ -185,7 +185,7 @@ pub fn LoadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
 
 /// Generate a hash code from the specified string
 /// This is used to access the dictionary_2 word-lookup dictionary
-pub fn HashDictionary(string: CP) i32 {
+pub fn hashDictionary(string: CP) i32 {
     var chars: i32 = 0;
     var hash: i32 = 0;
     var i: usize = 0;
@@ -203,7 +203,7 @@ pub fn HashDictionary(string: CP) i32 {
 /// Translate a phoneme string from ascii mnemonics to internal phoneme numbers,
 /// from 'p' up to next blank.  Returns advanced 'p'.
 /// outptr contains encoded phonemes, unrecognized phoneme stops the encoding.
-pub fn EncodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
+pub fn encodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
     var p = p_in;
     var o: usize = 0;
     if (bad_phoneme) |b| b.* = 0;
@@ -226,7 +226,7 @@ pub fn EncodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
         var max_ph: u8 = 0;
 
         var ix: usize = 1;
-        while (ix < n_phoneme_tab()) : (ix += 1) {
+        while (ix < nPhonemeTab()) : (ix += 1) {
             const ph = phtab(ix) orelse continue;
             if (ph.type == defs.phINVALID) continue; // this phoneme is not defined for this language
 
@@ -244,7 +244,7 @@ pub fn EncodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
             // not recognised: skip this character (which may be a
             // multi-byte UTF-8 sequence) and keep encoding the rest
             var bad_c: i32 = 0;
-            p += util.utf8_in(&bad_c, p);
+            p += util.utf8In(&bad_c, p);
             if (bad_phoneme) |b| b.* = bad_c;
             continue;
         }
@@ -280,7 +280,7 @@ pub fn EncodePhonemes(p_in: CP, out: []u8, bad_phoneme: ?*i32) CP {
 }
 
 /// Translate from internal phoneme codes into phoneme mnemonics
-pub fn DecodePhonemes(inptr_in: CP, out: []u8) void {
+pub fn decodePhonemes(inptr_in: CP, out: []u8) void {
     var inptr = inptr_in;
     if (out.len == 0) return;
     var pos: usize = 0;
@@ -292,16 +292,16 @@ pub fn DecodePhonemes(inptr_in: CP, out: []u8) void {
         const ph = phtab(phcode) orelse continue;
 
         if (ph.type == defs.phSTRESS and ph.std_length <= 4 and ph.program == 0) {
-            if (ph.std_length > 1) DecodePut(out, &pos, stress_chars[ph.std_length]);
+            if (ph.std_length > 1) decodePut(out, &pos, stress_chars[ph.std_length]);
         } else {
             var mnem = ph.mnemonic;
             while ((mnem & 0xff) != 0) {
-                DecodePut(out, &pos, @intCast(mnem & 0xff));
+                decodePut(out, &pos, @intCast(mnem & 0xff));
                 mnem >>= 8;
             }
             if (phcode == defs.phonSWITCH) {
                 while (util.isAlphaAscii(inptr[0])) {
-                    DecodePut(out, &pos, inptr[0]);
+                    decodePut(out, &pos, inptr[0]);
                     inptr += 1;
                 }
             }
@@ -310,7 +310,7 @@ pub fn DecodePhonemes(inptr_in: CP, out: []u8) void {
     out[pos] = 0;
 }
 
-fn DecodePut(out: []u8, pos: *usize, c: u8) void {
+fn decodePut(out: []u8, pos: *usize, c: u8) void {
     if (pos.* + 1 < out.len) {
         out[pos.*] = c;
         pos.* += 1;
@@ -319,7 +319,7 @@ fn DecodePut(out: []u8, pos: *usize, c: u8) void {
 
 /// Write the mnemonic of a phoneme (non-IPA) to `out` at `*pos`.
 /// (WritePhMnemonic with use_ipa = 0.)
-pub fn WritePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeTab, plist: ?*const defs.PhonemeList) void {
+pub fn writePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeTab, plist: ?*const defs.PhonemeList) void {
     if (ph.code == defs.phonEND_WORD) return; // ignore
     if (ph.code == defs.phonSWITCH) {
         // the tone_ph field contains a phoneme table number
@@ -346,7 +346,7 @@ pub fn WritePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeTab, plist: ?*c
 /// Called after a clause has been translated into phonemes, in order
 /// to display the clause in phoneme mnemonic form (phoneme_mode 0).
 /// `list` is phoneme_list[0..n_phoneme_list]. Returns the string length in `out`.
-pub fn GetTranslatedPhonemeString(list: []const defs.PhonemeList, out: []u8) usize {
+pub fn getTranslatedPhonemeString(list: []const defs.PhonemeList, out: []u8) usize {
     const stress_chars = "==,,''";
     var phon_out_ix: usize = 0;
     if (list.len < 3) return 0;
@@ -371,13 +371,13 @@ pub fn GetTranslatedPhonemeString(list: []const defs.PhonemeList, out: []u8) usi
             }
         }
 
-        WritePhMnemonic(&buf, &n, ph, plist);
+        writePhMnemonic(&buf, &n, ph, plist);
 
         if (ph.code != defs.phonSWITCH) {
-            if ((plist.synthflags & defs.SFLAG_LENGTHEN) != 0) WritePhMnemonic(&buf, &n, phtab(defs.phonLENGTHEN).?, plist);
+            if ((plist.synthflags & defs.SFLAG_LENGTHEN) != 0) writePhMnemonic(&buf, &n, phtab(defs.phonLENGTHEN).?, plist);
             if ((plist.synthflags & defs.SFLAG_SYLLABLE) != 0 and plist.type != defs.phVOWEL) {
                 // syllablic consonant
-                WritePhMnemonic(&buf, &n, phtab(defs.phonSYLLABIC).?, plist);
+                writePhMnemonic(&buf, &n, phtab(defs.phonSYLLABIC).?, plist);
             }
         }
         if (phon_out_ix + n >= out.len) break;
@@ -391,7 +391,7 @@ pub fn GetTranslatedPhonemeString(list: []const defs.PhonemeList, out: []u8) usi
 // ---------------------------------------------------------------------------
 // letters
 
-fn LetterGroupNo(rule: CP) i32 {
+fn letterGroupNo(rule: CP) i32 {
     var groupNo: i32 = @as(i32, @as(i8, @bitCast(rule[0]))) - 'A';
     if (groupNo < 0) groupNo += 256;
     return groupNo;
@@ -400,7 +400,7 @@ fn LetterGroupNo(rule: CP) i32 {
 /// Match the word against a list of utf-8 strings.
 /// returns length of matching letter group or -1
 /// pre==1 — pre-rule, pre==0 — post-rule
-fn IsLetterGroup(tr: *Translator, word: CP, group: i32, pre: bool) i32 {
+fn isLetterGroup(tr: *Translator, word: CP, group: i32, pre: bool) i32 {
     var p: CP = tr.letterGroups[@intCast(group)] orelse return -1;
     var len: i32 = 0;
 
@@ -451,7 +451,7 @@ fn IsLetterGroup(tr: *Translator, word: CP, group: i32, pre: bool) i32 {
     return -1;
 }
 
-fn IsLetter(tr: *Translator, letter_in: i32, group: i32) bool {
+fn isLetter(tr: *Translator, letter_in: i32, group: i32) bool {
     var letter = letter_in;
     if (group > 7) return false;
 
@@ -466,8 +466,8 @@ fn IsLetter(tr: *Translator, letter_in: i32, group: i32) bool {
     return false;
 }
 
-pub fn IsVowel(tr: *Translator, letter: i32) bool {
-    return IsLetter(tr, letter, defs.LETTERGP_VOWEL2);
+pub fn isVowel(tr: *Translator, letter: i32) bool {
+    return isLetter(tr, letter, defs.LETTERGP_VOWEL2);
 }
 
 // ---------------------------------------------------------------------------
@@ -476,7 +476,7 @@ pub fn IsVowel(tr: *Translator, letter: i32) bool {
 const NV = defs.N_WORD_PHONEMES / 2;
 
 /// control = 1, set stress to 1 for forced unstressed vowels
-pub fn GetVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, vowel_count: *i32, stressed_syllable: *i32, control: i32) i32 {
+pub fn getVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[NV]i32, vowel_count: *i32, stressed_syllable: *i32, control: i32) i32 {
     var i: usize = 0; // read position
     var o: usize = 0; // write position (phonemes are removed in place)
     var count: i32 = 1;
@@ -600,7 +600,7 @@ pub const stress_phonemes = [7]u8{
 ///
 /// control:  bit 0   This is an individual symbol, not a word
 ///           bit 1   Suffix phonemes are still to be added
-pub fn SetWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u32, tonic_in: i32, control: i32) void {
+pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u32, tonic_in: i32, control: i32) void {
     var tonic = tonic_in;
     var dflags: u32 = 0;
     var vowel_stress: [NV]i32 = @splat(0);
@@ -621,7 +621,7 @@ pub fn SetWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u3
         if (phonetic[ix] == 0) break;
         // check for unknown phoneme codes. A code may be out of range, or it may
         // fall in a gap of the current table, in which case phoneme_tab holds NULL
-        if (phonetic[ix] >= n_phoneme_tab() or phtab(phonetic[ix]) == null) phonetic[ix] = defs.phonSCHWA;
+        if (phonetic[ix] >= nPhonemeTab() or phtab(phonetic[ix]) == null) phonetic[ix] = defs.phonSCHWA;
     }
     if (ix == 0) return;
     const final_ph = phonetic[ix - 1];
@@ -639,7 +639,7 @@ pub fn SetWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u3
     }
 
     var vowel_count: i32 = 0;
-    var max_stress = GetVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, 1);
+    var max_stress = getVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, 1);
     const max_stress_input = max_stress;
     if (max_stress < 0 and dictionary_flags != null) max_stress = defs.STRESS_IS_DIMINISHED;
 
@@ -702,10 +702,10 @@ pub fn SetWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u3
                         if (pt(final_ph).type != defs.phVOWEL) {
                             const mnem = pt(final_ph).mnemonic;
 
-                            if (tr.translator_name == L('a', 'n') or tr.translator_name == L('c', 'a')) {
+                            if (tr.translator_name == langCode('a', 'n') or tr.translator_name == langCode('c', 'a')) {
                                 if ((mnem != 's' and mnem != 'n') or pt(final_ph2).type != defs.phVOWEL)
                                     stressed_syllable = vowel_count - 1; // stress on last syllable
-                            } else if (tr.translator_name == L('i', 'a')) {
+                            } else if (tr.translator_name == langCode('i', 'a')) {
                                 if (mnem != 's' or pt(final_ph2).type != defs.phVOWEL)
                                     stressed_syllable = vowel_count - 1; // stress on last syllable
                             } else {
@@ -1088,7 +1088,7 @@ pub fn SetWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const u3
 /// Add new phoneme string "ph" to "string"
 /// Keeps count of the number of vowel phonemes in the word, and whether these
 /// can be stressed syllables.  These values can be used in translation rules
-pub fn AppendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
+pub fn appendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
     const length = util.strlen(ph) + cstr.len(string);
     if (length >= string.len) return;
 
@@ -1097,7 +1097,7 @@ pub fn AppendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
     var i: usize = 0;
     while (ph[i] != 0) : (i += 1) {
         const c = ph[i];
-        if (c >= n_phoneme_tab()) continue;
+        if (c >= nPhonemeTab()) continue;
         const t = phtab(c) orelse continue;
 
         if (t.type == defs.phSTRESS) {
@@ -1139,7 +1139,7 @@ inline fn uw(x: i32) u32 {
 }
 
 /// $list or $p_alt
-fn DollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usize, tr: *Translator, command: u8, failed: *i32, add_points: *i32) void {
+fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usize, tr: *Translator, command: u8, failed: *i32, add_points: *i32) void {
     // make a copy of the word up to the post-match characters
     const ix: usize = (@intFromPtr(word) - @intFromPtr(word_start)) + consumed + group_length + 1;
     if (ix + 2 > defs.N_WORD_BYTES) {
@@ -1151,7 +1151,7 @@ fn DollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usi
     word_buf[ix] = ' ';
     word_buf[ix + 1] = 0;
     var flags: [2]u32 = undefined;
-    _ = LookupFlags(tr, @as(CP, &word_buf) + 1, &flags);
+    _ = lookupFlags(tr, @as(CP, &word_buf) + 1, &flags);
 
     if (command == defs.DOLLAR_LIST and (flags[0] & defs.FLAG_FOUND) != 0 and (flags[1] & defs.FLAG_ONLY) == 0) {
         add_points.* = 23;
@@ -1165,7 +1165,7 @@ fn DollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usi
 /// Checks a specified word against dictionary rules.
 /// `word` points to the current character group within the input word; it is
 /// advanced as characters are consumed.  `match_out` returns the best match.
-fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *MatchRecord, word_flags: u32, dict_flags: u32) void {
+fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *MatchRecord, word_flags: u32, dict_flags: u32) void {
     var rule: CP = rule_in orelse {
         match_out.points = 0;
         word.* += 1;
@@ -1279,15 +1279,15 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         failed = 1;
                         continue;
                     }
-                    letter_xbytes = @as(isize, @intCast(util.utf8_in(&letter_w, post_ptr))) - 1;
+                    letter_xbytes = @as(isize, @intCast(util.utf8In(&letter_w, post_ptr))) - 1;
                     letter = post_ptr[0];
                     post_ptr += 1;
 
                     switch (rb) {
                         defs.RULE_LETTERGP => {
-                            const letter_group = LetterGroupNo(rule);
+                            const letter_group = letterGroupNo(rule);
                             rule += 1;
-                            if (IsLetter(tr, letter_w, letter_group)) {
+                            if (isLetter(tr, letter_w, letter_group)) {
                                 var lg_pts: i32 = 20;
                                 if (letter_group == 2) lg_pts = 19; // fewer points for C, general consonant
                                 add_points = lg_pts - distance_right;
@@ -1295,9 +1295,9 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         defs.RULE_LETTERGP2 => { // match against a list of utf-8 strings
-                            const letter_group = LetterGroupNo(rule);
+                            const letter_group = letterGroupNo(rule);
                             rule += 1;
-                            const n_bytes = IsLetterGroup(tr, post_ptr - 1, letter_group, false);
+                            const n_bytes = isLetterGroup(tr, post_ptr - 1, letter_group, false);
                             if (n_bytes >= 0) {
                                 add_points = 20 - distance_right;
                                 // move pointer, if group was found
@@ -1305,7 +1305,7 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         defs.RULE_NOTVOWEL => {
-                            if (IsLetter(tr, letter_w, 0) or (letter_w == ' ' and (word_flags & defs.FLAG_SUFFIX_VOWEL) != 0)) {
+                            if (isLetter(tr, letter_w, 0) or (letter_w == ' ' and (word_flags & defs.FLAG_SUFFIX_VOWEL) != 0)) {
                                 failed = 1;
                             } else {
                                 add_points = 20 - distance_right;
@@ -1313,7 +1313,7 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             }
                         },
                         defs.RULE_DIGIT => {
-                            if (util.IsDigit(uw(letter_w))) {
+                            if (util.isDigit(uw(letter_w))) {
                                 add_points = 20 - distance_right;
                                 post_ptr = pa(post_ptr, letter_xbytes);
                             } else if (tr.langopts.tone_numbers != 0) {
@@ -1350,7 +1350,7 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 else
                                     failed = 1;
                             } else if ((command & 0xf0) == 0x20 or command == defs.DOLLAR_LIST) {
-                                DollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
+                                dollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
                             }
                         },
                         '-' => {
@@ -1371,12 +1371,12 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             }
                             var vowel = false;
                             while (letter_w != defs.RULE_SPACE and letter_w != 0) {
-                                if (!vowel and IsLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                                if (!vowel and isLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
                                     // this is counting vowels which are separated by non-vowel letters
                                     vowel_count += 1;
                                 }
-                                vowel = IsLetter(tr, letter_w, defs.LETTERGP_VOWEL2);
-                                p += util.utf8_in(&letter_w, p);
+                                vowel = isLetter(tr, letter_w, defs.LETTERGP_VOWEL2);
+                                p += util.utf8In(&letter_w, p);
                             }
                             if (syllable_count <= vowel_count)
                                 add_points = 18 + syllable_count - distance_right
@@ -1386,11 +1386,11 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         defs.RULE_NOVOWELS => {
                             var p: CP = pa(post_ptr, letter_xbytes);
                             while (letter_w != defs.RULE_SPACE and letter_w != 0) {
-                                if (IsLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                                if (isLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
                                     failed = 1;
                                     break;
                                 }
-                                p += util.utf8_in(&letter_w, p);
+                                p += util.utf8In(&letter_w, p);
                             }
                             if (failed == 0) add_points = 19 - distance_right;
                         },
@@ -1399,13 +1399,13 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             var p: CP = post_ptr - 1; // to allow empty jump (without letter between), go one back
                             var p2: CP = p; // pointer to the previous character in the word
                             var rule_w: i32 = 0; // first wide character of skip rule
-                            _ = util.utf8_in(&rule_w, rule);
+                            _ = util.utf8In(&rule_w, rule);
                             var g_bytes: i32 = -1; // bytes of successfully found character group
                             while (letter_w != rule_w and letter_w != defs.RULE_SPACE and letter_w != 0 and g_bytes == -1) {
                                 if (rule_w == defs.RULE_LETTERGP2)
-                                    g_bytes = IsLetterGroup(tr, p, LetterGroupNo(rule + 1), false);
+                                    g_bytes = isLetterGroup(tr, p, letterGroupNo(rule + 1), false);
                                 p2 = p;
-                                p += util.utf8_in(&letter_w, p);
+                                p += util.utf8In(&letter_w, p);
                             }
                             if (letter_w == rule_w or g_bytes >= 0) post_ptr = p2;
                         },
@@ -1467,16 +1467,16 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         failed = 1;
                         continue;
                     }
-                    _ = util.utf8_in(&last_letter_w, pre_ptr);
+                    _ = util.utf8In(&last_letter_w, pre_ptr);
                     pre_ptr -= 1;
-                    letter_xbytes = @as(isize, @intCast(util.utf8_in2(&letter_w, pre_ptr, true))) - 1;
+                    letter_xbytes = @as(isize, @intCast(util.utf8In2(&letter_w, pre_ptr, true))) - 1;
                     letter = pre_ptr[0];
 
                     switch (rb) {
                         defs.RULE_LETTERGP => {
-                            const letter_group = LetterGroupNo(rule);
+                            const letter_group = letterGroupNo(rule);
                             rule += 1;
-                            if (IsLetter(tr, letter_w, letter_group)) {
+                            if (isLetter(tr, letter_w, letter_group)) {
                                 var lg_pts: i32 = 20;
                                 if (letter_group == 2) lg_pts = 19; // fewer points for C, general consonant
                                 add_points = lg_pts - distance_left;
@@ -1484,9 +1484,9 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         defs.RULE_LETTERGP2 => { // match against a list of utf-8 strings
-                            const letter_group = LetterGroupNo(rule);
+                            const letter_group = letterGroupNo(rule);
                             rule += 1;
-                            const n_bytes = IsLetterGroup(tr, pre_ptr, letter_group, true);
+                            const n_bytes = isLetterGroup(tr, pre_ptr, letter_group, true);
                             if (n_bytes >= 0) {
                                 add_points = 20 - distance_right;
                                 // move pointer, if group was found
@@ -1494,7 +1494,7 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         defs.RULE_NOTVOWEL => {
-                            if (!IsLetter(tr, letter_w, 0)) {
+                            if (!isLetter(tr, letter_w, 0)) {
                                 add_points = 20 - distance_left;
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
@@ -1506,7 +1506,7 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         defs.RULE_DIGIT => {
-                            if (util.IsDigit(uw(letter_w))) {
+                            if (util.isDigit(uw(letter_w))) {
                                 add_points = 21 - distance_left;
                                 pre_ptr = pa(pre_ptr, -letter_xbytes);
                             } else failed = 1;
@@ -1522,7 +1522,7 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             const command = rule[0];
                             rule += 1;
                             if (command == defs.DOLLAR_LIST or (command & 0xf0) == 0x20) {
-                                DollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
+                                dollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
                             }
                         },
                         defs.RULE_SYLLABLE => {
@@ -1544,11 +1544,11 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         defs.RULE_NOVOWELS => {
                             var p: CP = pa(pre_ptr, -letter_xbytes);
                             while (letter_w != defs.RULE_SPACE) {
-                                if (IsLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
+                                if (isLetter(tr, letter_w, defs.LETTERGP_VOWEL2)) {
                                     failed = 1;
                                     break;
                                 }
-                                p -= util.utf8_in2(&letter_w, p - 1, true);
+                                p -= util.utf8In2(&letter_w, p - 1, true);
                             }
                             if (failed == 0) add_points = 3;
                         },
@@ -1587,7 +1587,7 @@ fn MatchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                                 p2 = p;
                                 p -= 1;
                                 if (rule[0] == defs.RULE_LETTERGP2)
-                                    g_bytes = IsLetterGroup(tr, p2, LetterGroupNo(rule + 1), true);
+                                    g_bytes = isLetterGroup(tr, p2, letterGroupNo(rule + 1), true);
                             }
 
                             // if succeed, set pre_ptr to next character after 'xy' and remaining
@@ -1655,7 +1655,7 @@ fn lookupwchar(list: []const u16, c: i32) i32 {
 
 /// Translate a word bounded by space characters.
 /// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
-pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
+pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
     var any_alpha: i32 = 0;
     var digit_count: u32 = 0;
     var match1 = MatchRecord{};
@@ -1689,24 +1689,24 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
     while (p[0] != ' ' and p[0] != 0) {
         const c = p[0];
         var wc: i32 = 0;
-        const wc_bytes = util.utf8_in(&wc, p);
-        if (util.IsAlpha(uw(wc))) any_alpha += 1;
+        const wc_bytes = util.utf8In(&wc, p);
+        if (util.isAlpha(uw(wc))) any_alpha += 1;
 
         var n: i32 = tr.groups2_count[c];
-        if (util.IsDigit(uw(wc)) and (tr.langopts.tone_numbers == 0 or any_alpha == 0)) {
+        if (util.isDigit(uw(wc)) and (tr.langopts.tone_numbers == 0 or any_alpha == 0)) {
             // lookup the number in *_list not *_rules
             var string: [8]u8 = @splat(0);
             var buf: [40]u8 = @splat(0);
             string[0] = '_';
             @memcpy(string[1..][0..wc_bytes], p[0..wc_bytes]);
             string[1 + wc_bytes] = 0;
-            _ = Lookup(tr, &string, &buf);
+            _ = lookup(tr, &string, &buf);
             digit_count += 1;
             if (digit_count >= 2) {
                 cstr.cat(&buf, str_pause[0..1]);
                 digit_count = 0;
             }
-            AppendPhonemes(tr, phonemes, &buf);
+            appendPhonemes(tr, phonemes, &buf);
             p += wc_bytes;
             continue;
         } else {
@@ -1716,7 +1716,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
             const gix = wc - tr.letter_bits_offset;
             if (gix >= 0 and gix < 128) {
                 if (tr.groups3[@intCast(gix)]) |g3| {
-                    MatchRule(tr, &p, p_start, wc_bytes, g3, &match1, word_flags, dict_flags0);
+                    matchRule(tr, &p, p_start, wc_bytes, g3, &match1, word_flags, dict_flags0);
                     found = true;
                 }
             }
@@ -1733,11 +1733,11 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                         found = true;
 
                         var p2: [*]u8 = p;
-                        MatchRule(tr, &p2, p_start, 2, tr.groups2[g], &match2, word_flags, dict_flags0);
+                        matchRule(tr, &p2, p_start, 2, tr.groups2[g], &match2, word_flags, dict_flags0);
                         if (match2.points > 0) match2.points += 35; // to acount for 2 letters matching
 
                         // now see whether single letter chain gives a better match ?
-                        MatchRule(tr, &p, p_start, 1, tr.groups1[c], &match1, word_flags, dict_flags0);
+                        matchRule(tr, &p, p_start, 1, tr.groups1[c], &match1, word_flags, dict_flags0);
 
                         if (match2.points >= match1.points) {
                             // use match from the 2-letter group
@@ -1751,21 +1751,21 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
             if (!found) {
                 // alphabetic, single letter chain
                 if (tr.groups1[c] != null) {
-                    MatchRule(tr, &p, p_start, 1, tr.groups1[c], &match1, word_flags, dict_flags0);
+                    matchRule(tr, &p, p_start, 1, tr.groups1[c], &match1, word_flags, dict_flags0);
                 } else {
                     // no group for this letter, use default group
-                    MatchRule(tr, &p, p_start, 0, tr.groups1[0], &match1, word_flags, dict_flags0);
+                    matchRule(tr, &p, p_start, 0, tr.groups1[0], &match1, word_flags, dict_flags0);
 
                     if (match1.points == 0 and (st.option_sayas & 0x10) == 0) {
                         var letter: i32 = 0;
-                        var nx: usize = util.utf8_in(&letter, p - 1) - 1;
+                        var nx: usize = util.utf8In(&letter, p - 1) - 1;
 
                         // is it a bracket ?
                         if (letter == 0xe000 + '(') {
                             if (st.pre_pause < tr.langopts.param[defs.LOPT_BRACKET_PAUSE_ANNOUNCED])
-                                st.pre_pause = tr.langopts.param[defs.LOPT_BRACKET_PAUSE_ANNOUNCED]; // a bracket, already spoken by AnnouncePunctuation()
+                                st.pre_pause = tr.langopts.param[defs.LOPT_BRACKET_PAUSE_ANNOUNCED]; // a bracket, already spoken by announcePunctuation()
                         }
-                        if (util.IsBracket(letter)) {
+                        if (util.isBracket(letter)) {
                             if (st.pre_pause < tr.langopts.param[defs.LOPT_BRACKET_PAUSE])
                                 st.pre_pause = tr.langopts.param[defs.LOPT_BRACKET_PAUSE];
                         }
@@ -1802,7 +1802,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                                 continue; // start again at the beginning of the word
                             }
                         }
-                        if (util.AlphabetFromChar(@bitCast(letter))) |alphabet| {
+                        if (util.alphabetFromChar(@bitCast(letter))) |alphabet| {
                             if ((alphabet.flags & util.AL_WORDS) != 0) {
                                 // switch to the nominated language for this alphabet
                                 // (only English is ported: the caller spells the word)
@@ -1827,7 +1827,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                 if (match1.points == 0) {
                     if (wc >= 0x300 and wc <= 0x36f) {
                         // combining accent inside a word, ignore
-                    } else if (util.IsAlpha(uw(wc))) {
+                    } else if (util.isAlpha(uw(wc))) {
                         if (any_alpha > 1 or p[wc_bytes - 1] > ' ') {
                             // an unrecognised character in a word, abort and then spell the word
                             phonemes[0] = 0;
@@ -1835,7 +1835,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                             break;
                         }
                     } else {
-                        numbers.LookupLetter(tr, uw(wc), -1, &ph_buf, 0);
+                        numbers.lookupLetter(tr, uw(wc), -1, &ph_buf, 0);
                         if (ph_buf[0] != 0) {
                             match1.phonemes = &ph_buf;
                             match1.points = 1;
@@ -1872,7 +1872,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
                 }
             }
             if (match1.del_fwd) |d| d[0] = defs.REPLACED_E;
-            AppendPhonemes(tr, phonemes, match1.phonemes);
+            appendPhonemes(tr, phonemes, match1.phonemes);
         }
         n = 0;
     }
@@ -1885,7 +1885,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
 // dictionary lookup
 
 /// Returns the number of bytes for the first UTF-8 character in buf
-fn utf8_nbytes(buf: CP) usize {
+fn utf8Nbytes(buf: CP) usize {
     const c = buf[0];
     if (c < 0x80) return 1;
     if (c < 0xe0) return 2;
@@ -1908,7 +1908,7 @@ inline fn bit(n: anytype) u32 {
 /// 6 bits per character, as used by the compiled *_list.  `text` is modified
 /// in place when every character could be transposed.
 /// Returns number of bytes, bit 6: 1=used compression.
-pub fn TransposeAlphabet(tr: *Translator, text: [*]u8) usize {
+pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
     const offset: i32 = tr.transpose_min - 1;
     const min = tr.transpose_min;
     const max = tr.transpose_max;
@@ -1918,7 +1918,7 @@ pub fn TransposeAlphabet(tr: *Translator, text: [*]u8) usize {
     var bufix: usize = 0;
     var c: i32 = 0;
     while (true) {
-        p += util.utf8_in(&c, p);
+        p += util.utf8In(&c, p);
         if (c != 0) {
             if (c >= min and c <= max) {
                 if (tr.transpose_map) |map| {
@@ -1969,7 +1969,7 @@ pub fn TransposeAlphabet(tr: *Translator, text: [*]u8) usize {
     return util.strlen(text);
 }
 
-fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
+fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
     var condition_failed = false;
     var wflags: u32 = 0;
 
@@ -1984,13 +1984,13 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
         const sl = std.mem.sliceTo(word[0..defs.N_WORD_BYTES], 0);
         @memcpy(word_buf[0..sl.len], sl);
         word_buf[sl.len] = 0;
-        wlen = TransposeAlphabet(tr, &word_buf);
+        wlen = transposeAlphabet(tr, &word_buf);
         word_t = &word_buf;
     } else wlen = util.strlen(word);
     const word_orig = word;
     _ = word_orig;
 
-    const hash: usize = @intCast(HashDictionary(word_t));
+    const hash: usize = @intCast(hashDictionary(word_t));
     var p: CP = tr.dict_hashtab[hash] orelse {
         flags[0] = 0;
         return null;
@@ -2115,7 +2115,7 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
 
         if ((dictionary_flags2 & defs.FLAG_ATEND) != 0 and lookup_symbol == 0) {
             if (tr.beforeClauseEnd(word_end)) {
-                // only use this pronunciation if it's the last word of the clause, or called from Lookup()
+                // only use this pronunciation if it's the last word of the clause, or called from lookup()
                 continue;
             }
         }
@@ -2134,7 +2134,7 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
             // this is a verb-form pronunciation
             if (tr.expect_verb != 0 or (tr.expect_verb_s != 0 and (end_flags & defs.FLAG_SUFX_S) != 0)) {
                 // OK, we are expecting a verb
-                if (tr.translator_name == L('e', 'n') and (tr.prev_dict_flags[0] & defs.FLAG_ALT7_TRANS) != 0 and (end_flags & defs.FLAG_SUFX_S) != 0) {
+                if (tr.translator_name == langCode('e', 'n') and (tr.prev_dict_flags[0] & defs.FLAG_ALT7_TRANS) != 0 and (end_flags & defs.FLAG_SUFX_S) != 0) {
                     // lang=en, don't use verb form after 'to' if the word has 's' suffix
                     continue;
                 }
@@ -2158,7 +2158,7 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
         // FLAG_NATIVE: only one translator, so it always matches
         if ((dictionary_flags & defs.FLAG_ALT2_TRANS) != 0) {
             // language specific
-            if (tr.translator_name == L('h', 'u') and (tr.prev_dict_flags[0] & defs.FLAG_ALT_TRANS) == 0) continue;
+            if (tr.translator_name == langCode('h', 'u') and (tr.prev_dict_flags[0] & defs.FLAG_ALT_TRANS) == 0) continue;
         }
 
         flags[0] = dictionary_flags | defs.FLAG_FOUND_ATTRIBUTES;
@@ -2171,8 +2171,8 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
         flags[0] |= defs.FLAG_FOUND; // this flag indicates word was found in dictionary
 
         var c: i32 = 0;
-        const ix = util.utf8_in(&c, word1);
-        if (word1[ix] == 0 and !util.IsAlpha(uw(c))) flags[0] |= defs.FLAG_MAX3;
+        const ix = util.utf8In(&c, word1);
+        if (word1[ix] == 0 and !util.isAlpha(uw(c))) flags[0] |= defs.FLAG_MAX3;
         return word_end;
     }
     return null;
@@ -2184,16 +2184,16 @@ var word_replacement: [defs.N_WORD_BYTES]u8 = @splat(0);
 /// Returns phonetic data in 'phonetic' and bits in 'flags'
 ///
 /// end_flags:  indicates if a suffix has been removed
-pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) i32 {
+pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) i32 {
     var length: usize = 0;
     var word: [defs.N_WORD_BYTES]u8 = @splat(0);
     var word1: CP = wordptr.*;
     var word2: CP = word1;
 
-    while (word2[0] != 0 and word2[utf8_nbytes(word2)] == ' ' and word2[utf8_nbytes(word2) + 1] == '.') {
+    while (word2[0] != 0 and word2[utf8Nbytes(word2)] == ' ' and word2[utf8Nbytes(word2) + 1] == '.') {
         // look for an abbreviation of the form a.b.c
         // try removing the spaces between the dots and looking for a match
-        const nbytes = utf8_nbytes(word2);
+        const nbytes = utf8Nbytes(word2);
         if (nbytes + 1 > word.len - length) {
             // Too long abbreviation, leave as it is
             length = 0;
@@ -2212,7 +2212,7 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
         if (length + nbytes + 1 <= word.len) {
             @memcpy(word[length..][0..nbytes], word2[0..nbytes]);
             word[length + nbytes] = 0;
-            const found = LookupDict2(tr, &word, word2, ph_out, flags, end_flags, wtab, wtab_remaining);
+            const found = lookupDict2(tr, &word, word2, ph_out, flags, end_flags, wtab, wtab_remaining);
             if (found != null) {
                 // set the skip words flag
                 flags[0] |= defs.FLAG_SKIPWORDS;
@@ -2228,13 +2228,13 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
         word1 += 1;
         if (c == 0 or c == ' ') break;
 
-        if (c == '.' and length > 0 and util.IsDigit09(word[length - 1])) break; // needed for lang=hu, eg. "december 2.-ig"
+        if (c == '.' and length > 0 and util.isDigit09(word[length - 1])) break; // needed for lang=hu, eg. "december 2.-ig"
 
         word[length] = c;
     }
     word[length] = 0;
 
-    var found = LookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
+    var found = lookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
 
     if ((flags[0] & defs.FLAG_MAX3) != 0) {
         const repeat = std.mem.sliceTo(&tr.phonemes_repeat, 0);
@@ -2254,8 +2254,8 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
         var letter: i32 = 0;
         var w2: CP = &word;
         if (w2[0] == '_') w2 += 1;
-        const len = util.utf8_in(&letter, w2);
-        numbers.LookupAccentedLetter(tr, uw(letter), ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)]);
+        const len = util.utf8In(&letter, w2);
+        numbers.lookupAccentedLetter(tr, uw(letter), ph_out[0..@min(defs.N_PHONEME_BYTES, ph_out.len)]);
         found = w2 + len;
     }
 
@@ -2266,11 +2266,11 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
         if ((end_flags & defs.FLAG_SUFX_E_ADDED) != 0 and word[length - 1] == 'e') {
             // try removing an 'e' which has been added by RemoveEnding
             word[length - 1] = 0;
-            found = LookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
+            found = lookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
         } else if ((end_flags & defs.SUFX_D) != 0 and word[length - 1] == word[length - 2]) {
             // try removing a double letter
             word[length - 1] = 0;
-            found = LookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
+            found = lookupDict2(tr, &word, word1, ph_out, flags, end_flags, wtab, wtab_remaining);
         }
     }
 
@@ -2306,13 +2306,13 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *[2]u3
 }
 
 /// Look up in *_list, returns dictionary flags[0] and phonemes
-pub fn Lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
+pub fn lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
     var flags0: i32 = 0;
     var flags: [2]u32 = .{ 0, defs.FLAG_LOOKUP_SYMBOL };
     var word1: CP = word;
     var ph_buf: [defs.N_WORD_PHONEMES]u8 = @splat(0);
 
-    flags0 = LookupDictList(tr, &word1, &ph_buf, &flags, defs.FLAG_ALLOW_TEXTMODE, null, 0);
+    flags0 = lookupDictList(tr, &word1, &ph_buf, &flags, defs.FLAG_ALLOW_TEXTMODE, null, 0);
     if (flags0 != 0) flags0 = @bitCast(flags[0]);
     cstr.copy(ph_out, cstr.span(&ph_buf));
 
@@ -2328,19 +2328,19 @@ pub fn Lookup(tr: *Translator, word: CP, ph_out: []u8) i32 {
         const s = std.mem.sliceTo(word1[0 .. text.len - 3], 0);
         @memcpy(text[3..][0..s.len], s);
         text[3 + s.len] = 0;
-        flags0 = @as(i32, @bitCast(translate.TranslateWord(tr, @as([*]u8, &text) + 3, null, null)));
+        flags0 = @as(i32, @bitCast(translate.translateWord(tr, @as([*]u8, &text) + 3, null, null)));
         cstr.copy(ph_out, cstr.span(&st.word_phonemes));
         st.option_sayas = say_as;
     }
     return flags0;
 }
 
-fn LookupFlags(tr: *Translator, word: CP, flags_out: *[2]u32) u32 {
+fn lookupFlags(tr: *Translator, word: CP, flags_out: *[2]u32) u32 {
     var buf: [100]u8 = @splat(0);
     var flags: [2]u32 = .{ 0, 0 };
     var word1: CP = word;
 
-    _ = LookupDictList(tr, &word1, &buf, &flags, 0, null, 0);
+    _ = lookupDictList(tr, &word1, &buf, &flags, 0, null, 0);
     flags_out.* = flags;
     return flags[0];
 }
@@ -2355,7 +2355,7 @@ const add_e_additions = [_][]const u8{ "c", "rs", "ir", "ur", "ath", "ns", "u", 
 /// word_copy: make a copy of the original word
 /// This routine is language specific.  In English it deals with reversing y->i and e-dropping
 /// that were done when the suffix was added to the original word.
-pub fn RemoveEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]u8) u32 {
+pub fn removeEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]u8) u32 {
     var word_end: [*]u8 = word;
     var ending: [50]u8 = @splat(0);
 
@@ -2404,9 +2404,9 @@ pub fn RemoveEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
     }
 
     if ((end_type & defs.SUFX_E) != 0) {
-        if (tr.translator_name == L('e', 'n')) {
+        if (tr.translator_name == langCode('e', 'n')) {
             // add 'e' to end of stem
-            if (IsLetter(tr, (word_end - 1)[0], defs.LETTERGP_VOWEL2) and IsLetter(tr, word_end[0], 1)) {
+            if (isLetter(tr, (word_end - 1)[0], defs.LETTERGP_VOWEL2) and isLetter(tr, word_end[0], 1)) {
                 // vowel(incl.'y') + hard.consonant
                 var excepted = false;
                 for (add_e_exceptions) |p| {
@@ -2429,7 +2429,7 @@ pub fn RemoveEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
         } else if (tr.langopts.suffix_add_e != 0) end_flags |= defs.FLAG_SUFX_E_ADDED;
 
         if ((end_flags & defs.FLAG_SUFX_E_ADDED) != 0) {
-            _ = util.utf8_out(@intCast(tr.langopts.suffix_add_e), word_end + 1);
+            _ = util.utf8Out(@intCast(tr.langopts.suffix_add_e), word_end + 1);
         }
     }
 

@@ -13,7 +13,7 @@ test "front compiles" {
 // (it drives the `front` CLI and diffs).
 test "phonemes of corpus line 1" {
     const gpa = std.testing.allocator;
-    try std.testing.expect(front.translate.Init());
+    try std.testing.expect(front.translate.init());
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
     try front.textphon.phonemize(gpa, "The quick brown fox jumps over the lazy dog.", &out);
