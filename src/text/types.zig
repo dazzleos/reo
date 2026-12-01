@@ -394,19 +394,22 @@ pub const lopt_suffix = 15;
 pub const lopt_apostrophe = 16;
 pub const lopt_bracket_pause_announced = 17;
 
-pub const stressposn_1l = 0;
-pub const stressposn_2l = 1;
-pub const stressposn_2r = 2;
-pub const stressposn_1r = 3;
-pub const stressposn_3r = 4;
-pub const stressposn_sylcount = 5;
-pub const stressposn_1rh = 6;
-pub const stressposn_1ru = 7;
-pub const stressposn_2llh = 8;
-pub const stressposn_all = 9;
-pub const stressposn_greenlandic = 12;
-pub const stressposn_1sl = 13;
-pub const stressposn_eu = 15;
+/// Where a language puts the stress of a word without one in its dictionary.
+pub const StressRule = enum(u8) {
+    first = 0, // 1L
+    second_from_left = 1, // 2L
+    penultimate = 2, // 2R
+    last = 3, // 1R
+    antepenultimate = 4, // 3R
+    by_syllable_count = 5, // Russian
+    last_heaviest = 6, // 1RH, Hindi
+    last_unless_unstressed = 7, // 1RU, Turkish
+    second_unless_light = 8, // 2LLH
+    all = 9,
+    greenlandic = 12,
+    first_unless_short = 13, // 1SL, Malayalam
+    basque = 15,
+};
 
 pub const s_no_dim = 0x02;
 pub const s_final_dim = 0x04;
@@ -488,7 +491,7 @@ pub const punct_intonations = 6;
 pub const LanguageOptions = struct {
     word_gap: i32 = 0,
     vowel_pause: i32 = 0,
-    stress_rule: i32 = stressposn_2r,
+    stress_rule: StressRule = .penultimate,
     stress_flags: i32 = 0,
     unstressed_wd1: i32 = 1,
     unstressed_wd2: i32 = 3,

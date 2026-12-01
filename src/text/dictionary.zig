@@ -681,8 +681,8 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
 
     const vc: usize = @intCast(vowel_count);
     switch (tr.langopts.stress_rule) {
-        types.stressposn_2llh, types.stressposn_2l => blk: {
-            if (tr.langopts.stress_rule == types.stressposn_2llh) {
+        .second_unless_light, .second_from_left => blk: {
+            if (tr.langopts.stress_rule == .second_unless_light) {
                 // stress on first syllable, unless it is a light syllable followed by a heavy syllable
                 if (syllable_weight[1] > 0 or syllable_weight[2] == 0) break :blk;
             }
@@ -693,7 +693,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 max_stress = types.stress_is_primary;
             }
         },
-        types.stressposn_2r => {
+        .penultimate => {
             // a language with stress on penultimate vowel
             if (stressed_syllable == 0) {
                 // no explicit stress - stress the penultimate vowel
@@ -743,7 +743,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 }
             }
         },
-        types.stressposn_1r => {
+        .last => {
             // stress on last vowel
             if (stressed_syllable == 0) {
                 // no explicit stress - stress the final vowel
@@ -759,7 +759,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 max_stress = types.stress_is_primary;
             }
         },
-        types.stressposn_3r => { // stress on antipenultimate vowel
+        .antepenultimate => { // stress on antipenultimate vowel
             if (stressed_syllable == 0) {
                 stressed_syllable = vowel_count - 3;
                 if (stressed_syllable < 1) stressed_syllable = 1;
@@ -768,7 +768,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 max_stress = types.stress_is_primary;
             }
         },
-        types.stressposn_sylcount => {
+        .by_syllable_count => {
             // LANG=Russian
             if (stressed_syllable == 0) {
                 // no explicit stress - guess the stress from the number of syllables
@@ -789,7 +789,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 max_stress = types.stress_is_primary;
             }
         },
-        types.stressposn_1rh => { // LANG=hi stress on the last heaviest syllable
+        .last_heaviest => { // LANG=hi stress on the last heaviest syllable
             if (stressed_syllable == 0) {
                 var max_weight: i32 = -1;
 
@@ -817,7 +817,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 max_stress = types.stress_is_primary;
             }
         },
-        types.stressposn_1ru => { // LANG=tr, the last syllable for any vowel marked explicitly as unstressed
+        .last_unless_unstressed => { // LANG=tr, the last syllable for any vowel marked explicitly as unstressed
             if (stressed_syllable == 0) {
                 stressed_syllable = vowel_count - 1;
                 var i: usize = 1;
@@ -831,13 +831,13 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 max_stress = types.stress_is_primary;
             }
         },
-        types.stressposn_all => { // mark all as stressed
+        .all => { // mark all as stressed
             var i: usize = 1;
             while (i < vc) : (i += 1) {
                 if (vowel_stress[i] < types.stress_is_diminished) vowel_stress[i] = types.stress_is_primary;
             }
         },
-        types.stressposn_greenlandic => { // LANG=kl (Greenlandic)
+        .greenlandic => { // LANG=kl (Greenlandic)
             var long_vowel: i32 = 0;
             var i: usize = 1;
             while (i < vc) : (i += 1) {
@@ -866,7 +866,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
             vowel_stress[@intCast(stressed_syllable)] = types.stress_is_primary;
             max_stress = types.stress_is_primary;
         },
-        types.stressposn_1sl => { // LANG=ml, 1st unless 1st vowel is short and 2nd is long
+        .first_unless_short => { // LANG=ml, 1st unless 1st vowel is short and 2nd is long
             if (stressed_syllable == 0) {
                 stressed_syllable = 1;
                 if (vowel_length[1] == 0 and vowel_count > 2 and vowel_length[2] > 0) stressed_syllable = 2;
@@ -874,7 +874,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 max_stress = types.stress_is_primary;
             }
         },
-        types.stressposn_eu => { // LANG=eu. If more than 2 syllables: primary stress in second syllable and secondary on last.
+        .basque => { // LANG=eu. If more than 2 syllables: primary stress in second syllable and secondary on last.
             if (stressed_syllable == 0 and vowel_count > 2) {
                 var i: usize = 1;
                 while (i < vc) : (i += 1) vowel_stress[i] = types.stress_is_diminished;

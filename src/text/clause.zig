@@ -1519,7 +1519,7 @@ fn newEnglishTranslator(tr: *Translator) void {
     tr.langopts.max_lengthmod = 500;
     tr.langopts.lengthen_tonic = 20;
 
-    tr.langopts.stress_rule = types.stressposn_2r;
+    tr.langopts.stress_rule = .penultimate;
     tr.langopts.unstressed_wd1 = 1;
     tr.langopts.unstressed_wd2 = 3;
     tr.langopts.param[types.lopt_sonorant_min] = 95;
@@ -1558,7 +1558,7 @@ fn newEnglishTranslator(tr: *Translator) void {
 
     // case langCode('e', 'n'):
     tr.stress_lengths = .{ 182, 140, 220, 220, 0, 0, 248, 275 };
-    tr.langopts.stress_rule = types.stressposn_1l;
+    tr.langopts.stress_rule = .first;
     tr.langopts.stress_flags = 0x08;
     tr.langopts.numbers = types.num_hundred_and | types.num_roman | types.num_1900;
     tr.langopts.max_digits = 33;
