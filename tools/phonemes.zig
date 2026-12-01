@@ -3,11 +3,14 @@
 //! phonemes --phl <corpus.txt>: the phoneme lists instead.
 //! phonemes --lookup word...: dictionary entries.
 const std = @import("std");
-const internal = @import("speak").internal;
+const speak = @import("speak");
+const internal = speak.internal;
 
 pub fn main(init: std.process.Init) !void {
-    const tr = &internal.translator.current;
     const gpa = init.gpa;
+    const speaker = try speak.Speaker.create(gpa);
+    defer speaker.destroy(gpa);
+    const tr = &speaker.translator;
     const io = init.io;
     var args = init.minimal.args.iterate();
     _ = args.next();
@@ -16,13 +19,12 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     };
     if (std.mem.eql(u8, path, "--lookup")) {
-        if (!internal.clause.init(tr)) std.process.exit(1);
         var o: std.ArrayList(u8) = .empty;
         defer o.deinit(gpa);
         while (args.next()) |w| {
             var ph: [200]u8 = @splat(0);
             var dec: [400]u8 = @splat(0);
-            const f = internal.dictionary.lookup(&internal.translator.current, w.ptr, &ph);
+            const f = internal.dictionary.lookup(tr, w.ptr, &ph);
             internal.dictionary.decodePhonemes(&ph, &dec);
             const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, internal.dictionary.hashDictionary(w.ptr), f, std.mem.sliceTo(&dec, 0) });
             defer gpa.free(s);
@@ -39,11 +41,6 @@ pub fn main(init: std.process.Init) !void {
     }
     const data = try std.Io.Dir.cwd().readFileAlloc(io, corpus, gpa, .unlimited);
     defer gpa.free(data);
-
-    if (!internal.clause.init(tr)) {
-        try std.Io.File.stderr().writeStreamingAll(io, "phonemes: init failed\n");
-        std.process.exit(1);
-    }
 
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);

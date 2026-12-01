@@ -63,6 +63,18 @@ pub var n_phoneme_tables: usize = 0;
 pub var samplerate_phdata: u32 = 0;
 var loaded = false;
 
+/// The tables are shared by every speaker: parsed once, and (with only
+/// English) always the same table selected.
+var mutex: std.atomic.Mutex = .unlocked;
+
+fn lock() void {
+    while (!mutex.tryLock()) std.atomic.spinLoopHint();
+}
+
+fn unlock() void {
+    mutex.unlock();
+}
+
 /// The current phoneme table (phoneme_tab[] in C): indexed by phoneme code.
 pub var phoneme_tab: [max_phoneme_tab]?*const PhonemeDef = @splat(null);
 pub var n_phoneme_tab: usize = 0;
@@ -80,7 +92,14 @@ pub fn rd32(b: []const u8, off: usize) u32 {
 
 /// Parse the embedded phontab.  Idempotent; called implicitly by the other
 /// functions.
+/// Parse the embedded phoneme tables (once; safe to call from any thread).
 pub fn init() void {
+    lock();
+    defer unlock();
+    initLocked();
+}
+
+fn initLocked() void {
     if (loaded) return;
     loaded = true;
     const version = rd32(phondata, 0);
@@ -139,7 +158,13 @@ fn setUpPhonemeTable(number: usize) void {
 }
 
 pub fn selectPhonemeTable(number: usize) void {
-    init();
+    lock();
+    defer unlock();
+    selectLocked(number);
+}
+
+fn selectLocked(number: usize) void {
+    initLocked();
     if (current_phoneme_table == @as(i32, @intCast(number))) return;
     n_phoneme_tab = 0;
     @memset(&phoneme_tab, null);
@@ -151,7 +176,13 @@ pub fn selectPhonemeTable(number: usize) void {
 /// Returns the phoneme table number with this name (and makes it the current
 /// phoneme_tab_number), or null.
 pub fn lookupPhonemeTable(name: []const u8) ?usize {
-    init();
+    lock();
+    defer unlock();
+    return lookupLocked(name);
+}
+
+fn lookupLocked(name: []const u8) ?usize {
+    initLocked();
     for (0..n_phoneme_tables) |ix| {
         const nm = std.mem.sliceTo(&phoneme_tab_list[ix].name, 0);
         if (std.mem.eql(u8, nm, name)) {
@@ -164,8 +195,10 @@ pub fn lookupPhonemeTable(name: []const u8) ?usize {
 
 /// Select a phoneme set by name; returns the table number or null.
 pub fn selectPhonemeTableName(name: []const u8) ?usize {
-    const ix = lookupPhonemeTable(name) orelse return null;
-    selectPhonemeTable(ix);
+    lock();
+    defer unlock();
+    const ix = lookupLocked(name) orelse return null;
+    selectLocked(ix);
     return ix;
 }
 

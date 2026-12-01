@@ -23,6 +23,8 @@ pub fn main(init: std.process.Init) !void {
     var first_total: u64 = 0;
     var n_lines: usize = 0;
     var buf: [1024]i16 = undefined;
+    const speaker = try speak.Speaker.create(gpa);
+    defer speaker.destroy(gpa);
 
     const start = now();
     for (0..repeats) |_| {
@@ -30,7 +32,7 @@ pub fn main(init: std.process.Init) !void {
         while (lines.next()) |line| {
             if (line.len == 0) continue;
             const t0 = now();
-            var speech = try speak.Speech.init(line);
+            var speech = speaker.speech(line);
             var first = true;
             while (true) {
                 const n = speech.read(&buf);
@@ -59,5 +61,4 @@ pub fn main(init: std.process.Init) !void {
         cpu_s / audio_s, audio_s / cpu_s, @as(f64, @floatFromInt(first_total)) / @as(f64, @floatFromInt(n_lines)) / 1e6,
     });
     try std.Io.File.stdout().writeStreamingAll(io, out);
-    _ = gpa;
 }

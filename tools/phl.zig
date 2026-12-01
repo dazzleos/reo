@@ -15,15 +15,17 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     };
     try std.Io.Dir.cwd().createDirPath(io, outdir);
+    const replay = try phl.Replay.create(gpa);
+    defer replay.destroy(gpa);
     while (args.next()) |path| {
         var arena_state = std.heap.ArenaAllocator.init(gpa);
         defer arena_state.deinit();
         const arena = arena_state.allocator();
         const text = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .unlimited);
-        const dump = try phl.parse(arena, text);
+        const dump = try replay.parse(arena, text);
         var out: std.ArrayList(u8) = .empty;
         defer out.deinit(gpa);
-        try phl.synthLine(gpa, dump, &out);
+        try replay.synthLine(gpa, dump, &out);
         const base = std.fs.path.stem(path);
         const name = try std.fmt.allocPrint(arena, "{s}/{s}.pcm", .{ outdir, base });
         try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = name, .data = out.items });

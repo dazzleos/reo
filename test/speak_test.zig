@@ -23,9 +23,9 @@ fn goldSamples(arena: std.mem.Allocator, bytes: []const u8) ![]i16 {
     return samples;
 }
 
-fn streamed(gpa: std.mem.Allocator, text: []const u8) ![]i16 {
+fn streamed(speaker: *speak.Speaker, gpa: std.mem.Allocator, text: []const u8) ![]i16 {
     var samples: std.ArrayList(i16) = .empty;
-    var speech = try speak.Speech.init(text);
+    var speech = speaker.speech(text);
     var buf: [37]i16 = undefined;
     while (true) {
         const n = speech.read(&buf);
@@ -38,6 +38,8 @@ fn streamed(gpa: std.mem.Allocator, text: []const u8) ![]i16 {
 test "say() and Speech match eSpeak NG on the corpus" {
     const corpus = try readCorpus();
     defer testing.allocator.free(corpus);
+    const speaker = try speak.Speaker.create(testing.allocator);
+    defer speaker.destroy(testing.allocator);
 
     var lines = std.mem.splitScalar(u8, corpus, '\n');
     var ix: usize = 0;
@@ -50,7 +52,7 @@ test "say() and Speech match eSpeak NG on the corpus" {
 
         const gold = try goldSamples(arena, try readGold(arena, ix, "pcm"));
         // alternate lines are streamed through a small, odd sized buffer
-        const samples = if (ix % 2 == 0) try speak.say(arena, line) else try streamed(arena, line);
+        const samples = if (ix % 2 == 0) try speaker.say(arena, line) else try streamed(speaker, arena, line);
         if (!std.mem.eql(i16, samples, gold)) {
             mismatches += 1;
             std.debug.print("line {d:0>3}: {d} samples, gold {d}, first difference at {d}\n", .{
@@ -64,6 +66,8 @@ test "say() and Speech match eSpeak NG on the corpus" {
 test "Phonemizer gives eSpeak NG's phonemes" {
     const corpus = try readCorpus();
     defer testing.allocator.free(corpus);
+    const speaker = try speak.Speaker.create(testing.allocator);
+    defer speaker.destroy(testing.allocator);
 
     var lines = std.mem.splitScalar(u8, corpus, '\n');
     var ix: usize = 0;
@@ -74,15 +78,93 @@ test "Phonemizer gives eSpeak NG's phonemes" {
         const arena = arena_state.allocator();
 
         var got: std.ArrayList(u8) = .empty;
-        var phonemizer = try speak.Phonemizer.init(line);
+        var phonemizer = speaker.phonemizer(line);
         var buf: [1024]u8 = undefined;
         while (phonemizer.next()) |clause| {
             try got.appendSlice(arena, clause.phonemeString(&buf));
             try got.append(arena, '\n');
-            var waveform = speak.Waveform.init(clause);
+            var waveform = speaker.waveform(clause);
             var samples: [512]i16 = undefined;
             while (waveform.read(&samples) > 0) {}
         }
         try testing.expectEqualStrings(try readGold(arena, ix, "ph"), got.items);
+    }
+}
+
+test "speakers are independent" {
+    const gpa = testing.allocator;
+    const texts = [_][]const u8{ "Hello World. How are you today?", "The quick brown fox, the lazy dog; jumped over: the moon." };
+
+    // each text alone, from a fresh speaker
+    var alone: [2][]i16 = undefined;
+    for (texts, &alone) |text, *out| {
+        const s = try speak.Speaker.create(gpa);
+        defer s.destroy(gpa);
+        out.* = try s.say(gpa, text);
+    }
+    defer for (alone) |a| gpa.free(a);
+
+    // both at once, a buffer from each in turn
+    var speakers: [2]*speak.Speaker = undefined;
+    for (&speakers) |*s| s.* = try speak.Speaker.create(gpa);
+    defer for (speakers) |s| s.destroy(gpa);
+    var speeches = [2]speak.Speech{ speakers[0].speech(texts[0]), speakers[1].speech(texts[1]) };
+    var got = [2]std.ArrayList(i16){ .empty, .empty };
+    defer for (&got) |*g| g.deinit(gpa);
+    var buf: [500]i16 = undefined;
+    var active: usize = 2;
+    while (active > 0) {
+        active = 0;
+        for (&speeches, &got) |*sp, *g| {
+            const n = sp.read(&buf);
+            if (n > 0) active += 1;
+            try g.appendSlice(gpa, buf[0..n]);
+        }
+    }
+    for (alone, got) |a, g| try testing.expectEqualSlices(i16, a, g.items);
+}
+
+test "speakers on two threads at once" {
+    const gpa = testing.allocator;
+    const texts = [_][]const u8{ "There are seven new messages in your inbox.", "It costs $5.99, about 50% of 200 people." };
+    var alone: [2][]i16 = undefined;
+    for (texts, &alone) |text, *out| {
+        const s = try speak.Speaker.create(gpa);
+        defer s.destroy(gpa);
+        out.* = try s.say(gpa, text);
+    }
+    defer for (alone) |a| gpa.free(a);
+
+    const Job = struct {
+        text: []const u8,
+        result: ?[]i16 = null,
+        fn run(job: *@This()) void {
+            const s = speak.Speaker.create(std.heap.page_allocator) catch return;
+            defer s.destroy(std.heap.page_allocator);
+            // a few times over, so the threads overlap
+            for (0..5) |_| {
+                if (job.result) |r| std.heap.page_allocator.free(r);
+                job.result = s.say(std.heap.page_allocator, job.text) catch null;
+            }
+        }
+    };
+    var jobs = [2]Job{ .{ .text = texts[0] }, .{ .text = texts[1] } };
+    var threads: [2]std.Thread = undefined;
+    for (&threads, &jobs) |*t, *j| t.* = try std.Thread.spawn(.{}, Job.run, .{j});
+    for (threads) |t| t.join();
+    defer for (jobs) |j| if (j.result) |r| std.heap.page_allocator.free(r);
+    for (jobs) |j| try testing.expect(j.result != null);
+    // the last of five runs carries state from the four before it, so it is
+    // compared with five runs on one thread
+    for (texts, jobs) |text, j| {
+        const s = try speak.Speaker.create(gpa);
+        defer s.destroy(gpa);
+        var last: []i16 = &.{};
+        for (0..5) |_| {
+            gpa.free(last);
+            last = try s.say(gpa, text);
+        }
+        defer gpa.free(last);
+        try testing.expectEqualSlices(i16, last, j.result.?);
     }
 }

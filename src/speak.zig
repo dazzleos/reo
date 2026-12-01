@@ -1,15 +1,19 @@
 //! Text to speech for English (the eSpeak NG "en-us" voice).
 //!
-//! Output is 16 bit mono samples at `sample_rate`.
+//! Output is 16 bit mono samples at `sample_rate`.  A `Speaker` holds the
+//! whole engine; speakers are independent of each other.
+//!
+//!     const speaker = try speak.Speaker.create(gpa);
+//!     defer speaker.destroy(gpa);
 //!
 //! All at once:
 //!
-//!     const samples = try speak.say(gpa, "Hello world.");
+//!     const samples = try speaker.say(gpa, "Hello world.");
 //!     defer gpa.free(samples);
 //!
 //! Streamed, a sound card buffer at a time:
 //!
-//!     var speech = try speak.Speech.init("Hello world.");
+//!     var speech = speaker.speech("Hello world.");
 //!     var buf: [1024]i16 = undefined;
 //!     while (true) {
 //!         const n = speech.read(&buf);
@@ -19,11 +23,11 @@
 //!
 //! Step by step, text -> phonemes -> waveform:
 //!
-//!     var phonemizer = try speak.Phonemizer.init("Hello world.");
+//!     var phonemizer = speaker.phonemizer("Hello world.");
 //!     while (phonemizer.next()) |clause| {
 //!         var text_buf: [512]u8 = undefined;
 //!         std.debug.print("{s}\n", .{clause.phonemeString(&text_buf)}); // h@l'oU w'3:ld
-//!         var waveform = speak.Waveform.init(clause);
+//!         var waveform = speaker.waveform(clause);
 //!         while (true) {
 //!             const n = waveform.read(&buf);
 //!             if (n == 0) break;
@@ -31,8 +35,8 @@
 //!         }
 //!     }
 //!
-//! The engine has a single state: only one text can be in progress at a
-//! time, and a clause must be synthesised before the next one is read.
+//! A speaker speaks one text at a time, a clause after the one before.  Like
+//! eSpeak NG, it carries a little state from one text to the next.
 const std = @import("std");
 
 /// The engine's modules, for tools and tests.
@@ -75,20 +79,73 @@ pub const sample_rate = 22050;
 /// One phoneme of a clause, with its length, pitch and stress.
 pub const Phoneme = internal.types.Phoneme;
 
-pub const Error = error{InitFailed};
+pub const Error = error{InitFailed} || std.mem.Allocator.Error;
 
-var initialised = false;
+const Translator = translator.Translator;
 
-fn ensureInit(synth: *Synth) Error!void {
-    const tr = &translator.current;
-    if (initialised) return;
-    if (!internal.clause.init(tr)) return error.InitFailed;
-    synth.voice = internal.voice.en_us;
-    synth.lang_param = translator.current.langopts.param;
-    commands.init(synth, internal.voice.en_us_phonemes) catch return error.InitFailed;
-    lengths.initSpeed(synth, tr);
-    initialised = true;
-}
+/// The text to speech engine: a translator (text -> phonemes) and a
+/// synthesiser (phonemes -> samples).
+pub const Speaker = struct {
+    translator: Translator,
+    synth: Synth,
+
+    pub fn create(gpa: std.mem.Allocator) Error!*Speaker {
+        const self = try gpa.create(Speaker);
+        errdefer gpa.destroy(self);
+        self.* = .{ .translator = .{}, .synth = .{} };
+        const tr = &self.translator;
+        const synth = &self.synth;
+        if (!internal.clause.init(tr)) return error.InitFailed;
+        synth.voice = internal.voice.en_us;
+        synth.lang_param = tr.langopts.param;
+        commands.init(synth, internal.voice.en_us_phonemes) catch return error.InitFailed;
+        lengths.initSpeed(synth, tr);
+        return self;
+    }
+
+    pub fn destroy(self: *Speaker, gpa: std.mem.Allocator) void {
+        gpa.destroy(self);
+    }
+
+    /// Speak `text` (UTF-8): all of its samples.  The caller owns the result.
+    pub fn say(self: *Speaker, gpa: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]i16 {
+        var s = self.speech(text);
+        var samples: std.ArrayList(i16) = .empty;
+        errdefer samples.deinit(gpa);
+        var buf: [4096]i16 = undefined;
+        while (true) {
+            const n = s.read(&buf);
+            if (n == 0) break;
+            try samples.appendSlice(gpa, buf[0..n]);
+        }
+        return samples.toOwnedSlice(gpa);
+    }
+
+    /// Text -> waveform, streamed.  `text` must stay valid while it is read.
+    pub fn speech(self: *Speaker, text: []const u8) Speech {
+        var p = self.phonemizer(text);
+        const clause = p.next().?; // there is always at least one clause
+        return .{ .phonemizer = p, .waveform = self.waveform(clause) };
+    }
+
+    /// Text -> phonemes, a clause at a time.  `text` must stay valid while
+    /// the phonemizer is used.
+    pub fn phonemizer(self: *Speaker, text: []const u8) Phonemizer {
+        phonemize.begin(&self.translator, text);
+        return .{ .speaker = self };
+    }
+
+    /// Phonemes -> waveform for one clause.
+    pub fn waveform(self: *Speaker, clause: Clause) Waveform {
+        var w: Waveform = .{
+            .speaker = self,
+            .list = clause.padded,
+            .n_phonemes = clause.phonemes.len,
+        };
+        _ = commands.generate(&self.synth, w.list, &w.n_phonemes, false);
+        return w;
+    }
+};
 
 /// A clause of text (up to a punctuation mark) as phonemes, ready to synthesise.
 pub const Clause = struct {
@@ -104,28 +161,20 @@ pub const Clause = struct {
     }
 };
 
-/// Text -> phonemes, a clause at a time.  `text` (UTF-8) must stay valid
-/// while the phonemizer is used.
+/// Text -> phonemes, a clause at a time (see `Speaker.phonemizer`).
 pub const Phonemizer = struct {
+    speaker: *Speaker,
     done: bool = false,
-
-    pub fn init(text: []const u8) Error!Phonemizer {
-        const synth = &internal.synth_types.current;
-        const tr = &translator.current;
-        try ensureInit(synth);
-        phonemize.begin(tr, text);
-        return .{};
-    }
 
     /// The next clause, or null at the end of the text.  The clause is only
     /// valid until the next call.
     pub fn next(self: *Phonemizer) ?Clause {
-        const synth = &internal.synth_types.current;
-        const tr = &translator.current;
         if (self.done) return null;
+        const tr = &self.speaker.translator;
+        const synth = &self.speaker.synth;
         const c = phonemize.nextClause(tr);
         const n = c.list.len;
-        lengths.calcLengths(synth, &translator.current, tr.phoneme_list[0..], n);
+        lengths.calcLengths(synth, tr, tr.phoneme_list[0..], n);
         synth.embedded_list = @splat(0);
         if (phonemize.eof(tr)) self.done = true;
         return .{ .phonemes = tr.phoneme_list[0..n], .padded = tr.phoneme_list[0 .. n + 3] };
@@ -136,8 +185,9 @@ pub const Phonemizer = struct {
 /// 60 ms buffer); it keeps the output identical to eSpeak NG's.
 const chunk_len = 1324;
 
-/// Phonemes -> waveform for one clause.
+/// Phonemes -> waveform for one clause (see `Speaker.waveform`).
 pub const Waveform = struct {
+    speaker: *Speaker,
     list: []Phoneme,
     /// phonemes still to be queued for the synthesiser
     n_phonemes: usize,
@@ -146,20 +196,10 @@ pub const Waveform = struct {
     chunk_pos: usize = 0,
     finished: bool = false,
 
-    pub fn init(clause: Clause) Waveform {
-        const synth = &internal.synth_types.current;
-        var w: Waveform = .{
-            .list = clause.padded,
-            .n_phonemes = clause.phonemes.len,
-        };
-        _ = commands.generate(synth, w.list, &w.n_phonemes, false);
-        return w;
-    }
-
     /// Fill `buf` with the next samples; returns how many were written,
     /// 0 when the clause is finished.
     pub fn read(self: *Waveform, buf: []i16) usize {
-        const synth = &internal.synth_types.current;
+        const synth = &self.speaker.synth;
         var n: usize = 0;
         while (n < buf.len) {
             if (self.chunk_pos < self.chunk_n) {
@@ -179,17 +219,10 @@ pub const Waveform = struct {
     }
 };
 
-/// Text -> waveform, streamed.  `text` (UTF-8) must stay valid while the
-/// speech is read.
+/// Text -> waveform, streamed (see `Speaker.speech`).
 pub const Speech = struct {
     phonemizer: Phonemizer,
     waveform: Waveform,
-
-    pub fn init(text: []const u8) Error!Speech {
-        var phonemizer = try Phonemizer.init(text);
-        const clause = phonemizer.next().?; // there is always at least one clause
-        return .{ .phonemizer = phonemizer, .waveform = Waveform.init(clause) };
-    }
 
     /// Fill `buf` with the next samples; returns how many were written,
     /// 0 when the text is finished.
@@ -200,40 +233,26 @@ pub const Speech = struct {
             n += k;
             if (k == 0) {
                 const clause = self.phonemizer.next() orelse break;
-                self.waveform = Waveform.init(clause);
+                self.waveform = self.phonemizer.speaker.waveform(clause);
             }
         }
         return n;
     }
 };
 
-/// Speak `text` (UTF-8): all of its samples.  The caller owns the result.
-pub fn say(gpa: std.mem.Allocator, text: []const u8) (Error || std.mem.Allocator.Error)![]i16 {
-    var speech = try Speech.init(text);
-    var samples: std.ArrayList(i16) = .empty;
-    errdefer samples.deinit(gpa);
-    var buf: [4096]i16 = undefined;
-    while (true) {
-        const n = speech.read(&buf);
-        if (n == 0) break;
-        try samples.appendSlice(gpa, buf[0..n]);
-    }
-    return samples.toOwnedSlice(gpa);
-}
-
 /// Write the phoneme list of every clause of `text`, after CalcLengths, in
 /// the "ph" line format of the C reference's .phl dumps (for debugging).
-pub fn dumpPhl(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
-    var phonemizer = try Phonemizer.init(text);
+pub fn dumpPhl(speaker: *Speaker, gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
+    var p = speaker.phonemizer(text);
     var k: usize = 0;
-    while (phonemizer.next()) |clause| : (k += 1) {
+    while (p.next()) |clause| : (k += 1) {
         var buf: [256]u8 = undefined;
         try out.appendSlice(gpa, try std.fmt.bufPrint(&buf, "clause {d}\n", .{k}));
-        for (clause.padded, 0..) |p, ix| {
+        for (clause.padded, 0..) |ph, ix| {
             try out.appendSlice(gpa, try std.fmt.bufPrint(&buf, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
-                ix,       p.synthflags, p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
-                p.length, p.env,        p.type,                      p.prepause,    p.amp,      p.newword,    p.pitch1,
-                p.pitch2, p.std_length, if (p.ph) |q| q.code else 0,
+                ix,        ph.synthflags, ph.phcode,                    ph.stresslevel, ph.sourceix, ph.wordstress, ph.tone_ph,
+                ph.length, ph.env,        ph.type,                      ph.prepause,    ph.amp,      ph.newword,    ph.pitch1,
+                ph.pitch2, ph.std_length, if (ph.ph) |q| q.code else 0,
             }));
         }
     }

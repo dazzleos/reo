@@ -120,6 +120,3 @@ pub const Translator = struct {
         return off >= tr.clause_buf.len or off < tr.clause_end;
     }
 };
-
-/// The one translator (English).
-pub var current: Translator = .{};

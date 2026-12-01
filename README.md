@@ -16,12 +16,15 @@ tested against that. Reference build: eSpeak NG at `ee9fa7c`
 ```zig
 const speak = @import("speak");
 
+const speaker = try speak.Speaker.create(gpa);
+defer speaker.destroy(gpa);
+
 // all at once: 16 bit mono samples at speak.sample_rate (22050 Hz)
-const samples = try speak.say(gpa, "Hello world.");
+const samples = try speaker.say(gpa, "Hello world.");
 defer gpa.free(samples);
 
 // streamed, a sound card buffer at a time
-var speech = try speak.Speech.init("Hello world.");
+var speech = speaker.speech("Hello world.");
 var buf: [1024]i16 = undefined;
 while (true) {
     const n = speech.read(&buf);
@@ -30,11 +33,11 @@ while (true) {
 }
 
 // step by step: text -> phonemes -> waveform
-var phonemizer = try speak.Phonemizer.init("Hello world.");
+var phonemizer = speaker.phonemizer("Hello world.");
 while (phonemizer.next()) |clause| {
     var text: [512]u8 = undefined;
     std.debug.print("{s}\n", .{clause.phonemeString(&text)}); // h@l'oU w'3:ld
-    var waveform = speak.Waveform.init(clause);
+    var waveform = speaker.waveform(clause);
     while (true) {
         const n = waveform.read(&buf);
         if (n == 0) break;
@@ -43,9 +46,11 @@ while (phonemizer.next()) |clause| {
 }
 ```
 
-The engine has one state, so one text is spoken at a time, and a clause is
-synthesised before the next is read. From the command line:
-`speak "text" out.wav`, `speak --phonemes "text"`.
+Speakers are independent (each about 400 KB), so several can speak at once,
+on different threads. A speaker speaks one text at a time, a clause after
+the one before; like eSpeak NG, it carries a little state from one text to
+the next. From the command line: `speak "text" out.wav`,
+`speak --phonemes "text"`.
 
 ## Layout
 

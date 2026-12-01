@@ -1,5 +1,6 @@
 const std = @import("std");
-const internal = @import("speak").internal;
+const speak = @import("speak");
+const internal = speak.internal;
 
 test "every module compiles" {
     inline for (comptime std.meta.declarations(internal)) |d| std.testing.refAllDecls(@field(internal, d));
@@ -9,8 +10,9 @@ test "every module compiles" {
 // phonemes tool).
 test "phonemes of corpus line 1" {
     const gpa = std.testing.allocator;
-    const tr = &internal.translator.current;
-    try std.testing.expect(internal.clause.init(tr));
+    const speaker = try speak.Speaker.create(gpa);
+    defer speaker.destroy(gpa);
+    const tr = &speaker.translator;
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
     try internal.phonemize.phonemize(tr, gpa, "The quick brown fox jumps over the lazy dog.", &out);

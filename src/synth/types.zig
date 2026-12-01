@@ -216,9 +216,6 @@ pub const Synth = struct {
     frames: FramePool = .{},
 };
 
-/// The one synthesiser, until the API owns its own.
-pub var current: Synth = .{};
-
 // ---- spectrum frames decoded from phondata ----
 
 const max_rom_frames = 4096;

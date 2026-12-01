@@ -30,23 +30,25 @@ pub fn main(init: std.process.Init) !void {
 
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
+    const speaker = try speak.Speaker.create(gpa);
+    defer speaker.destroy(gpa);
 
     if (std.mem.eql(u8, first, "--phonemes")) {
         const text = args.next() orelse fail(io);
-        var phonemizer = try speak.Phonemizer.init(text);
+        var phonemizer = speaker.phonemizer(text);
         var buf: [1024]u8 = undefined;
         while (phonemizer.next()) |clause| {
             try out.appendSlice(gpa, clause.phonemeString(&buf));
             try out.append(gpa, '\n');
             // synthesise it, as the next clause can only be read after that
-            var waveform = speak.Waveform.init(clause);
+            var waveform = speaker.waveform(clause);
             var samples: [1024]i16 = undefined;
             while (waveform.read(&samples) > 0) {}
         }
         try std.Io.File.stdout().writeStreamingAll(io, out.items);
     } else if (std.mem.eql(u8, first, "--phl")) {
         const text = args.next() orelse fail(io);
-        try speak.dumpPhl(gpa, text, &out);
+        try speak.dumpPhl(speaker, gpa, text, &out);
         try std.Io.File.stdout().writeStreamingAll(io, out.items);
     } else if (std.mem.eql(u8, first, "--corpus")) {
         const corpus = args.next() orelse fail(io);
@@ -58,7 +60,7 @@ pub fn main(init: std.process.Init) !void {
         var k: usize = 0;
         while (lines.next()) |line| : (k += 1) {
             if (lines.peek() == null and line.len == 0) break;
-            const samples = try speak.say(gpa, line);
+            const samples = try speaker.say(gpa, line);
             defer gpa.free(samples);
             var name: [4096]u8 = undefined;
             const path = try std.fmt.bufPrint(&name, "{s}/{d:0>3}.pcm", .{ dir, k });
@@ -70,7 +72,7 @@ pub fn main(init: std.process.Init) !void {
         const raw = std.mem.eql(u8, first, "--raw");
         const text = if (raw) args.next() orelse fail(io) else first;
         const path = args.next() orelse fail(io);
-        const samples = try speak.say(gpa, text);
+        const samples = try speaker.say(gpa, text);
         defer gpa.free(samples);
         if (!raw) try writeWavHeader(gpa, &out, samples.len);
         try appendSamples(gpa, &out, samples);
