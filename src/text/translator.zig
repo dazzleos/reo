@@ -11,6 +11,7 @@
 const types = @import("types.zig");
 
 pub const Translator = struct {
+    lengths: @import("../phonemes/lengths.zig").State = .{},
     phoneme_list: @import("../phonemes/list.zig").State = .{},
     intonation: @import("../phonemes/intonation.zig").State = .{},
     dictionary: @import("dictionary.zig").State = .{},

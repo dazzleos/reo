@@ -79,12 +79,13 @@ pub const Error = error{InitFailed};
 var initialised = false;
 
 fn ensureInit() Error!void {
+    const tr = &translator.current;
     if (initialised) return;
     if (!internal.clause.init()) return error.InitFailed;
     internal.synth_types.voice = internal.voice.en_us;
     internal.synth_types.lang_param = translator.current.langopts.param;
     commands.init(internal.voice.en_us_phonemes) catch return error.InitFailed;
-    lengths.initSpeed();
+    lengths.initSpeed(tr);
     initialised = true;
 }
 
