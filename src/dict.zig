@@ -2146,8 +2146,7 @@ fn LookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: [*]u8, flags: *[2
         }
 
         if ((dictionary_flags2 & defs.FLAG_ATEND) != 0 and lookup_symbol == 0) {
-            const ce: usize = if (tr.clause_end) |c| @intFromPtr(c) else 0;
-            if (@intFromPtr(word_end) < ce) {
+            if (tr.beforeClauseEnd(word_end)) {
                 // only use this pronunciation if it's the last word of the clause, or called from Lookup()
                 continue;
             }

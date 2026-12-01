@@ -851,7 +851,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     var word_count: usize = 0; // index into words
     var tone: i32 = 0;
 
-    pre_pause_global = 0;
+    st.pre_pause = 0;
     any_stressed_words = false;
 
     readclause.clause_start_char = readclause.count_characters;
@@ -1236,10 +1236,10 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 if (alpha_count == 0) {
                     all_upper_case &= ~@as(u32, defs.FLAG_ALL_UPPER);
                 }
-                words[word_count].pre_pause = @truncate(@as(u32, @intCast(pre_pause_global)));
+                words[word_count].pre_pause = @truncate(@as(u32, @intCast(st.pre_pause)));
                 words[word_count].flags |= (all_upper_case | word_flags);
 
-                if (pre_pause_global > 0) {
+                if (st.pre_pause > 0) {
                     // insert an extra space before the word, to prevent influence from previous word across the pause
                     var j: i32 = ix;
                     while (j > words[word_count].start) : (j -= 1) sbuf[U(j)] = sbuf[U(j - 1)];
@@ -1256,7 +1256,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
                 word_flags = next_word_flags;
                 next_word_flags = 0;
-                pre_pause_global = 0;
+                st.pre_pause = 0;
                 all_upper_case = defs.FLAG_ALL_UPPER;
                 alpha_count = 0;
                 syllable_marked = false;
@@ -1270,11 +1270,12 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         } else {
             if (ix < defs.N_TR_SOURCE - 4) ix += @intCast(util.utf8_out(@bitCast(c), sbuf[U(ix)..].ptr));
         }
-        if (pre_pause_add > pre_pause_global) pre_pause_global = pre_pause_add;
+        if (pre_pause_add > st.pre_pause) st.pre_pause = pre_pause_add;
         pre_pause_add = 0;
     }
 
-    tr.clause_end = sbuf[U(ix - 1)..].ptr;
+    tr.clause_buf = &sbuf;
+    tr.clause_end = U(ix - 1);
     sbuf[U(ix)] = 0;
     words[0].pre_pause = 0; // don't add extra pause at beginning of clause
     words[word_count].pre_pause = 8;
@@ -1398,13 +1399,13 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 words[wix].pre_pause = 0;
             }
         } else {
-            pre_pause_global = 0;
+            st.pre_pause = 0;
 
             dict_flags = translateWord2(tr, word, words.ptr + wix, @as(i32, @intCast(word_count - wix)), words[wix].pre_pause);
 
-            if (pre_pause_global > words[wix + 1].pre_pause) {
-                words[wix + 1].pre_pause = @truncate(@as(u32, @intCast(pre_pause_global)));
-                pre_pause_global = 0;
+            if (st.pre_pause > words[wix + 1].pre_pause) {
+                words[wix + 1].pre_pause = @truncate(@as(u32, @intCast(st.pre_pause)));
+                st.pre_pause = 0;
             }
 
             if ((dict_flags & defs.FLAG_SPELLWORD) != 0) {
@@ -1465,8 +1466,6 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     if ((terminator & defs.CLAUSE_TYPE_SENTENCE) != 0) new_sentence = true; // next clause is a new sentence
 }
 
-/// the global pre_pause of translate.c (used while splitting clause words)
-var pre_pause_global: i32 = 0;
 
 /// Reset the text reader and clause counters before translating a new text (InitText).
 pub fn InitText() void {

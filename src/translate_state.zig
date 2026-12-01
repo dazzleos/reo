@@ -51,7 +51,7 @@ pub const Translator = struct {
     /// allow these punctuation characters within words (code points)
     punct_within_word: []const u21 = &[_]u21{'\''},
     /// pairs (character, replacement), terminated by (0, 0)
-    chars_ignore: []const [2]u16 = &[_][2]u16{.{ 0xad, 1 }, .{ 0x200c, 1 }},
+    chars_ignore: []const [2]u16 = &[_][2]u16{ .{ 0xad, 1 }, .{ 0x200c, 1 } },
 
     /// holds properties of characters: vowel, consonant, etc for pronunciation rules
     letter_bits: [256]u8 = @splat(0),
@@ -96,8 +96,17 @@ pub const Translator = struct {
     end_stressed_vowel: i32 = 0,
     prev_dict_flags: [2]i32 = .{ 0, 0 },
     clause_terminator: i32 = 0,
-    /// end of the clause text being translated (translator->clause_end)
-    clause_end: ?[*]const u8 = null,
+    /// the clause text being translated, up to translator->clause_end.
+    /// In C this buffer is a local of TranslateClause, so text in any buffer
+    /// of a deeper call (a $textmode replacement) compares as before its end.
+    clause_buf: []const u8 = &.{},
+    clause_end: usize = 0,
+
+    /// C's `word_end < translator->clause_end`
+    pub fn beforeClauseEnd(tr: *const Translator, p: [*]const u8) bool {
+        const off = @intFromPtr(p) -% @intFromPtr(tr.clause_buf.ptr);
+        return off >= tr.clause_buf.len or off < tr.clause_end;
+    }
 };
 
 /// The main (and only) translator.
