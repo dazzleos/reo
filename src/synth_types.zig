@@ -219,21 +219,26 @@ pub var phoneme_list: [N_PHONEME_LIST + 4]PhonemeList = @splat(.{});
 // ---- spectrum frames decoded from phondata ----
 
 const MAX_ROM_FRAMES = 4096;
-var rom_pool: [MAX_ROM_FRAMES]Frame = @splat(.{});
-var rom_off: [MAX_ROM_FRAMES]u32 = undefined;
-var n_rom: usize = 0;
+/// State carried from one call to the next.
+const State = struct {
+    rom_pool: [MAX_ROM_FRAMES]Frame = @splat(.{}),
+    rom_off: [MAX_ROM_FRAMES]u32 = undefined,
+    n_rom: usize = 0,
+};
+
+var g: State = .{};
 
 /// The frame record at byte offset `off` of phondata (same pointer for the
 /// same offset, like the C pointer into phondata).
 pub fn romFrame(off: usize) *Frame {
-    for (0..n_rom) |i| {
-        if (rom_off[i] == off) return &rom_pool[i];
+    for (0..g.n_rom) |i| {
+        if (g.rom_off[i] == off) return &g.rom_pool[i];
     }
-    std.debug.assert(n_rom < MAX_ROM_FRAMES);
+    std.debug.assert(g.n_rom < MAX_ROM_FRAMES);
     const b = phonemes.phondata;
-    const fr = &rom_pool[n_rom];
-    rom_off[n_rom] = @intCast(off);
-    n_rom += 1;
+    const fr = &g.rom_pool[g.n_rom];
+    g.rom_off[g.n_rom] = @intCast(off);
+    g.n_rom += 1;
     fr.* = .{};
     fr.frflags = phonemes.rd16(b, off);
     for (0..7) |i| fr.ffreq[i] = @bitCast(phonemes.rd16(b, off + 2 + i * 2));

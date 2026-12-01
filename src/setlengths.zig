@@ -108,9 +108,18 @@ const wav_factor_350 = [_]u8{
     45, // 450
 };
 
-var len_speeds: [3]i32 = .{ 130, 121, 118 };
+/// State carried from one call to the next.
+const State = struct {
+    len_speeds: [3]i32 = .{ 130, 121, 118 },
+    more_syllables: i32 = 0,
+    /// tr->langopts.length_mods / length_mods0 (SetLengthMods(tr, 201) for en).
+    length_mods: *const [100]u8 = &length_mods_en,
+    length_mods0: *const [100]u8 = &length_mods_en,
+};
 
-/// SetSpeed(control): control & 1 sets len_speeds, control & 2 the speed
+var g: State = .{};
+
+/// SetSpeed(control): control & 1 sets g.len_speeds, control & 2 the speed
 /// factors used by synthesis.
 pub fn setSpeed(control: i32) void {
     const speed = &t.speed;
@@ -150,14 +159,14 @@ fn setSpeedFactors(x: i32) void {
     // set speed factors for different syllable positions within a word
     // these are used in CalcLengths()
     const voice = &t.voice;
-    len_speeds[0] = @divTrunc(x * @as(i32, voice.speedf1), 256);
-    len_speeds[1] = @divTrunc(x * @as(i32, voice.speedf2), 256);
-    len_speeds[2] = @divTrunc(x * @as(i32, voice.speedf3), 256);
+    g.len_speeds[0] = @divTrunc(x * @as(i32, voice.speedf1), 256);
+    g.len_speeds[1] = @divTrunc(x * @as(i32, voice.speedf2), 256);
+    g.len_speeds[2] = @divTrunc(x * @as(i32, voice.speedf3), 256);
 
     if (x <= 7) {
-        len_speeds[0] = x;
-        len_speeds[1] = x - 1;
-        len_speeds[2] = x - 1;
+        g.len_speeds[0] = x;
+        g.len_speeds[1] = x - 1;
+        g.len_speeds[2] = x - 1;
     }
 }
 
@@ -244,8 +253,6 @@ fn lengthOf(x: i32) u32 {
     return @bitCast(x);
 }
 
-var more_syllables: i32 = 0;
-
 fn phflags(p: *const defs.PhonemeList) u32 {
     return p.ph.?.phflags;
 }
@@ -279,7 +286,7 @@ pub fn calcLengths(tr: *st.Translator, list: []defs.PhonemeList, n: usize) void 
                 last_pitch = 0;
                 if (prev.type == defs.phFRICATIVE) {
                     p.prepause = 25;
-                } else if (more_syllables > 0 or stress < 4) {
+                } else if (g.more_syllables > 0 or stress < 4) {
                     p.prepause = 48;
                 } else {
                     p.prepause = 60;
@@ -367,7 +374,7 @@ pub fn calcLengths(tr: *st.Translator, list: []defs.PhonemeList, n: usize) void 
                     if (prev.type == defs.phVOWEL or prev.type == defs.phLIQUID) {
                         p.length = prev.length;
 
-                        if (p.type == defs.phLIQUID) p.length = lengthOf(len_speeds[0]);
+                        if (p.type == defs.phLIQUID) p.length = lengthOf(g.len_speeds[0]);
 
                         if (next.type == defs.phVSTOP) p.length = (p.length * 160) / 100;
                         if (next.type == defs.phVFRICATIVE) p.length = (p.length * 120) / 100;
@@ -409,19 +416,19 @@ pub fn calcLengths(tr: *st.Translator, list: []defs.PhonemeList, n: usize) void 
                 }
 
                 // is the last syllable of a word ?
-                more_syllables = 0;
+                g.more_syllables = 0;
                 var end_of_clause: i32 = 0;
                 var j = ix + 1;
                 while (list[j].newword == 0) : (j += 1) {
                     if (list[j].type == defs.phVOWEL and (phflags(&list[j]) & defs.phNONSYLLABIC) == 0)
-                        more_syllables += 1;
+                        g.more_syllables += 1;
 
                     if (list[j].ph.?.code == defs.phonPAUSE_CLAUSE) end_of_clause = 2;
                 }
                 const p2 = &list[j];
                 if (p2.ph.?.code == defs.phonPAUSE_CLAUSE) end_of_clause = 2;
 
-                if ((p2.newword & defs.PHLIST_END_OF_CLAUSE) != 0 and more_syllables == 0)
+                if ((p2.newword & defs.PHLIST_END_OF_CLAUSE) != 0 and g.more_syllables == 0)
                     end_of_clause = 2;
 
                 // calc length modifier
@@ -434,30 +441,30 @@ pub fn calcLengths(tr: *st.Translator, list: []defs.PhonemeList, n: usize) void 
 
                 var next2type: usize = next2.ph.?.length_mod;
                 var length_mod: i32 = undefined;
-                if (more_syllables == 0) {
+                if (g.more_syllables == 0) {
                     if (next.newword != 0 or next2.newword != 0) {
                         // don't use 2nd phoneme over a word boundary, unless it's a pause
                         if (next2type != 1) next2type = 0;
                     }
 
-                    const len: i32 = length_mods0[next2type * 10 + next.ph.?.length_mod];
+                    const len: i32 = g.length_mods0[next2type * 10 + next.ph.?.length_mod];
 
                     if (next.newword != 0 and (lo.word_gap & 0x20) != 0) {
                         // consider as a pause + first phoneme of the next word
-                        length_mod = @divTrunc(len + length_mods0[@as(usize, next.ph.?.length_mod) * 10 + 1], 2);
+                        length_mod = @divTrunc(len + g.length_mods0[@as(usize, next.ph.?.length_mod) * 10 + 1], 2);
                     } else length_mod = len;
                 } else {
-                    length_mod = length_mods[next2type * 10 + next.ph.?.length_mod];
+                    length_mod = g.length_mods[next2type * 10 + next.ph.?.length_mod];
 
                     if (next.type == defs.phNASAL and (next2.type == defs.phSTOP or next2.type == defs.phVSTOP) and (phflags(next3) & defs.phVOICELESS) != 0)
                         length_mod -= 15;
                 }
 
-                if (more_syllables == 0) {
-                    length_mod *= len_speeds[0];
-                } else if (more_syllables == 1) {
-                    length_mod *= len_speeds[1];
-                } else length_mod *= len_speeds[2];
+                if (g.more_syllables == 0) {
+                    length_mod *= g.len_speeds[0];
+                } else if (g.more_syllables == 1) {
+                    length_mod *= g.len_speeds[1];
+                } else length_mod *= g.len_speeds[2];
 
                 length_mod = @divTrunc(length_mod, 128);
 
@@ -493,9 +500,9 @@ pub fn calcLengths(tr: *st.Translator, list: []defs.PhonemeList, n: usize) void 
                     length_mod = @divTrunc(length_mod * (256 + @divTrunc(280 - len, 3)), 256);
                 }
 
-                if (length_mod > lo.max_lengthmod * len_speeds[0]) {
+                if (length_mod > lo.max_lengthmod * g.len_speeds[0]) {
                     // limit the vowel length adjustment for some languages
-                    length_mod = lo.max_lengthmod * len_speeds[0];
+                    length_mod = lo.max_lengthmod * g.len_speeds[0];
                 }
 
                 length_mod = @divTrunc(length_mod, 128);
@@ -630,13 +637,9 @@ const length_mod_tabs = [6]*const [100]u8{
     &length_mods_equal, // 5
 };
 
-/// tr->langopts.length_mods / length_mods0 (SetLengthMods(tr, 201) for en).
-var length_mods: *const [100]u8 = &length_mods_en;
-var length_mods0: *const [100]u8 = &length_mods_en;
-
 pub fn setLengthMods(value: i32) void {
-    length_mods = length_mod_tabs[@intCast(@mod(value, 100))];
-    length_mods0 = length_mods;
+    g.length_mods = length_mod_tabs[@intCast(@mod(value, 100))];
+    g.length_mods0 = g.length_mods;
     const value2 = @divTrunc(value, 100);
-    if (value2 != 0) length_mods0 = length_mod_tabs[@intCast(value2)];
+    if (value2 != 0) g.length_mods0 = length_mod_tabs[@intCast(value2)];
 }

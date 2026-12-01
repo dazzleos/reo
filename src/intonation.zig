@@ -389,13 +389,18 @@ const PRIMARY_LAST = 7;
 const OPTION_EMPHASIZE_PENULTIMATE = 0x200;
 
 // state shared between count_pitch_vowels() and the calc_pitches*() functions
-var tone_pitch_env: i32 = 0; // used to return pitch envelope
-var number_pre: i32 = 0;
-var number_tail: i32 = 0;
-var last_primary: i32 = 0;
-var tone_posn: i32 = 0;
-var tone_posn2: i32 = 0;
-var no_tonic: bool = false;
+/// State carried from one call to the next.
+const State = struct {
+    tone_pitch_env: i32 = 0, // used to return pitch envelope
+    number_pre: i32 = 0,
+    number_tail: i32 = 0,
+    last_primary: i32 = 0,
+    tone_posn: i32 = 0,
+    tone_posn2: i32 = 0,
+    no_tonic: bool = false,
+};
+
+var g: State = .{};
 
 inline fn ux(i: i32) usize {
     return @intCast(i);
@@ -406,9 +411,9 @@ fn count_pitch_vowels(syllable_tab: []Syllable, start: i32, end: i32, clause_end
     var max_stress_posn: i32 = 0; // last syllable ot the highest stress
     var max_stress_posn2: i32 = 0; // penuntimate syllable of the highest stress
 
-    number_pre = -1; // number of vowels before 1st primary stress
-    number_tail = 0; // number between tonic syllable and next primary
-    last_primary = -1;
+    g.number_pre = -1; // number of vowels before 1st primary stress
+    g.number_tail = 0; // number between tonic syllable and next primary
+    g.last_primary = -1;
 
     var ix = start;
     while (ix < end) : (ix += 1) {
@@ -423,29 +428,29 @@ fn count_pitch_vowels(syllable_tab: []Syllable, start: i32, end: i32, clause_end
             max_stress = stress;
         }
         if (stress >= PRIMARY) {
-            if (number_pre < 0)
-                number_pre = ix - start;
+            if (g.number_pre < 0)
+                g.number_pre = ix - start;
 
-            last_primary = ix;
+            g.last_primary = ix;
         }
     }
 
-    if (number_pre < 0)
-        number_pre = end;
+    if (g.number_pre < 0)
+        g.number_pre = end;
 
-    number_tail = end - max_stress_posn - 1;
-    tone_posn = max_stress_posn;
-    tone_posn2 = max_stress_posn2;
+    g.number_tail = end - max_stress_posn - 1;
+    g.tone_posn = max_stress_posn;
+    g.tone_posn2 = max_stress_posn2;
 
-    if (no_tonic) {
-        tone_posn = end; // next position after the end of the truncated clause
-        tone_posn2 = end;
-    } else if (last_primary >= 0) {
+    if (g.no_tonic) {
+        g.tone_posn = end; // next position after the end of the truncated clause
+        g.tone_posn2 = end;
+    } else if (g.last_primary >= 0) {
         if (end == clause_end)
-            syllable_tab[ux(last_primary)].stress = PRIMARY_LAST;
+            syllable_tab[ux(g.last_primary)].stress = PRIMARY_LAST;
     } else {
         // no primary stress. Use the highest stress
-        syllable_tab[ux(tone_posn)].stress = PRIMARY_LAST;
+        syllable_tab[ux(g.tone_posn)].stress = PRIMARY_LAST;
     }
 }
 
@@ -749,41 +754,41 @@ fn calc_pitches2(syllable_tab: []Syllable, start: i32, end: i32, tune_number: i3
 
     // vowels before the first primary stress
 
-    SetPitchGradient(syllable_tab, ix, ix + number_pre, tune.prehead_start, tune.prehead_end);
-    ix += number_pre;
+    SetPitchGradient(syllable_tab, ix, ix + g.number_pre, tune.prehead_start, tune.prehead_end);
+    ix += g.number_pre;
 
     // body of tonic segment
 
     if ((state.option_tone_flags & OPTION_EMPHASIZE_PENULTIMATE) != 0)
-        tone_posn = tone_posn2; // put tone on the penultimate stressed word
-    ix = SetHeadIntonation(syllable_tab, &tune, ix, tone_posn);
+        g.tone_posn = g.tone_posn2; // put tone on the penultimate stressed word
+    ix = SetHeadIntonation(syllable_tab, &tune, ix, g.tone_posn);
 
-    if (no_tonic)
+    if (g.no_tonic)
         return 0;
 
     // tonic syllable
 
-    if (number_tail == 0) {
-        tone_pitch_env = tune.nucleus0_env;
+    if (g.number_tail == 0) {
+        g.tone_pitch_env = tune.nucleus0_env;
         const drop = @as(i32, tune.nucleus0_max) - @as(i32, tune.nucleus0_min);
         set_pitch(&syllable_tab[ux(ix)], tune.nucleus0_min, drop);
         ix += 1;
     } else {
-        tone_pitch_env = tune.nucleus1_env;
+        g.tone_pitch_env = tune.nucleus1_env;
         const drop = @as(i32, tune.nucleus1_max) - @as(i32, tune.nucleus1_min);
         set_pitch(&syllable_tab[ux(ix)], tune.nucleus1_min, drop);
         ix += 1;
     }
 
-    syllable_tab[ux(tone_posn)].env = @intCast(tone_pitch_env);
-    if (syllable_tab[ux(tone_posn)].stress == PRIMARY)
-        syllable_tab[ux(tone_posn)].stress = PRIMARY_STRESSED;
+    syllable_tab[ux(g.tone_posn)].env = @intCast(g.tone_pitch_env);
+    if (syllable_tab[ux(g.tone_posn)].stress == PRIMARY)
+        syllable_tab[ux(g.tone_posn)].stress = PRIMARY_STRESSED;
 
     // tail, after the tonic syllable
 
     SetPitchGradient(syllable_tab, ix, end, tune.tail_start, tune.tail_end);
 
-    return tone_pitch_env;
+    return g.tone_pitch_env;
 }
 
 // Calculate pitch values for the vowels in this tone group
@@ -799,16 +804,16 @@ fn calc_pitches(syllable_tab: []Syllable, control: i32, start: i32, end: i32, tu
 
     // vowels before the first primary stress
 
-    SetPitchGradient(syllable_tab, ix, ix + number_pre, h.pre_start, h.pre_end);
-    ix += number_pre;
+    SetPitchGradient(syllable_tab, ix, ix + g.number_pre, h.pre_start, h.pre_end);
+    ix += g.number_pre;
 
     // body of tonic segment
 
     if ((state.option_tone_flags & OPTION_EMPHASIZE_PENULTIMATE) != 0)
-        tone_posn = tone_posn2; // put tone on the penultimate stressed word
-    ix = calc_pitch_segment(syllable_tab, ix, tone_posn, h, n, PRIMARY, continuing);
+        g.tone_posn = g.tone_posn2; // put tone on the penultimate stressed word
+    ix = calc_pitch_segment(syllable_tab, ix, g.tone_posn, h, n, PRIMARY, continuing);
 
-    if (no_tonic)
+    if (g.no_tonic)
         return 0;
 
     // tonic syllable
@@ -816,27 +821,27 @@ fn calc_pitches(syllable_tab: []Syllable, control: i32, start: i32, end: i32, tu
     if ((n.flags & T_EMPH) != 0)
         syllable_tab[ux(ix)].flags |= SYL_EMPHASIS;
 
-    if (number_tail == 0) {
-        tone_pitch_env = n.pitch_env0;
+    if (g.number_tail == 0) {
+        g.tone_pitch_env = n.pitch_env0;
         const drop = @as(i32, n.tonic_max0) - @as(i32, n.tonic_min0);
         set_pitch(&syllable_tab[ux(ix)], n.tonic_min0, drop);
         ix += 1;
     } else {
-        tone_pitch_env = n.pitch_env1;
+        g.tone_pitch_env = n.pitch_env1;
         const drop = @as(i32, n.tonic_max1) - @as(i32, n.tonic_min1);
         set_pitch(&syllable_tab[ux(ix)], n.tonic_min1, drop);
         ix += 1;
     }
 
-    syllable_tab[ux(tone_posn)].env = @intCast(tone_pitch_env);
-    if (syllable_tab[ux(tone_posn)].stress == PRIMARY)
-        syllable_tab[ux(tone_posn)].stress = PRIMARY_STRESSED;
+    syllable_tab[ux(g.tone_posn)].env = @intCast(g.tone_pitch_env);
+    if (syllable_tab[ux(g.tone_posn)].stress == PRIMARY)
+        syllable_tab[ux(g.tone_posn)].stress = PRIMARY_STRESSED;
 
     // tail, after the tonic syllable
 
     SetPitchGradient(syllable_tab, ix, end, n.tail_start, n.tail_end);
 
-    return tone_pitch_env;
+    return g.tone_pitch_env;
 }
 
 /// The phoneme providing the tone for `p` (TonePhoneme() in synthdata.c).
@@ -888,7 +893,7 @@ pub fn CalcPitches(tr: *Translator, clause_type: i32, list: []PhonemeList) void 
     }
 
     // incomplete clause, used for abbreviations such as Mr. Dr. Mrs.
-    no_tonic = clause_type == 4;
+    g.no_tonic = clause_type == 4;
 
     var st_start: i32 = 0;
     var count_primary: i32 = 0;

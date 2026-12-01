@@ -88,18 +88,23 @@ pub var count_words: i32 = 0;
 pub var skip_sentences: i32 = 0;
 pub var skip_words: i32 = 0;
 pub var skipping_text: bool = false;
-var new_sentence: bool = true;
-var max_clause_pause: i32 = 0;
-var any_stressed_words: bool = false;
-var option_phoneme_input: bool = false;
+/// State carried from one call to the next.
+const State = struct {
+    new_sentence: bool = true,
+    max_clause_pause: i32 = 0,
+    any_stressed_words: bool = false,
+    option_phoneme_input: bool = false,
+    /// the source text of a single clause (UTF8 bytes); extra space at the end
+    source: [defs.N_TR_SOURCE + 40]u8 = @splat(0),
+    sbuf: [defs.N_TR_SOURCE + 16]u8 = @splat(0),
+    charix: [defs.N_TR_SOURCE + 4]i16 = @splat(0),
+    /// words[] has one spare entry in front (wtab[-1] may be read for words[0])
+    words_store: [defs.N_CLAUSE_WORDS + 3]WordTab = @splat(.{}),
+    num_wtab_store: [defs.N_CLAUSE_WORDS + 3]WordTab = @splat(.{}),
+    ignore_next_n: i32 = 0,
+};
 
-/// the source text of a single clause (UTF8 bytes); extra space at the end
-var source: [defs.N_TR_SOURCE + 40]u8 = @splat(0);
-var sbuf: [defs.N_TR_SOURCE + 16]u8 = @splat(0);
-var charix: [defs.N_TR_SOURCE + 4]i16 = @splat(0);
-/// words[] has one spare entry in front (wtab[-1] may be read for words[0])
-var words_store: [defs.N_CLAUSE_WORDS + 3]WordTab = @splat(.{});
-var num_wtab_store: [defs.N_CLAUSE_WORDS + 3]WordTab = @splat(.{});
+var g: State = .{};
 
 // ---------------------------------------------------------------------------
 // text/clause helpers
@@ -161,7 +166,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
     var words_phonemes: [defs.N_WORD_PHONEMES]u8 = @splat(0);
     var phon_ptr: [*]u8 = &words_phonemes;
 
-    const flags = tw.TranslateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &any_stressed_words, &st.word_phonemes);
+    const flags = tw.TranslateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &g.any_stressed_words, &st.word_phonemes);
     if ((flags & defs.FLAG_TEXTMODE) != 0 and word_out_in != null) {
         // Ensure that start of word rules match with the replaced text
         var word: [2 + defs.N_WORD_BYTES * 2]u8 = @splat(0);
@@ -190,7 +195,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
                 var word_replacement2: [defs.N_WORD_BYTES + 1]u8 = @splat(0);
                 _ = translateWordWithBounds(tr, word_out, wtab, wtab_remaining, &word_replacement2, depth + 1);
             } else {
-                _ = tw.TranslateWord3(tr, word_out, wtab, wtab_remaining, null, &any_stressed_words, &st.word_phonemes);
+                _ = tw.TranslateWord3(tr, word_out, wtab, wtab_remaining, null, &g.any_stressed_words, &st.word_phonemes);
             }
 
             var n: usize = undefined;
@@ -538,7 +543,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining
                 stress = next_stress;
                 next_stress = 1; // default is 'unstressed'
 
-                if (stress >= 4) any_stressed_words = true;
+                if (stress >= 4) g.any_stressed_words = true;
 
                 if (prev_vowel >= 0 and (@as(i32, @intCast(n)) - 1) != prev_vowel) {
                     st.ph_list2[n - 1].stresslevel = @intCast(stress); // set stress for previous consonant
@@ -600,8 +605,6 @@ fn isStrTotallyNull(p: [*]const u8, size: usize) bool {
     return true;
 }
 
-var ignore_next_n: i32 = 0;
-
 fn findReplacementChars(tr: *Translator, pfrom: *[*]const u8, c: i32, next: CP, ignore_n: *i32) ?CP {
     _ = tr;
     var from = pfrom.*;
@@ -657,8 +660,8 @@ fn substituteChar(tr: *Translator, c: i32, next_in: i32, next: CP, insert: *i32,
     var c2: i32 = ' ';
     var upper_case = false;
 
-    if (ignore_next_n > 0) {
-        ignore_next_n -= 1;
+    if (g.ignore_next_n > 0) {
+        g.ignore_next_n -= 1;
         return 8;
     }
 
@@ -673,7 +676,7 @@ fn substituteChar(tr: *Translator, c: i32, next_in: i32, next: CP, insert: *i32,
         upper_case = true;
     }
 
-    var to: CP = findReplacementChars(tr, &from, c_lower, next, &ignore_next_n) orelse return c; // no substitution
+    var to: CP = findReplacementChars(tr, &from, c_lower, next, &g.ignore_next_n) orelse return c; // no substitution
 
     var new_c: i32 = 0;
     to += util.utf8_in(&new_c, to);
@@ -788,12 +791,12 @@ fn translateChar(tr: *Translator, ptr: CP, c_in: i32, next_in: i32, insert: *i32
 
 fn calcWordLength(source_index: i32, charix_top: i32, words: []WordTab, word_count: usize) u8 {
     var j: i32 = source_index;
-    while (j < charix_top and charix[U(j)] <= 0) j += 1; // skip blanks
-    words[word_count].sourceix = @bitCast(charix[U(j)]);
+    while (j < charix_top and g.charix[U(j)] <= 0) j += 1; // skip blanks
+    words[word_count].sourceix = @bitCast(g.charix[U(j)]);
     var k: i32 = 0;
-    while (charix[U(j)] != 0) {
+    while (g.charix[U(j)] != 0) {
         // count the number of characters (excluding multibyte continuation bytes)
-        if (charix[U(j)] != -1) k += 1;
+        if (g.charix[U(j)] != -1) k += 1;
         j += 1;
     }
     return @truncate(@as(u32, @intCast(k)));
@@ -834,20 +837,20 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     var decimal_sep_count = false;
     var charix_top: i32 = 0;
 
-    const words = words_store[1..];
+    const words = g.words_store[1..];
     var word_count: usize = 0; // index into words
     var tone: i32 = 0;
 
     st.pre_pause = 0;
-    any_stressed_words = false;
+    g.any_stressed_words = false;
 
     readclause.clause_start_char = readclause.count_characters;
     if (readclause.clause_start_char < 0) readclause.clause_start_char = 0;
 
-    @memset(&charix, 0);
-    @memset(&words_store, .{});
-    @memset(&num_wtab_store, .{});
-    const terminator_rc = readclause.ReadClause(tr, source[0..defs.N_TR_SOURCE], &charix, &charix_top, &tone);
+    @memset(&g.charix, 0);
+    @memset(&g.words_store, .{});
+    @memset(&g.num_wtab_store, .{});
+    const terminator_rc = readclause.ReadClause(tr, g.source[0..defs.N_TR_SOURCE], &g.charix, &charix_top, &tone);
     var terminator: i32 = terminator_rc;
 
     if (terminator_out) |t| t.* = terminator;
@@ -860,30 +863,30 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         }
     }
 
-    charix[U(charix_top + 1)] = 0;
-    charix[U(charix_top + 2)] = 0x7fff;
-    charix[U(charix_top + 3)] = 0;
+    g.charix[U(charix_top + 1)] = 0;
+    g.charix[U(charix_top + 2)] = 0x7fff;
+    g.charix[U(charix_top + 3)] = 0;
 
     clause_pause = (terminator & defs.CLAUSE_PAUSE) * 10; // mS
     if ((terminator & defs.CLAUSE_PAUSE_LONG) != 0) clause_pause = clause_pause * 32; // pause value is *320mS not *10mS
 
     {
         var pi: usize = 0;
-        while (source[pi] != 0) : (pi += 1) {
-            if (!util.isspace2(source[pi])) break;
+        while (g.source[pi] != 0) : (pi += 1) {
+            if (!util.isspace2(g.source[pi])) break;
         }
-        if (source[pi] == 0) {
+        if (g.source[pi] == 0) {
             // No characters except spaces. This is not a sentence.
             // Don't add this pause, just make up the previous pause to this value;
-            clause_pause -= max_clause_pause;
+            clause_pause -= g.max_clause_pause;
             if (clause_pause < 0) clause_pause = 0;
 
-            if (new_sentence) terminator |= defs.CLAUSE_TYPE_SENTENCE; // carry forward an end-of-sentence indicator
-            max_clause_pause += clause_pause;
+            if (g.new_sentence) terminator |= defs.CLAUSE_TYPE_SENTENCE; // carry forward an end-of-sentence indicator
+            g.max_clause_pause += clause_pause;
             new_sentence2 = false;
         } else {
-            max_clause_pause = clause_pause;
-            new_sentence2 = new_sentence;
+            g.max_clause_pause = clause_pause;
+            new_sentence2 = g.new_sentence;
         }
     }
     tr.clause_terminator = terminator;
@@ -915,9 +918,9 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     word_flags = 0;
     next_word_flags = 0;
 
-    sbuf[0] = 0;
-    sbuf[1] = ' ';
-    sbuf[2] = ' ';
+    g.sbuf[0] = 0;
+    g.sbuf[1] = ' ';
+    g.sbuf[2] = ' ';
     ix = 3;
     prev_in = ' ';
 
@@ -927,9 +930,9 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     words[0].length = calcWordLength(source_index, charix_top, words, 0);
 
     var prev_out2: i32 = 0;
-    while (!finished and ix < @as(i32, sbuf.len - 16) - 1) {
+    while (!finished and ix < @as(i32, g.sbuf.len - 16) - 1) {
         prev_out2 = prev_out;
-        _ = util.utf8_in2(&prev_out, sbuf[U(ix - 1)..].ptr, true);
+        _ = util.utf8_in2(&prev_out, g.sbuf[U(ix - 1)..].ptr, true);
 
         if (tr.langopts.tone_numbers != 0 and isDigit09(prev_out) and isAlpha(prev_out2)) {
             // tone numbers can be part of a word, consider them as alphabetic
@@ -940,7 +943,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             prev_in = prev_in_save;
             prev_in_save = 0;
         } else if (source_index > 0) {
-            _ = util.utf8_in2(&prev_in, source[U(source_index - 1)..].ptr, true);
+            _ = util.utf8_in2(&prev_in, g.source[U(source_index - 1)..].ptr, true);
         }
 
         const prev_source_index = source_index;
@@ -949,7 +952,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             c = char_inserted;
             char_inserted = 0;
         } else {
-            source_index += @intCast(util.utf8_in(&cc, source[U(source_index)..].ptr));
+            source_index += @intCast(util.utf8_in(&cc, g.source[U(source_index)..].ptr));
             c = cc;
         }
 
@@ -959,7 +962,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             next_in = ' ';
             next_in_nbytes = 0;
         } else {
-            next_in_nbytes = util.utf8_in(&next_in, source[U(source_index)..].ptr);
+            next_in_nbytes = util.utf8_in(&next_in, g.source[U(source_index)..].ptr);
         }
 
         // (embedded commands, CTRL_EMBEDDED, are not supported)
@@ -994,7 +997,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 word_flags |= defs.FLAG_COMMA_AFTER;
             }
             // language specific character translations
-            c = translateChar(tr, source[U(source_index)..].ptr, c, next_in, &char_inserted, &word_flags);
+            c = translateChar(tr, g.source[U(source_index)..].ptr, c, next_in, &char_inserted, &word_flags);
             if (c == 8) continue; // ignore this character
 
             if (c == 0xfe0e or c == 0xfe0f) continue; // variation selector (text/emoji presentation style), not spoken
@@ -1034,7 +1037,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             }
 
             if (c == '[') {
-                if (next_in == 2 or (next_in == '[' and option_phoneme_input)) {
+                if (next_in == 2 or (next_in == '[' and g.option_phoneme_input)) {
                     //  "[\002" is used internally to start phoneme mode
                     phoneme_mode = true;
                     source_index += 1;
@@ -1050,7 +1053,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 if (prev_out == 0x200d and isEmoji(c)) {
                     // ZWJ: continue the emoji sequence only if the current word began with an emoji
                     var wc_first: i32 = 0;
-                    _ = util.utf8_in(&wc_first, sbuf[words[word_count].start..].ptr);
+                    _ = util.utf8_in(&wc_first, g.sbuf[words[word_count].start..].ptr);
                     emoji_join = isEmoji(wc_first);
                 } else if (isEmoji(c) and isEmoji(prev_out)) {
                     // Two adjacent emoji only share a token when they form a sequence
@@ -1064,7 +1067,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                         var j: i32 = ix;
                         while (j > words[word_count].start) {
                             var wc_ri: i32 = 0;
-                            _ = util.utf8_in2(&wc_ri, sbuf[U(j - 1)..].ptr, true);
+                            _ = util.utf8_in2(&wc_ri, g.sbuf[U(j - 1)..].ptr, true);
                             if (!isRegionalIndicator(wc_ri)) break;
                             n_ri += 1;
                             j -= 4; // a regional indicator is 4 bytes in UTF-8
@@ -1093,10 +1096,10 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     } else {
                         if (iswupper(c)) word_flags |= defs.FLAG_FIRST_UPPER;
 
-                        if (prev_out == ' ' and iswdigit(sbuf[U(ix - 2)]) and !iswdigit(prev_in)) {
+                        if (prev_out == ' ' and iswdigit(g.sbuf[U(ix - 2)]) and !iswdigit(prev_in)) {
                             // word, following a number, but with a space between
                             // Add an extra space, to distinguish "2 a" from "2a"
-                            sbuf[U(ix)] = ' ';
+                            g.sbuf[U(ix)] = ' ';
                             ix += 1;
                             words[word_count].start += 1;
                         }
@@ -1128,7 +1131,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                             }
                         } else if (c != ' ' and iswupper(prev_in) and iswlower(next_in)) {
                             var next2_in: i32 = 0;
-                            _ = util.utf8_in(&next2_in, source[U(source_index) + next_in_nbytes ..].ptr);
+                            _ = util.utf8_in(&next2_in, g.source[U(source_index) + next_in_nbytes ..].ptr);
 
                             if (prev_out != ' ' and isAlpha(next2_in)) {
                                 // changing from upper to lower case, start new word at the last uppercase, if 3 or more letters
@@ -1146,7 +1149,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                             c = ' ';
                             all_upper_case |= defs.FLAG_HAS_PLURAL;
 
-                            if (sbuf[U(ix - 1)] == '\'') sbuf[U(ix - 1)] = ' ';
+                            if (g.sbuf[U(ix - 1)] == '\'') g.sbuf[U(ix - 1)] = ' ';
                         } else {
                             all_upper_case = 0; // current word contains lower case letters, not "'s"
                         }
@@ -1177,7 +1180,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     pre_pause_add = 4;
                 } else if (prev_out == ' ' and isAlpha(prev_out2) and !isAlpha(prev_in)) {
                     // insert extra space between a word + space + hyphen, to distinguish 'a -2' from 'a-2'
-                    sbuf[U(ix)] = ' ';
+                    g.sbuf[U(ix)] = ' ';
                     ix += 1;
                     words[word_count].start += 1;
                 }
@@ -1229,7 +1232,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     }
                 } else if (prev_out == ' ' and isAlpha(prev_out2) and !isAlpha(prev_in)) {
                     // insert extra space between a word and a number, to distinguish 'a 2' from 'a2'
-                    sbuf[U(ix)] = ' ';
+                    g.sbuf[U(ix)] = ' ';
                     ix += 1;
                     words[word_count].start += 1;
                 }
@@ -1248,8 +1251,8 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 // count the number of characters since the start of the word
                 var j: i32 = 0;
                 var k: i32 = source_index - 1;
-                while (k >= source_index_word and charix[U(k)] != 0) {
-                    if (charix[U(k)] > 0) j += 1; // don't count initial bytes of multi-byte character
+                while (k >= source_index_word and g.charix[U(k)] != 0) {
+                    if (g.charix[U(k)] > 0) j += 1; // don't count initial bytes of multi-byte character
                     k -= 1;
                 }
                 words[word_count].length = @truncate(@as(u32, @intCast(j)));
@@ -1258,7 +1261,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             source_index_word = source_index;
 
             // end of 'word'
-            sbuf[U(ix)] = ' ';
+            g.sbuf[U(ix)] = ' ';
             ix += 1;
 
             if (word_count < defs.N_CLAUSE_WORDS - 1 and ix > words[word_count].start) {
@@ -1271,8 +1274,8 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 if (st.pre_pause > 0) {
                     // insert an extra space before the word, to prevent influence from previous word across the pause
                     var j: i32 = ix;
-                    while (j > words[word_count].start) : (j -= 1) sbuf[U(j)] = sbuf[U(j - 1)];
-                    sbuf[U(j)] = ' ';
+                    while (j > words[word_count].start) : (j -= 1) g.sbuf[U(j)] = g.sbuf[U(j - 1)];
+                    g.sbuf[U(j)] = ' ';
                     words[word_count].start += 1;
                     ix += 1;
                 }
@@ -1297,20 +1300,20 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 space_inserted = false;
             }
         } else {
-            if (ix < defs.N_TR_SOURCE - 4) ix += @intCast(util.utf8_out(@bitCast(c), sbuf[U(ix)..].ptr));
+            if (ix < defs.N_TR_SOURCE - 4) ix += @intCast(util.utf8_out(@bitCast(c), g.sbuf[U(ix)..].ptr));
         }
         if (pre_pause_add > st.pre_pause) st.pre_pause = pre_pause_add;
         pre_pause_add = 0;
     }
 
-    tr.clause_buf = &sbuf;
+    tr.clause_buf = &g.sbuf;
     tr.clause_end = U(ix - 1);
-    sbuf[U(ix)] = 0;
+    g.sbuf[U(ix)] = 0;
     words[0].pre_pause = 0; // don't add extra pause at beginning of clause
     words[word_count].pre_pause = 8;
     if (word_count > 0) {
         var wi: usize = word_count - 1;
-        while (wi > 0 and util.IsBracket(sbuf[words[wi].start])) wi -= 1; // the last word is a bracket, mark the previous word as last
+        while (wi > 0 and util.IsBracket(g.sbuf[words[wi].start])) wi -= 1; // the last word is a bracket, mark the previous word as last
         words[wi].flags |= defs.FLAG_LAST_WORD;
 
         // FLAG_NOSPACE check to avoid recognizing  .mr  -mr
@@ -1325,7 +1328,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     var wix: usize = 0;
     while (wix < word_count and st.n_ph_list2 < defs.N_PHONEME_LIST - 7 - 2) : (wix += 1) {
         var number_buf: [150]u8 = @splat(0);
-        const num_wtab = num_wtab_store[1..];
+        const num_wtab = g.num_wtab_store[1..];
 
         // start speaking at a specified word position in the text?
         count_words += 1;
@@ -1336,7 +1339,7 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         if (skipping_text) continue;
 
         // digits should have been converted to Latin alphabet ('0' to '9')
-        const word: [*]u8 = sbuf[words[wix].start..].ptr;
+        const word: [*]u8 = g.sbuf[words[wix].start..].ptr;
         var pw: [*]u8 = word;
 
         // (languages with 100000 numbers, break_numbers != BREAK_THOUSANDS, are not English)
@@ -1491,8 +1494,8 @@ pub fn TranslateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     st.phoneme_list[defs.N_PHONEME_LIST].ph = null; // recognize end of phoneme_list array, in Generate()
     st.phoneme_list[defs.N_PHONEME_LIST].sourceix = 1;
 
-    new_sentence = false;
-    if ((terminator & defs.CLAUSE_TYPE_SENTENCE) != 0) new_sentence = true; // next clause is a new sentence
+    g.new_sentence = false;
+    if ((terminator & defs.CLAUSE_TYPE_SENTENCE) != 0) g.new_sentence = true; // next clause is a new sentence
 }
 
 /// Reset the text reader and clause counters before translating a new text (InitText).
@@ -1502,7 +1505,7 @@ pub fn InitText() void {
     skip_sentences = 0;
     skip_words = 0;
     skipping_text = false;
-    new_sentence = true;
+    g.new_sentence = true;
     st.option_sayas = 0;
     readclause.InitText2();
 }

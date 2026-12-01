@@ -1,6 +1,6 @@
-//! Reads plain UTF-8 text and splits it into clauses.
+//! Reads plain UTF-8 g.text and splits it into clauses.
 //!
-//! Differences from the C code (this port is en-us, plain text only):
+//! Differences from the C code (this port is en-us, plain g.text only):
 //!  * only UTF-8 input (no 8-bit code pages, UCS-2 or wchar_t input);
 //!  * no SSML, `<sub>`/`<audio>`, embedded commands (`\001` ...), sound icons,
 //!    phoneme-input mode, skip_characters/end_character_position, or
@@ -11,7 +11,7 @@
 //!  * a punctuation/symbol name missing from the dictionary is never retried
 //!    in a second (English) translator, as the only translator is English.
 //!
-//! The text decoder, like the C one, treats the terminating NUL of the input
+//! The g.text decoder, like the C one, treats the terminating NUL of the input
 //! as a character (the string length passed to the decoder includes it).
 
 const std = @import("std");
@@ -42,12 +42,16 @@ const C_INTONATION_TYPE: i32 = defs.CLAUSE_INTONATION_TYPE;
 // ---------------------------------------------------------------------------
 // reader state
 
-/// the text being read, including its terminating NUL
-var text: []const u8 = "";
-var text_pos: usize = 0;
+/// State carried from one call to the next.
+const State = struct {
+    /// the text being read, including its terminating NUL
+    text: []const u8 = "",
+    text_pos: usize = 0,
+    ungot_char: i32 = 0,
+    ungot_char2: i32 = 0,
+};
 
-var ungot_char: i32 = 0;
-var ungot_char2: i32 = 0;
+var g: State = .{};
 
 /// number of characters read so far (starts at -1, as in InitText2())
 pub var count_characters: i32 = -1;
@@ -57,16 +61,16 @@ pub var clause_start_char: i32 = 0;
 /// punctuation characters to be spoken when option_punctuation == 2 (0 terminated)
 pub var option_punctlist: [N_PUNCTLIST]u32 = @splat(0);
 
-/// Start reading a new text (text_decoder_decode_string with length -1, UTF-8).
+/// Start reading a new g.text (text_decoder_decode_string with length -1, UTF-8).
 pub fn SetText(string: [:0]const u8) void {
-    text = @as([*]const u8, string.ptr)[0 .. string.len + 1];
-    text_pos = 0;
+    g.text = @as([*]const u8, string.ptr)[0 .. string.len + 1];
+    g.text_pos = 0;
 }
 
-/// Reset the reader before a new text (the relevant part of InitText2()).
+/// Reset the reader before a new g.text (the relevant part of InitText2()).
 pub fn InitText2() void {
-    ungot_char = 0;
-    ungot_char2 = 0;
+    g.ungot_char = 0;
+    g.ungot_char2 = 0;
     count_characters = -1;
 }
 
@@ -74,9 +78,9 @@ const Decoded = struct { c: u32, next: usize };
 
 /// string_decoder_getc_utf_8
 fn decodeAt(pos: usize) Decoded {
-    const end = text.len;
+    const end = g.text.len;
     var p = pos;
-    const c: u8 = text[p];
+    const c: u8 = g.text[p];
     p += 1;
     var n_tail: usize = 0;
     switch (c & 0xF0) {
@@ -90,7 +94,7 @@ fn decodeAt(pos: usize) Decoded {
     var ret: u32 = if (n_tail == 1) (c & 0x1F) else (c & 0x0F);
     var i: usize = 0;
     while (i < n_tail) : (i += 1) {
-        const t = text[p];
+        const t = g.text[p];
         if ((t & 0xC0) != 0x80) return .{ .c = 0xFFFD, .next = p };
         ret = (ret << 6) + (t & 0x3F);
         p += 1;
@@ -101,30 +105,30 @@ fn decodeAt(pos: usize) Decoded {
 }
 
 fn text_decoder_eof() bool {
-    return text_pos >= text.len;
+    return g.text_pos >= g.text.len;
 }
 
 fn text_decoder_getc() i32 {
-    if (text_pos >= text.len) return 0;
-    const d = decodeAt(text_pos);
-    text_pos = d.next;
+    if (g.text_pos >= g.text.len) return 0;
+    const d = decodeAt(g.text_pos);
+    g.text_pos = d.next;
     return @intCast(d.c);
 }
 
 fn text_decoder_peekc() i32 {
-    if (text_pos >= text.len) return 0;
-    return @intCast(decodeAt(text_pos).c);
+    if (g.text_pos >= g.text.len) return 0;
+    return @intCast(decodeAt(g.text_pos).c);
 }
 
 pub fn Eof() bool {
-    if (ungot_char != 0) return false;
+    if (g.ungot_char != 0) return false;
     return text_decoder_eof();
 }
 
 fn GetC() i32 {
-    const c1 = ungot_char;
+    const c1 = g.ungot_char;
     if (c1 != 0) {
-        ungot_char = 0;
+        g.ungot_char = 0;
         return c1;
     }
     count_characters += 1;
@@ -132,7 +136,7 @@ fn GetC() i32 {
 }
 
 fn UngetC(c: i32) void {
-    ungot_char = c;
+    g.ungot_char = c;
 }
 
 // ---------------------------------------------------------------------------
@@ -338,7 +342,7 @@ fn AnnouncePunctuation(tr: *Translator, c1: i32, c2_ptr: *i32, output: []u8, buf
         }
     } else {
         // end the clause now and pick up the punctuation next time
-        ungot_char2 = c1;
+        g.ungot_char2 = c1;
         buf[0] = ' ';
         len = 1;
         UngetC(c2);
@@ -442,15 +446,15 @@ pub fn ReadClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
     tr.clause_lower_count = 0;
     tone_type.* = 0;
 
-    if (ungot_char2 != 0) {
-        c2 = ungot_char2;
+    if (g.ungot_char2 != 0) {
+        c2 = g.ungot_char2;
     } else if (Eof()) {
         c2 = 0;
     } else {
         c2 = GetC();
     }
 
-    while (!Eof() or ungot_char != 0 or ungot_char2 != 0) {
+    while (!Eof() or g.ungot_char != 0 or g.ungot_char2 != 0) {
         const cprev2 = cprev;
         cprev = c1;
         c1 = c2;
@@ -461,7 +465,7 @@ pub fn ReadClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             c2 = GetC();
         }
 
-        ungot_char2 = 0;
+        g.ungot_char2 = 0;
 
         if (c2 == '\n' and st.option_linelength == -1) {
             // single-line mode, return immediately on NL
