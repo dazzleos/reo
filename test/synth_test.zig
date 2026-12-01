@@ -1,9 +1,9 @@
-// Synthesises test/phlist/NNN.phl (all 109 lines, in order, in one process)
-// and compares byte for byte with gold/NNN.pcm.
+//! Synthesises test/phlist/NNN.phl (the C reference's phoneme lists for the
+//! corpus, in order, in one process) and compares with gold/NNN.pcm.
 const std = @import("std");
-const back = @import("back");
+const phl = @import("speak").internal.phl;
 
-test "back end matches gold/*.pcm" {
+test "the synthesiser matches gold/*.pcm" {
     const gpa = std.testing.allocator;
     const io = std.testing.io;
     var matched: usize = 0;
@@ -17,10 +17,10 @@ test "back end matches gold/*.pcm" {
         const text = std.Io.Dir.cwd().readFileAlloc(io, phl_path, arena, .unlimited) catch break;
         const gold_path = try std.fmt.allocPrint(arena, "gold/{d:0>3}.pcm", .{ix});
         const gold = try std.Io.Dir.cwd().readFileAlloc(io, gold_path, arena, .unlimited);
-        const phl = try back.parse(arena, text);
+        const dump = try phl.parse(arena, text);
         var out: std.ArrayList(u8) = .empty;
         defer out.deinit(gpa);
-        try back.synthLine(gpa, phl, &out);
+        try phl.synthLine(gpa, dump, &out);
         total += 1;
         if (std.mem.eql(u8, out.items, gold)) {
             matched += 1;
@@ -31,6 +31,6 @@ test "back end matches gold/*.pcm" {
             std.debug.print("line {d:0>3}: MISMATCH got {d} bytes, gold {d} bytes, first diff at byte {d}\n", .{ ix, out.items.len, gold.len, d });
         }
     }
-    std.debug.print("back end: {d}/{d} lines match gold PCM\n", .{ matched, total });
+    std.debug.print("synthesiser: {d}/{d} lines match gold PCM\n", .{ matched, total });
     try std.testing.expectEqual(total, matched);
 }

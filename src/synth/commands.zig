@@ -2,11 +2,11 @@
 //! referenced by its byte offset in phondata.
 
 const std = @import("std");
-const phonemes = @import("phonemes.zig");
-const t = @import("synth_types.zig");
-const wg = @import("wavegen.zig");
-const interp = @import("interpret.zig");
-const intonation = @import("intonation.zig");
+const phonemes = @import("../phonemes/table.zig");
+const t = @import("types.zig");
+const wg = @import("generator.zig");
+const interp = @import("../phonemes/program.zig");
+const intonation = @import("../phonemes/intonation.zig");
 
 const defs = t.defs;
 const Frame = t.Frame;

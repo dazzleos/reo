@@ -8,7 +8,7 @@
 //! "null": offset 0 is never a valid rule/list pointer as the file starts
 //! with a header).
 
-const defs = @import("translate_defs.zig");
+const defs = @import("types.zig");
 
 pub const Translator = struct {
     langopts: defs.LanguageOptions = .{},

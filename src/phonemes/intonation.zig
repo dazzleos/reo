@@ -8,10 +8,10 @@
 //! TUNE records), embedded as the module "intonations".
 
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const state = @import("translate_state.zig");
-const phonemes = @import("phonemes.zig");
-const interpret = @import("interpret.zig");
+const defs = @import("../text/types.zig");
+const state = @import("../text/translator.zig");
+const phonemes = @import("table.zig");
+const interpret = @import("program.zig");
 
 const Translator = state.Translator;
 const PhonemeList = defs.PhonemeList;

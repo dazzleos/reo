@@ -1,0 +1,17 @@
+const std = @import("std");
+const internal = @import("speak").internal;
+
+test "every module compiles" {
+    inline for (comptime std.meta.declarations(internal)) |d| std.testing.refAllDecls(@field(internal, d));
+}
+
+// The full comparison against gold/NNN.ph is test/check_front.sh (with the
+// phonemes tool).
+test "phonemes of corpus line 1" {
+    const gpa = std.testing.allocator;
+    try std.testing.expect(internal.clause.init());
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(gpa);
+    try internal.phonemize.phonemize(gpa, "The quick brown fox jumps over the lazy dog.", &out);
+    try std.testing.expectEqualStrings("D@2 kw'Ik br'aUn f'0ks dZ'Vmps ,oUv3 D@2 l'eIzi d'0g\n", out.items);
+}

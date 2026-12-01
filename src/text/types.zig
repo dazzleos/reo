@@ -538,7 +538,7 @@ pub const N_PHONEME_TABS = 150;
 pub const N_PHONEME_TAB = 256;
 pub const N_PHONEME_TAB_NAME = 32;
 
-pub const PhonemeTab = @import("phonemes.zig").PhonemeTab;
+pub const PhonemeTab = @import("../phonemes/table.zig").PhonemeTab;
 
 pub const STRESS_IS_DIMINISHED = 0;
 pub const STRESS_IS_UNSTRESSED = 1;

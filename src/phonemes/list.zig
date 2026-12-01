@@ -2,10 +2,10 @@
 //! the final phoneme list (`state.phoneme_list`).
 
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const phonemes = @import("phonemes.zig");
-const interp = @import("interpret.zig");
+const defs = @import("../text/types.zig");
+const st = @import("../text/translator.zig");
+const phonemes = @import("table.zig");
+const interp = @import("program.zig");
 
 const PhonemeList = defs.PhonemeList;
 const PhonemeTab = phonemes.PhonemeTab;

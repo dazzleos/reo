@@ -6,9 +6,9 @@
 //! `list[0]`, so the list can be indexed forwards and backwards.
 
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const phonemes = @import("phonemes.zig");
+const defs = @import("../text/types.zig");
+const st = @import("../text/translator.zig");
+const phonemes = @import("table.zig");
 
 const PhonemeList = defs.PhonemeList;
 const PhonemeTab = phonemes.PhonemeTab;

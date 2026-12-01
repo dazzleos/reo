@@ -4,10 +4,10 @@
 //! it is reproduced with the wrapping operators (`+%` `*%` `-%`) and `shl`.
 
 const std = @import("std");
-const phonemes = @import("phonemes.zig");
-const t = @import("synth_types.zig");
-const intonation = @import("intonation.zig");
-const tabs = @import("wavegen_tables.zig");
+const phonemes = @import("../phonemes/table.zig");
+const t = @import("types.zig");
+const intonation = @import("../phonemes/intonation.zig");
+const tabs = @import("generator_tables.zig");
 
 const Frame = t.Frame;
 const Voice = t.Voice;

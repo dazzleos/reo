@@ -13,12 +13,12 @@
 //!
 //! `phonemize()` implements espeak_TextToPhonemes() (phoneme_mode 0).
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const dict = @import("dict.zig");
-const translate = @import("translate.zig");
-const readclause = @import("readclause.zig");
-const intonation = @import("intonation.zig");
+const defs = @import("types.zig");
+const st = @import("translator.zig");
+const dict = @import("dictionary.zig");
+const translate = @import("clause.zig");
+const readclause = @import("reader.zig");
+const intonation = @import("../phonemes/intonation.zig");
 
 /// Result of translating one clause.
 pub const Clause = struct {

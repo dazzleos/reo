@@ -1,8 +1,9 @@
-//! front CLI: `front <corpus.txt>` prints, for every line k of the corpus,
-//! a header "=== NNN" followed by the phoneme string(s) as espeak_TextToPhonemes
-//! would produce them (same content as gold/NNN.ph).
+//! phonemes <corpus.txt>: for every line k of the corpus, "=== NNN" and the
+//! phoneme strings as espeak_TextToPhonemes gives them (as in gold/NNN.ph).
+//! phonemes --phl <corpus.txt>: the phoneme lists instead.
+//! phonemes --lookup word...: dictionary entries.
 const std = @import("std");
-const front = @import("front");
+const internal = @import("speak").internal;
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
@@ -10,19 +11,19 @@ pub fn main(init: std.process.Init) !void {
     var args = init.minimal.args.iterate();
     _ = args.next();
     const path = args.next() orelse {
-        try std.Io.File.stderr().writeStreamingAll(io, "usage: front <corpus.txt> | front --lookup word...\n");
+        try std.Io.File.stderr().writeStreamingAll(io, "usage: phonemes <corpus.txt> | phonemes --lookup word...\n");
         std.process.exit(2);
     };
     if (std.mem.eql(u8, path, "--lookup")) {
-        if (!front.translate.init()) std.process.exit(1);
+        if (!internal.clause.init()) std.process.exit(1);
         var o: std.ArrayList(u8) = .empty;
         defer o.deinit(gpa);
         while (args.next()) |w| {
             var ph: [200]u8 = @splat(0);
             var dec: [400]u8 = @splat(0);
-            const f = front.dict.lookup(&front.state.translator, w.ptr, &ph);
-            front.dict.decodePhonemes(&ph, &dec);
-            const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, front.dict.hashDictionary(w.ptr), f, std.mem.sliceTo(&dec, 0) });
+            const f = internal.dictionary.lookup(&internal.translator.translator, w.ptr, &ph);
+            internal.dictionary.decodePhonemes(&ph, &dec);
+            const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, internal.dictionary.hashDictionary(w.ptr), f, std.mem.sliceTo(&dec, 0) });
             defer gpa.free(s);
             try o.appendSlice(gpa, s);
         }
@@ -38,8 +39,8 @@ pub fn main(init: std.process.Init) !void {
     const data = try std.Io.Dir.cwd().readFileAlloc(io, corpus, gpa, .unlimited);
     defer gpa.free(data);
 
-    if (!front.translate.init()) {
-        try std.Io.File.stderr().writeStreamingAll(io, "front: init failed\n");
+    if (!internal.clause.init()) {
+        try std.Io.File.stderr().writeStreamingAll(io, "phonemes: init failed\n");
         std.process.exit(1);
     }
 
@@ -54,7 +55,7 @@ pub fn main(init: std.process.Init) !void {
         defer gpa.free(z);
         var hdr: [16]u8 = undefined;
         try out.appendSlice(gpa, try std.fmt.bufPrint(&hdr, "=== {d:0>3}\n", .{k}));
-        if (phl) try front.textphon.dumpPhl(gpa, z, &out) else try front.textphon.phonemize(gpa, z, &out);
+        if (phl) try internal.phonemize.dumpPhl(gpa, z, &out) else try internal.phonemize.phonemize(gpa, z, &out);
     }
     try std.Io.File.stdout().writeStreamingAll(io, out.items);
 }

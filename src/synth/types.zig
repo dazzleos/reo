@@ -4,8 +4,8 @@
 //! libsonic): the en-us voice has klattv[0] == 0 and speed 175.
 
 const std = @import("std");
-const phonemes = @import("phonemes.zig");
-pub const defs = @import("translate_defs.zig");
+const phonemes = @import("../phonemes/table.zig");
+pub const defs = @import("../text/types.zig");
 
 pub const PhonemeList = defs.PhonemeList;
 pub const PhonemeTab = phonemes.PhonemeTab;

@@ -37,22 +37,42 @@ const std = @import("std");
 
 /// The engine's modules, for tools and tests.
 pub const internal = struct {
-    pub const front = @import("front.zig");
-    pub const back = @import("back.zig");
-    pub const setlengths = @import("setlengths.zig");
+    // text -> phonemes
+    pub const reader = @import("text/reader.zig");
+    pub const clause = @import("text/clause.zig");
+    pub const word = @import("text/word.zig");
+    pub const dictionary = @import("text/dictionary.zig");
+    pub const numbers = @import("text/numbers.zig");
+    pub const characters = @import("text/characters.zig");
+    pub const translator = @import("text/translator.zig");
+    pub const types = @import("text/types.zig");
+    pub const phonemize = @import("text/phonemize.zig");
+    // phonemes of a clause
+    pub const phoneme_table = @import("phonemes/table.zig");
+    pub const phoneme_list = @import("phonemes/list.zig");
+    pub const program = @import("phonemes/program.zig");
+    pub const intonation = @import("phonemes/intonation.zig");
+    pub const lengths = @import("phonemes/lengths.zig");
+    // phonemes -> samples
+    pub const commands = @import("synth/commands.zig");
+    pub const generator = @import("synth/generator.zig");
+    pub const synth_types = @import("synth/types.zig");
+    pub const phl = @import("synth/phl.zig");
 };
 
-const front = internal.front;
-const back = internal.back;
-const setlengths = internal.setlengths;
-const st = front.state;
-const wg = back.wg;
+const translator = internal.translator;
+const phonemize = internal.phonemize;
+const lengths = internal.lengths;
+const commands = internal.commands;
+const generator = internal.generator;
+const phl = internal.phl;
+const st = translator;
 
 /// Samples per second of the output.
 pub const sample_rate = 22050;
 
 /// One phoneme of a clause, with its length, pitch and stress.
-pub const Phoneme = front.defs.PhonemeList;
+pub const Phoneme = internal.types.PhonemeList;
 
 pub const Error = error{InitFailed};
 
@@ -65,10 +85,10 @@ fn ensureInit() Error!void {
     if (initialised) return;
     var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena_state.deinit();
-    _ = back.parse(arena_state.allocator(), voice_hdr) catch return error.InitFailed;
-    if (!front.translate.init()) return error.InitFailed;
-    back.init();
-    setlengths.initSpeed();
+    _ = phl.parse(arena_state.allocator(), voice_hdr) catch return error.InitFailed;
+    if (!internal.clause.init()) return error.InitFailed;
+    phl.init();
+    lengths.initSpeed();
     initialised = true;
 }
 
@@ -81,7 +101,7 @@ pub const Clause = struct {
 
     /// The phonemes as eSpeak mnemonics, e.g. "h@l'oU w'3:ld", in `buf`.
     pub fn phonemeString(self: Clause, buf: []u8) []const u8 {
-        const n = front.dict.getTranslatedPhonemeString(self.phonemes, buf);
+        const n = internal.dictionary.getTranslatedPhonemeString(self.phonemes, buf);
         return buf[0..n];
     }
 };
@@ -93,7 +113,7 @@ pub const Phonemizer = struct {
 
     pub fn init(text: []const u8) Error!Phonemizer {
         try ensureInit();
-        front.textphon.begin(text);
+        phonemize.begin(text);
         return .{};
     }
 
@@ -101,11 +121,11 @@ pub const Phonemizer = struct {
     /// valid until the next call.
     pub fn next(self: *Phonemizer) ?Clause {
         if (self.done) return null;
-        const c = front.textphon.nextClause();
+        const c = phonemize.nextClause();
         const n = c.list.len;
-        setlengths.calcLengths(&st.translator, st.phoneme_list[0..], n);
-        back.t.embedded_list = @splat(0);
-        if (front.textphon.eof()) self.done = true;
+        lengths.calcLengths(&st.translator, st.phoneme_list[0..], n);
+        internal.synth_types.embedded_list = @splat(0);
+        if (phonemize.eof()) self.done = true;
         return .{ .phonemes = st.phoneme_list[0..n], .padded = st.phoneme_list[0 .. n + 3] };
     }
 };
@@ -129,7 +149,7 @@ pub const Waveform = struct {
             .list = clause.padded,
             .n_phonemes = clause.phonemes.len,
         };
-        _ = back.synthesize.generate(w.list, &w.n_phonemes, false);
+        _ = commands.generate(w.list, &w.n_phonemes, false);
         return w;
     }
 
@@ -146,9 +166,9 @@ pub const Waveform = struct {
                 continue;
             }
             if (self.finished) break;
-            self.chunk_n = wg.fill(&self.chunk);
+            self.chunk_n = generator.fill(&self.chunk);
             self.chunk_pos = 0;
-            if (back.synthesize.generate(self.list, &self.n_phonemes, true) == 0 and wg.wcmdqUsed() == 0)
+            if (commands.generate(self.list, &self.n_phonemes, true) == 0 and generator.wcmdqUsed() == 0)
                 self.finished = true;
         }
         return n;

@@ -10,15 +10,15 @@
 //!  * language specific character rules of other languages (af, nl, ga)
 
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const util = @import("translate_util.zig");
+const defs = @import("types.zig");
+const st = @import("translator.zig");
+const util = @import("characters.zig");
 const cstr = @import("cstr.zig");
-const phonemes = @import("phonemes.zig");
-const dict = @import("dict.zig");
-const readclause = @import("readclause.zig");
-const tw = @import("translateword.zig");
-const phonemelist = @import("phonemelist.zig");
+const phonemes = @import("../phonemes/table.zig");
+const dict = @import("dictionary.zig");
+const readclause = @import("reader.zig");
+const tw = @import("word.zig");
+const phonemelist = @import("../phonemes/list.zig");
 
 const Translator = st.Translator;
 const WordTab = defs.WordTab;

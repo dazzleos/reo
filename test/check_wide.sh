@@ -17,8 +17,8 @@ if [ ! -x ref-c/out/golden ] || [ test/golden.c -nt ref-c/out/golden ]; then
         -lm -lstdc++ -lpthread -o ref-c/out/golden
 fi
 ref-c/out/golden $B/espeak-ng-data "$C" $O/ref >/dev/null 2>&1
-zig build front speak >/dev/null
-zig-out/bin/front "$C" | awk -v d=$O/zig '/^=== /{f=sprintf("%s/%s.ph",d,$2);printf "" > f;next}{print >> f}'
+zig build install tools >/dev/null
+zig-out/bin/phonemes "$C" | awk -v d=$O/zig '/^=== /{f=sprintf("%s/%s.ph",d,$2);printf "" > f;next}{print >> f}'
 zig-out/bin/speak --corpus "$C" $O/zig
 k=0; ok=0; bad=0; shown=0
 while IFS= read -r line || [ -n "$line" ]; do

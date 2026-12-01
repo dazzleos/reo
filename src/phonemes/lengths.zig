@@ -4,14 +4,14 @@
 //! sets length/amp/prepause/pitch of the entries; the back end then copies the
 //! list.  The SetSpeed() state lives in synth_types (`speed`, `embedded_value`).
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const phonemes = @import("phonemes.zig");
+const defs = @import("../text/types.zig");
+const st = @import("../text/translator.zig");
+const phonemes = @import("table.zig");
 const intonation = @import("intonation.zig");
-const interpret = @import("interpret.zig");
-const synthesize = @import("synthesize.zig");
-const wavegen = @import("wavegen.zig");
-const t = @import("synth_types.zig");
+const interpret = @import("program.zig");
+const synthesize = @import("../synth/commands.zig");
+const wavegen = @import("../synth/generator.zig");
+const t = @import("../synth/types.zig");
 
 const espeakRATE_MINIMUM = 80;
 const espeakRATE_MAXIMUM = 450;

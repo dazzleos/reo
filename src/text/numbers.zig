@@ -9,11 +9,11 @@
 //! rather than overflowing.
 
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const util = @import("translate_util.zig");
+const defs = @import("types.zig");
+const st = @import("translator.zig");
+const util = @import("characters.zig");
 const cstr = @import("cstr.zig");
-const dict = @import("dict.zig");
+const dict = @import("dictionary.zig");
 
 const Translator = st.Translator;
 const CP = util.CP;

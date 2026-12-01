@@ -1,7 +1,7 @@
-// Generates src/unicode_tables.zig: the wide character classes and case
+// Generates src/text/unicode_tables.zig: the wide character classes and case
 // mappings that eSpeak NG gets from the C library in the C.UTF-8 locale
 // (speech.c sets it), so the Zig port classifies characters identically.
-//   cc -O1 test/gen_unicode_tables.c -o gen && ./gen > src/unicode_tables.zig
+//   cc -O1 test/gen_unicode_tables.c -o gen && ./gen > src/text/unicode_tables.zig
 #include <locale.h>
 #include <stdio.h>
 #include <wctype.h>

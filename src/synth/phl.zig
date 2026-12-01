@@ -5,10 +5,10 @@
 // (output buffer of `outbuf_size` bytes, Generate()/WavegenFill() interleaved).
 
 const std = @import("std");
-pub const t = @import("synth_types.zig");
-pub const wg = @import("wavegen.zig");
-pub const synthesize = @import("synthesize.zig");
-pub const phonemes = @import("phonemes.zig");
+pub const t = @import("types.zig");
+pub const wg = @import("generator.zig");
+pub const synthesize = @import("commands.zig");
+pub const phonemes = @import("../phonemes/table.zig");
 
 /// espeak_Initialize(.., buf_length=0): min_buffer_length = 60 ms ->
 /// (60*22050 + 1000 - 0) / 500 bytes

@@ -3,13 +3,13 @@
 //! many-item pointers into the embedded `en_dict` bytes (`Translator.data`).
 
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const util = @import("translate_util.zig");
+const defs = @import("types.zig");
+const st = @import("translator.zig");
+const util = @import("characters.zig");
 const cstr = @import("cstr.zig");
-const phon = @import("phonemes.zig");
+const phon = @import("../phonemes/table.zig");
 const numbers = @import("numbers.zig");
-const translate = @import("translate.zig");
+const translate = @import("clause.zig");
 
 const Translator = st.Translator;
 const PhonemeTab = phon.PhonemeTab;

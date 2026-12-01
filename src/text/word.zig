@@ -4,13 +4,13 @@
 //! emoji predicates are stubbed out.  The phoneme tracing output is omitted.
 
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const util = @import("translate_util.zig");
+const defs = @import("types.zig");
+const st = @import("translator.zig");
+const util = @import("characters.zig");
 const cstr = @import("cstr.zig");
-const dict = @import("dict.zig");
+const dict = @import("dictionary.zig");
 const numbers = @import("numbers.zig");
-const phon = @import("phonemes.zig");
+const phon = @import("../phonemes/table.zig");
 
 const Translator = st.Translator;
 const CP = util.CP;

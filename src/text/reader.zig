@@ -15,10 +15,10 @@
 //! as a final character (here a virtual one, one past the end of the slice).
 
 const std = @import("std");
-const defs = @import("translate_defs.zig");
-const st = @import("translate_state.zig");
-const util = @import("translate_util.zig");
-const dict = @import("dict.zig");
+const defs = @import("types.zig");
+const st = @import("translator.zig");
+const util = @import("characters.zig");
+const dict = @import("dictionary.zig");
 
 const Translator = st.Translator;
 const CP = util.CP;
