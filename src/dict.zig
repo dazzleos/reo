@@ -1653,12 +1653,6 @@ fn lookupwchar(list: []const u16, c: i32) i32 {
     return 0;
 }
 
-fn appendByte(buf: [*]u8, b: u8) void {
-    const n = util.strlen(buf);
-    buf[n] = b;
-    buf[n + 1] = 0;
-}
-
 /// Translate a word bounded by space characters.
 /// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
 pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
@@ -1709,7 +1703,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
             _ = Lookup(tr, &string, &buf);
             digit_count += 1;
             if (digit_count >= 2) {
-                appendByte(&buf, str_pause[0]);
+                cstr.cat(&buf, str_pause[0..1]);
                 digit_count = 0;
             }
             AppendPhonemes(tr, phonemes, &buf);

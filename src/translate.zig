@@ -155,16 +155,9 @@ fn segmentReplacement(tr: *Translator, text: CP, out: []u8) void {
     out[out_ix] = 0;
 }
 
-/// snprintf(dst, size, "%s", src) for a NUL terminated src; returns strlen(src)
-fn snprintfStr(dst: [*]u8, size: usize, src: [*]const u8) usize {
-    const str = cstr.span(src);
-    cstr.copy(dst[0..size], str);
-    return str.len;
-}
-
 fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab, wtab_remaining: i32, word_out_in: ?[*]u8, depth: i32) u32 {
     var words_phonemes: [defs.N_WORD_PHONEMES]u8 = @splat(0);
-    var phon_ptr: [*]u8 = &words_phonemes;
+    var out = cstr.Builder{ .buf = &words_phonemes }; // snprintf into words_phonemes
 
     const flags = tw.TranslateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &g.any_stressed_words, &st.word_phonemes);
     if ((flags & defs.FLAG_TEXTMODE) != 0 and word_out_in != null) {
@@ -176,8 +169,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
         var word_out: [*]u8 = word[2..].ptr;
 
         var first_word = true;
-        var available: i32 = defs.N_WORD_PHONEMES;
-        while (word_out[0] != 0 and available > 1) {
+        while (word_out[0] != 0 and out.n + 1 < out.buf.len) {
             var c: i32 = 0;
             const nbytes = util.utf8_in(&c, word_out);
             if (iswupper(c)) {
@@ -198,21 +190,13 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
                 _ = tw.TranslateWord3(tr, word_out, wtab, wtab_remaining, null, &g.any_stressed_words, &st.word_phonemes);
             }
 
-            var n: usize = undefined;
-            const avail: usize = @intCast(available);
             if (first_word) {
-                n = snprintfStr(phon_ptr, avail, &st.word_phonemes);
                 first_word = false;
             } else {
-                var tmp: [defs.N_WORD_PHONEMES + 2]u8 = undefined;
-                tmp[0] = defs.phonEND_WORD;
-                const l = util.strlen(&st.word_phonemes);
-                @memcpy(tmp[1..][0..l], st.word_phonemes[0..l]);
-                tmp[1 + l] = 0;
-                n = snprintfStr(phon_ptr, avail, &tmp);
+                out.chr(defs.phonEND_WORD);
             }
-            available -= @intCast(n);
-            phon_ptr += @min(n, avail);
+            out.str(cstr.span(&st.word_phonemes));
+            out.end();
 
             // skip to the next word in a multi-word replacement. Always skip at least one word.
             st.dictionary_skipwords += 1;
@@ -225,8 +209,8 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
 
         // If no phonemes have been written in this loop, the phonemes have
         // already been calculated by TranslateWord3, so don't override them.
-        if (@intFromPtr(phon_ptr) != @intFromPtr(&words_phonemes)) {
-            _ = snprintfStr(&st.word_phonemes, st.word_phonemes.len, &words_phonemes);
+        if (out.n > 0) {
+            cstr.copy(&st.word_phonemes, cstr.span(&words_phonemes));
         }
     }
     return flags;
@@ -271,7 +255,7 @@ fn combineFlag(tr: *Translator, wtab: [*]WordTab, wtab_remaining: i32, word: [*]
 
     if (ok) {
         var ph_buf: [defs.N_WORD_PHONEMES]u8 = undefined;
-        _ = snprintfStr(&ph_buf, ph_buf.len, word_phonemes);
+        cstr.copy(&ph_buf, cstr.span(word_phonemes));
 
         flags2 = translateWordWithBounds(tr, p2 + 1, wtab + 1, wtab_remaining - 1, null, 0);
         if ((flags2 & defs.FLAG_WAS_UNPRONOUNCABLE) != 0 or word_phonemes[0] == defs.phonSWITCH) ok = false;
@@ -284,7 +268,7 @@ fn combineFlag(tr: *Translator, wtab: [*]WordTab, wtab_remaining: i32, word: [*]
             // not if the next word is end-of-sentence
             ok = false;
         }
-        if (!ok) _ = snprintfStr(word_phonemes, defs.N_WORD_PHONEMES, &ph_buf);
+        if (!ok) cstr.copy(word_phonemes[0..defs.N_WORD_PHONEMES], cstr.span(&ph_buf));
     }
 
     if (ok) {
