@@ -11,6 +11,11 @@ const phoneme_table = @import("../phonemes/table.zig");
 const numbers = @import("numbers.zig");
 const clause = @import("clause.zig");
 
+/// This module's state, in the translator (`tr.dictionary`).
+pub const State = struct {
+    word_replacement: [types.max_word_bytes]u8 = @splat(0),
+};
+
 const Translator = translator.Translator;
 const PhonemeDef = phoneme_table.PhonemeDef;
 const CP = chars.CP;
@@ -2174,8 +2179,6 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *typ
     return null;
 }
 
-var word_replacement: [types.max_word_bytes]u8 = @splat(0);
-
 /// Lookup a specified word in the word dictionary.
 /// Returns phonetic data in 'phonetic' and bits in 'flags'
 ///
@@ -2279,15 +2282,15 @@ pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *types
 
             if ((end_flags & types.flag_allow_textmode) != 0) {
                 // only use replacement text if this is the original word, not if a prefix or suffix has been removed
-                word_replacement[0] = 0;
-                word_replacement[1] = ' ';
+                tr.dictionary.word_replacement[0] = 0;
+                tr.dictionary.word_replacement[1] = ' ';
                 const s = std.mem.sliceTo(ph_out[0..@min(types.max_phoneme_bytes, ph_out.len)], 0);
-                const n = @min(s.len, word_replacement.len - 4);
-                @memcpy(word_replacement[2..][0..n], s[0..n]);
-                word_replacement[2 + n] = ' ';
-                word_replacement[3 + n] = 0; // replacement word, preceded by zerochar and space
+                const n = @min(s.len, tr.dictionary.word_replacement.len - 4);
+                @memcpy(tr.dictionary.word_replacement[2..][0..n], s[0..n]);
+                tr.dictionary.word_replacement[2 + n] = ' ';
+                tr.dictionary.word_replacement[3 + n] = 0; // replacement word, preceded by zerochar and space
 
-                wordptr.* = @as(CP, &word_replacement) + 2;
+                wordptr.* = @as(CP, &tr.dictionary.word_replacement) + 2;
             }
 
             ph_out[0] = 0;
