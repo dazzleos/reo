@@ -282,7 +282,7 @@ fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
             if (dict.lookupDictList(tr, &string, &phonemes, &flags, 0, null, 0) == 0) {
                 // now try the rules
                 single_letter[1] = ' ';
-                _ = dict.translateRules(tr, single_letter[2..].ptr, &phonemes, null, 0, null);
+                _ = dict.translateRules(tr, single_letter[2..].ptr, &phonemes, null, .{}, null);
             }
         }
     }

@@ -412,7 +412,7 @@ fn lookupLetter2(tr: *Translator, letter: u21, ph_buf: []u8) i32 {
     if (dict.lookup(tr, single_letter[1..].ptr, ph_buf) == 0) {
         single_letter[1] = ' ';
         if (dict.lookup(tr, single_letter[2..].ptr, ph_buf) == 0)
-            _ = dict.translateRules(tr, single_letter[2..].ptr, ph_buf[0..20], null, 0, null);
+            _ = dict.translateRules(tr, single_letter[2..].ptr, ph_buf[0..20], null, .{}, null);
     }
     return ph_buf[0];
 }
@@ -546,7 +546,7 @@ pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: []
     if (dict.lookup(tr, single_letter[1..].ptr, &ph_buf3) == 0) {
         single_letter[1] = ' ';
         if (dict.lookup(tr, single_letter[2..].ptr, &ph_buf3) == 0)
-            _ = dict.translateRules(tr, single_letter[2..].ptr, &ph_buf3, null, defs.FLAG_NO_TRACE, null);
+            _ = dict.translateRules(tr, single_letter[2..].ptr, &ph_buf3, null, .{ .no_trace = true }, null);
     }
 
     if (ph_buf3[0] == 0) lookupAccentedLetter(tr, letter, &ph_buf3);
@@ -715,19 +715,19 @@ var g: State = .{};
 fn checkDotOrdinal(tr: *Translator, word_end: [*]u8, wtab: [*]defs.WordTab, wtab_remaining: i32, roman: bool) i32 {
     var ordinal: i32 = 0;
     var c2: u21 = 0;
-    var next_wtab_flags: u32 = 0;
+    var next_wtab_flags: defs.WordFlags = .{};
 
     if (wtab_remaining > 1) next_wtab_flags = wtab[1].flags;
 
-    if ((tr.langopts.numbers & defs.NUM_ORDINAL_DOT) != 0 and (word_end[0] == '.' or (wtab[0].flags & defs.FLAG_HAS_DOT) != 0) and (next_wtab_flags & defs.FLAG_NOSPACE) == 0) {
-        if (roman or (next_wtab_flags & defs.FLAG_FIRST_UPPER) == 0) {
+    if ((tr.langopts.numbers & defs.NUM_ORDINAL_DOT) != 0 and (word_end[0] == '.' or wtab[0].flags.has_dot) and !next_wtab_flags.nospace) {
+        if (roman or !next_wtab_flags.first_upper) {
             if (word_end[0] == '.') {
                 _ = util.utf8In(&c2, word_end + 2);
             } else {
                 _ = util.utf8In(&c2, word_end);
             }
 
-            if (word_end[0] != 0 and word_end[1] != 0 and (c2 == 0 or (wtab[0].flags & defs.FLAG_COMMA_AFTER) != 0 or util.isAlpha(c2))) {
+            if (word_end[0] != 0 and word_end[1] != 0 and (c2 == 0 or wtab[0].flags.comma_after or util.isAlpha(c2))) {
                 // ordinal number is indicated by dot after the number
                 // but not if the next word starts with an upper-case letter
                 // (c2 == 0) is for cases such as, "2.,"
@@ -756,11 +756,11 @@ pub fn translateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
 
     ph_out[0] = 0;
 
-    if (((tr.langopts.numbers & defs.NUM_ROMAN_CAPITALS) != 0 and (wtab[0].flags & defs.FLAG_ALL_UPPER) == 0) or util.isDigit09(at(word, -2)))
+    if (((tr.langopts.numbers & defs.NUM_ROMAN_CAPITALS) != 0 and !wtab[0].flags.all_upper) or util.isDigit09(at(word, -2)))
         return 0; // not '2xx'
 
     if (word[1] == ' ') {
-        if ((tr.langopts.numbers & (defs.NUM_ROMAN_CAPITALS | defs.NUM_ROMAN_ORDINAL | defs.NUM_ORDINAL_DOT)) != 0 and (wtab[0].flags & defs.FLAG_HAS_DOT) != 0) {
+        if ((tr.langopts.numbers & (defs.NUM_ROMAN_CAPITALS | defs.NUM_ROMAN_ORDINAL | defs.NUM_ORDINAL_DOT)) != 0 and wtab[0].flags.has_dot) {
             // allow single letter Roman ordinal followed by dot.
         } else return 0; // only one letter, don't speak as a Roman Number
     }
@@ -822,10 +822,10 @@ pub fn translateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.
     }
 
     if (checkDotOrdinal(tr, w, wtab, wtab_remaining, true) != 0)
-        wtab[0].flags |= defs.FLAG_ORDINAL;
+        wtab[0].flags.ordinal = true;
 
     if ((tr.langopts.numbers & defs.NUM_ROMAN_ORDINAL) != 0)
-        wtab[0].flags |= defs.FLAG_ORDINAL;
+        wtab[0].flags.ordinal = true;
 
     _ = word_start;
     tr.prev_dict_flags[0] = 0;
@@ -1425,7 +1425,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
         prev_thousands = 1;
     } else if (tr.langopts.thousands_sep == ' ' or (tr.langopts.numbers & defs.NUM_ALLOW_SPACE) != 0) {
         // thousands groups can be separated by spaces
-        if (n_digits == 3 and (wtab[0].flags & defs.FLAG_MULTIPLE_SPACES) == 0 and util.isDigit09(at(word, -2)))
+        if (n_digits == 3 and !wtab[0].flags.multiple_spaces and util.isDigit09(at(word, -2)))
             prev_thousands = 1;
     }
     if (prev_thousands == 0)
@@ -1439,7 +1439,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
         ordinal = checkDotOrdinal(tr, word + n_digits, wtab, wtab_remaining, false);
     }
 
-    if (word[n_digits] == '.' and !util.isDigit09(word[n_digits + 1]) and !util.isDigit09(word[n_digits + 2]) and (wtab_remaining <= 1 or (wtab[1].flags & defs.FLAG_NOSPACE) == 0)) {
+    if (word[n_digits] == '.' and !util.isDigit09(word[n_digits + 1]) and !util.isDigit09(word[n_digits + 2]) and (wtab_remaining <= 1 or !wtab[1].flags.nospace)) {
         // remove dot unless followed by another number
         word[n_digits] = 0;
     }
@@ -1448,7 +1448,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
         // look for an ordinal number suffix after the number
         var ix = n_digits + 1;
         var sn: usize = 0;
-        if ((wtab[0].flags & defs.FLAG_HYPHEN_AFTER) != 0) {
+        if (wtab[0].flags.hyphen_after) {
             suffix[sn] = '-';
             sn += 1;
             ix += 1;
@@ -1479,7 +1479,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
         }
     }
 
-    if ((wtab[0].flags & defs.FLAG_ORDINAL) != 0)
+    if (wtab[0].flags.ordinal)
         ordinal = 2;
 
     ph_append[0] = 0;
@@ -1513,7 +1513,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
         // a "thousand"/"million" suffix to this one
         var digix = n_digits + thousands_inc;
 
-        while (thousandplex + 1 < wtab_remaining and (wtab[@intCast(thousandplex + 1)].flags & defs.FLAG_MULTIPLE_SPACES) == 0 and checkThousandsGroup(word + digix, group_len)) {
+        while (thousandplex + 1 < wtab_remaining and !wtab[@intCast(thousandplex + 1)].flags.multiple_spaces and checkThousandsGroup(word + digix, group_len)) {
             var ix: usize = 0;
             while (ix < group_len) : (ix += 1) {
                 if (word[digix + ix] != '0') {
@@ -1688,7 +1688,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u3
 ///
 /// control: bit 0 is for the 'e' variant of numbers (lang=hu)
 pub fn translateNumber(tr: *Translator, word1: [*]u8, ph_out: []u8, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
-    if (st.option_sayas == defs.SAYAS_DIGITS1 or (wtab[0].flags & defs.FLAG_INDIVIDUAL_DIGITS) != 0)
+    if (st.option_sayas == defs.SAYAS_DIGITS1 or wtab[0].flags.individual_digits)
         return 0; // speak digits individually
 
     if (tr.langopts.numbers != 0)

@@ -1,5 +1,7 @@
 //! Constants and record types shared by the front end and the synthesizer.
 
+const std = @import("std");
+
 pub const CTRL_EMBEDDED = 0x01;
 pub const REPLACED_E = 'E';
 
@@ -65,37 +67,75 @@ pub const BITNUM_FLAG_HYPHENATED = 0x2c;
 pub const BITNUM_FLAG_ONLY = 0x2e;
 pub const BITNUM_FLAG_ONLY_S = 0x2f;
 
-// wordflags, flags in source word
-pub const FLAG_ALL_UPPER = 0x1;
-pub const FLAG_FIRST_UPPER = 0x2;
-pub const FLAG_UPPERS = 0x3;
-pub const FLAG_HAS_PLURAL = 0x4;
-pub const FLAG_PHONEMES = 0x8;
-pub const FLAG_LAST_WORD = 0x10;
-pub const FLAG_EMBEDDED = 0x40;
-pub const FLAG_HYPHEN = 0x80;
-pub const FLAG_NOSPACE = 0x100;
-pub const FLAG_FIRST_WORD = 0x200;
-pub const FLAG_FOCUS = 0x400;
-pub const FLAG_EMPHASIZED = 0x800;
-pub const FLAG_EMPHASIZED2 = 0xc00;
-pub const FLAG_DONT_SWITCH_TRANSLATOR = 0x1000;
-pub const FLAG_SUFFIX_REMOVED = 0x2000;
-pub const FLAG_HYPHEN_AFTER = 0x4000;
-pub const FLAG_ORDINAL = 0x8000;
-pub const FLAG_HAS_DOT = 0x10000;
-pub const FLAG_COMMA_AFTER = 0x20000;
-pub const FLAG_MULTIPLE_SPACES = 0x40000;
-pub const FLAG_INDIVIDUAL_DIGITS = 0x80000;
-pub const FLAG_DELETE_WORD = 0x100000;
-pub const FLAG_CHAR_REPLACED = 0x200000;
-pub const FLAG_TRANSLATOR2 = 0x400000;
-pub const FLAG_PREFIX_REMOVED = 0x800000;
+/// What is known about a word of the source text, and how to translate it.
+pub const WordFlags = packed struct(u32) {
+    all_upper: bool = false,
+    first_upper: bool = false,
+    has_plural: bool = false,
+    phonemes: bool = false,
+    last_word: bool = false,
+    _unused5: bool = false,
+    embedded: bool = false,
+    hyphen: bool = false,
+    nospace: bool = false,
+    first_word: bool = false,
+    focus: bool = false,
+    emphasized: bool = false,
+    dont_switch_translator: bool = false,
+    suffix_removed: bool = false,
+    hyphen_after: bool = false,
+    ordinal: bool = false,
+    has_dot: bool = false,
+    comma_after: bool = false,
+    multiple_spaces: bool = false,
+    individual_digits: bool = false,
+    delete_word: bool = false,
+    char_replaced: bool = false,
+    translator2: bool = false,
+    prefix_removed: bool = false,
+    _unused24: u3 = 0,
+    // for translateRules()
+    suffix_vowel: bool = false,
+    no_trace: bool = false,
+    no_prefix: bool = false,
+    _unused30: bool = false,
+    unpron_test: bool = false,
 
-pub const FLAG_SUFFIX_VOWEL = 0x08000000;
-pub const FLAG_NO_TRACE = 0x10000000;
-pub const FLAG_NO_PREFIX = 0x20000000;
-pub const FLAG_UNPRON_TEST = 0x80000000;
+    pub const none: WordFlags = .{};
+
+    pub fn bits(f: WordFlags) u32 {
+        return @bitCast(f);
+    }
+
+    /// Whether any of the flags in `mask` are set.
+    pub fn any(f: WordFlags, mask: WordFlags) bool {
+        return f.bits() & mask.bits() != 0;
+    }
+
+    /// The flags of `mask` that are set.
+    pub fn only(f: WordFlags, mask: WordFlags) WordFlags {
+        return @bitCast(f.bits() & mask.bits());
+    }
+
+    pub fn with(f: WordFlags, other: WordFlags) WordFlags {
+        return @bitCast(f.bits() | other.bits());
+    }
+
+    pub fn without(f: WordFlags, other: WordFlags) WordFlags {
+        return @bitCast(f.bits() & ~other.bits());
+    }
+
+    /// An emphasized word: either kind of emphasis.
+    pub fn isEmphasized(f: WordFlags) bool {
+        return f.focus or f.emphasized;
+    }
+};
+
+comptime {
+    std.debug.assert(@as(u32, @bitCast(WordFlags{ .unpron_test = true })) == 0x80000000);
+    std.debug.assert(@as(u32, @bitCast(WordFlags{ .prefix_removed = true })) == 0x800000);
+    std.debug.assert(@as(u32, @bitCast(WordFlags{ .suffix_vowel = true })) == 0x08000000);
+}
 
 // prefix/suffix flags
 pub const SUFX_E = 0x0100;
@@ -211,7 +251,7 @@ pub const CHAR_COMMA_BREAK = 0x0557;
 
 // used to mark words with the source[] buffer
 pub const WordTab = struct {
-    flags: u32 = 0,
+    flags: WordFlags = .{},
     start: u16 = 0,
     pre_pause: u8 = 0,
     sourceix: u16 = 0,

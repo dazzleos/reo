@@ -1161,7 +1161,7 @@ fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usi
 /// Checks a specified word against dictionary rules.
 /// `word` points to the current character group within the input word; it is
 /// advanced as characters are consumed.  `match_out` returns the best match.
-fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *MatchRecord, word_flags: u32, dict_flags: u32) void {
+fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *MatchRecord, word_flags: defs.WordFlags, dict_flags: u32) void {
     var rule: CP = rule_in orelse {
         match_out.points = 0;
         word.* += 1;
@@ -1179,7 +1179,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
         var distance_left: i32 = -2;
         var distance_right: i32 = -6; // used to reduce points for matches further away the current letter
         var failed: i32 = 0;
-        var unpron_ignore: u32 = word_flags & defs.FLAG_UNPRON_TEST;
+        var unpron_ignore = word_flags.unpron_test;
         var match_type: u8 = 0;
         var letter_w: u21 = 0;
         var last_letter_w: u21 = 0;
@@ -1216,12 +1216,12 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                     },
                     defs.RULE_PRE_ATSTART => { // pre rule with implied 'start of word'
                         check_atstart = true;
-                        unpron_ignore = 0;
+                        unpron_ignore = false;
                         match_type = defs.RULE_PRE;
                     },
                     defs.RULE_PRE => {
                         match_type = defs.RULE_PRE;
-                        if ((word_flags & defs.FLAG_UNPRON_TEST) != 0) {
+                        if (word_flags.unpron_test) {
                             // checking the start of the word for unpronouncable character sequences, only
                             // consider rules which explicitly match the start of a word
                             failed = 1;
@@ -1301,7 +1301,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         defs.RULE_NOTVOWEL => {
-                            if (isLetter(tr, letter_w, 0) or (letter_w == ' ' and (word_flags & defs.FLAG_SUFFIX_VOWEL) != 0)) {
+                            if (isLetter(tr, letter_w, 0) or (letter_w == ' ' and word_flags.suffix_vowel)) {
                                 failed = 1;
                             } else {
                                 add_points = 20 - distance_right;
@@ -1337,7 +1337,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             if (command == defs.DOLLAR_UNPR) {
                                 match.end_type = defs.SUFX_UNPRON; // $unpron
                             } else if (command == defs.DOLLAR_NOPREFIX) { // $noprefix
-                                if ((word_flags & defs.FLAG_PREFIX_REMOVED) != 0) failed = 1 // a prefix has been removed
+                                if (word_flags.prefix_removed) failed = 1 // a prefix has been removed
                                 else add_points = 1;
                             } else if ((command & 0xf0) == 0x10) {
                                 // $w_alt
@@ -1350,7 +1350,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             }
                         },
                         '-' => {
-                            if (letter == '-' or (letter == ' ' and (word_flags & defs.FLAG_HYPHEN_AFTER) != 0))
+                            if (letter == '-' or (letter == ' ' and word_flags.hyphen_after))
                                 add_points = 22 - distance_right // one point more than match against space
                             else
                                 failed = 1;
@@ -1435,7 +1435,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             }
                         },
                         defs.RULE_NO_SUFFIX => {
-                            if ((word_flags & defs.FLAG_SUFFIX_REMOVED) != 0) {
+                            if (word_flags.suffix_removed) {
                                 failed = 1; // a suffix has been removed
                             } else {
                                 post_ptr -= 1;
@@ -1554,7 +1554,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         },
                         defs.RULE_CAPITAL => {
                             pre_ptr += 1;
-                            if ((word_flags & defs.FLAG_FIRST_UPPER) != 0) add_points = 1 else failed = 1;
+                            if (word_flags.first_upper) add_points = 1 else failed = 1;
                         },
                         '.' => {
                             // dot in pre- section, match on any dot before this point in the word
@@ -1568,7 +1568,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             if (p[0] == 0 or p[0] == ' ') failed = 1;
                         },
                         '-' => {
-                            if (letter == '-' or (letter == ' ' and (word_flags & defs.FLAG_HYPHEN) != 0))
+                            if (letter == '-' or (letter == ' ' and word_flags.hyphen))
                                 add_points = 22 - distance_right // one point more than match against space
                             else
                                 failed = 1;
@@ -1609,7 +1609,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
             if (failed == 0) match.points += add_points;
         }
 
-        if (failed == 2 and unpron_ignore == 0) {
+        if (failed == 2 and !unpron_ignore) {
             // do we also need to check for 'start of word' ?
             if (!check_atstart or (pre_ptr - 1)[0] == ' ') {
                 if (check_atstart) match.points += 4;
@@ -1651,7 +1651,7 @@ fn lookupwchar(list: []const u16, c: i32) i32 {
 
 /// Translate a word bounded by space characters.
 /// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
-pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
+pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: defs.WordFlags, dict_flags: ?*[2]u32) i32 {
     var any_alpha: i32 = 0;
     var digit_count: u32 = 0;
     var match1 = MatchRecord{};
@@ -1843,9 +1843,9 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
         }
 
         if (match1.points > 0) {
-            if ((word_flags & defs.FLAG_UNPRON_TEST) != 0) return match1.end_type | 1;
+            if (word_flags.unpron_test) return match1.end_type | 1;
 
-            if (match1.phonemes[0] == defs.phonSWITCH and (word_flags & defs.FLAG_DONT_SWITCH_TRANSLATOR) == 0) {
+            if (match1.phonemes[0] == defs.phonSWITCH and !word_flags.dont_switch_translator) {
                 // an instruction to switch language, return immediately so we can re-translate
                 cstr.copy(phonemes, cstr.span(match1.phonemes));
                 return 0;
@@ -1855,7 +1855,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phone
 
             if (match1.end_type != 0 and end_phonemes != null) {
                 // a standard ending has been found, re-translate the word without it
-                if ((match1.end_type & defs.SUFX_P) != 0 and (word_flags & defs.FLAG_NO_PREFIX) != 0) {
+                if ((match1.end_type & defs.SUFX_P) != 0 and word_flags.no_prefix) {
                     // ignore the match on a prefix
                 } else {
                     if ((match1.end_type & defs.SUFX_P) != 0 and (match1.end_type & 0x7f) == 0) {
@@ -1967,7 +1967,7 @@ pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
 
 fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]u32, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
     var condition_failed = false;
-    var wflags: u32 = 0;
+    var wflags: defs.WordFlags = .{};
 
     if (wtab) |w| wflags = w[0].flags;
 
@@ -2048,7 +2048,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
                     if (wtab_remaining > skipwords) {
                         var ix: usize = 0;
                         while (ix <= @as(usize, @intCast(skipwords)) and w[ix].length != 0) : (ix += 1) {
-                            if ((w[ix].flags & defs.FLAG_EMPHASIZED2) != 0) condition_failed = true;
+                            if (w[ix].flags.isEmphasized()) condition_failed = true;
                         }
                     }
                 }
@@ -2100,13 +2100,13 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
         }
 
         if ((dictionary_flags2 & defs.FLAG_CAPITAL) != 0) {
-            if ((wflags & defs.FLAG_FIRST_UPPER) == 0) continue;
+            if (!wflags.first_upper) continue;
         }
         if ((dictionary_flags2 & defs.FLAG_ALLCAPS) != 0) {
-            if ((wflags & defs.FLAG_ALL_UPPER) == 0) continue;
+            if (!wflags.all_upper) continue;
         }
         if ((dictionary_flags & defs.FLAG_NEEDS_DOT) != 0) {
-            if ((wflags & defs.FLAG_HAS_DOT) == 0) continue;
+            if (!wflags.has_dot) continue;
         }
 
         if ((dictionary_flags2 & defs.FLAG_ATEND) != 0 and lookup_symbol == 0) {
@@ -2116,7 +2116,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *[2]
             }
         }
 
-        if ((dictionary_flags2 & defs.FLAG_ATSTART) != 0 and (wflags & defs.FLAG_FIRST_WORD) == 0) {
+        if ((dictionary_flags2 & defs.FLAG_ATSTART) != 0 and !wflags.first_word) {
             // only use this pronunciation if it's the first word of a clause
             continue;
         }
