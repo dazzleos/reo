@@ -2,11 +2,11 @@
 """Compare the phoneme lists of the phonemes tool (after CalcPitches) with the
 `ph` lines of test/phlist/NNN.phl (dumped by the C reference after CalcLengths).
 usage: test/check_phl.py zig-out/bin/phonemes [max-diffs]
-Columns produced by CalcLengths (length, prepause, amp, std_length) are ignored."""
+Columns produced by CalcLengths (length, prepause, amp, std_length, env) are ignored."""
 import subprocess, sys, glob, os, collections
 
 COLS = "ix synthflags phcode stresslevel sourceix wordstress tone_ph length env type prepause amp newword pitch1 pitch2 std_length ph_code".split()
-IGNORE = {"length", "prepause", "amp", "std_length"}
+IGNORE = {"length", "prepause", "amp", "std_length", "env"}
 
 def parse(text):
     """-> list of clauses, each a list of int tuples (ph lines)"""
