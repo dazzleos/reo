@@ -161,12 +161,12 @@ pub fn isEmojiTag(c: u21) bool {
     return c >= 0xe0020 and c <= 0xe007f;
 }
 
-pub const AL_DONT_NAME = 0x01; // don't speak the alphabet name
-pub const AL_NOT_LETTERS = 0x02; // don't use the language for speaking letters
-pub const AL_WORDS = 0x04; // use the language to speak words
-pub const AL_NOT_CODE = 0x08; // don't speak the character code
-pub const AL_NO_SYMBOL = 0x10; // don't repeat "symbol" or "character"
-pub const AL_IDEOGRAPHS = 0x20; // split this alphabet into individual dictionary words
+pub const al_dont_name = 0x01; // don't speak the alphabet name
+pub const al_not_letters = 0x02; // don't use the language for speaking letters
+pub const al_words = 0x04; // use the language to speak words
+pub const al_not_code = 0x08; // don't speak the character code
+pub const al_no_symbol = 0x10; // don't repeat "symbol" or "character"
+pub const al_ideographs = 0x20; // split this alphabet into individual dictionary words
 
 pub const Alphabet = struct {
     name: [:0]const u8,
@@ -184,33 +184,33 @@ fn langCode(a: u8, b: u8) u32 {
 
 /// tr_languages.c alphabets[], in ascending unicode order
 pub const alphabets = [_]Alphabet{
-    .{ .name = "_el", .offset = 0x380, .range_min = 0x380, .range_max = 0x3ff, .language = langCode('e', 'l'), .flags = AL_DONT_NAME | AL_NOT_LETTERS | AL_WORDS },
+    .{ .name = "_el", .offset = 0x380, .range_min = 0x380, .range_max = 0x3ff, .language = langCode('e', 'l'), .flags = al_dont_name | al_not_letters | al_words },
     .{ .name = "_cyr", .offset = 0x420, .range_min = 0x400, .range_max = 0x52f, .language = 0, .flags = 0 },
-    .{ .name = "_hy", .offset = 0x530, .range_min = 0x530, .range_max = 0x58f, .language = langCode('h', 'y'), .flags = AL_WORDS },
+    .{ .name = "_hy", .offset = 0x530, .range_min = 0x530, .range_max = 0x58f, .language = langCode('h', 'y'), .flags = al_words },
     .{ .name = "_he", .offset = 0x590, .range_min = 0x590, .range_max = 0x5ff, .language = langCode('h', 'e'), .flags = 0 },
-    .{ .name = "_ar", .offset = 0x600, .range_min = 0x600, .range_max = 0x6ff, .language = langCode('a', 'r'), .flags = AL_WORDS },
+    .{ .name = "_ar", .offset = 0x600, .range_min = 0x600, .range_max = 0x6ff, .language = langCode('a', 'r'), .flags = al_words },
     .{ .name = "_syc", .offset = 0x700, .range_min = 0x700, .range_max = 0x74f, .language = 0, .flags = 0 },
-    .{ .name = "_hi", .offset = 0x900, .range_min = 0x900, .range_max = 0x97f, .language = langCode('h', 'i'), .flags = AL_WORDS },
-    .{ .name = "_bn", .offset = 0x980, .range_min = 0x980, .range_max = 0x9ff, .language = langCode('b', 'n'), .flags = AL_WORDS },
-    .{ .name = "_gur", .offset = 0xa00, .range_min = 0xa00, .range_max = 0xa7f, .language = langCode('p', 'a'), .flags = AL_WORDS },
-    .{ .name = "_gu", .offset = 0xa80, .range_min = 0xa80, .range_max = 0xaff, .language = langCode('g', 'u'), .flags = AL_WORDS },
+    .{ .name = "_hi", .offset = 0x900, .range_min = 0x900, .range_max = 0x97f, .language = langCode('h', 'i'), .flags = al_words },
+    .{ .name = "_bn", .offset = 0x980, .range_min = 0x980, .range_max = 0x9ff, .language = langCode('b', 'n'), .flags = al_words },
+    .{ .name = "_gur", .offset = 0xa00, .range_min = 0xa00, .range_max = 0xa7f, .language = langCode('p', 'a'), .flags = al_words },
+    .{ .name = "_gu", .offset = 0xa80, .range_min = 0xa80, .range_max = 0xaff, .language = langCode('g', 'u'), .flags = al_words },
     .{ .name = "_or", .offset = 0xb00, .range_min = 0xb00, .range_max = 0xb7f, .language = 0, .flags = 0 },
-    .{ .name = "_ta", .offset = 0xb80, .range_min = 0xb80, .range_max = 0xbff, .language = langCode('t', 'a'), .flags = AL_WORDS },
+    .{ .name = "_ta", .offset = 0xb80, .range_min = 0xb80, .range_max = 0xbff, .language = langCode('t', 'a'), .flags = al_words },
     .{ .name = "_te", .offset = 0xc00, .range_min = 0xc00, .range_max = 0xc7f, .language = langCode('t', 'e'), .flags = 0 },
-    .{ .name = "_kn", .offset = 0xc80, .range_min = 0xc80, .range_max = 0xcff, .language = langCode('k', 'n'), .flags = AL_WORDS },
-    .{ .name = "_ml", .offset = 0xd00, .range_min = 0xd00, .range_max = 0xd7f, .language = langCode('m', 'l'), .flags = AL_WORDS },
-    .{ .name = "_si", .offset = 0xd80, .range_min = 0xd80, .range_max = 0xdff, .language = langCode('s', 'i'), .flags = AL_WORDS },
+    .{ .name = "_kn", .offset = 0xc80, .range_min = 0xc80, .range_max = 0xcff, .language = langCode('k', 'n'), .flags = al_words },
+    .{ .name = "_ml", .offset = 0xd00, .range_min = 0xd00, .range_max = 0xd7f, .language = langCode('m', 'l'), .flags = al_words },
+    .{ .name = "_si", .offset = 0xd80, .range_min = 0xd80, .range_max = 0xdff, .language = langCode('s', 'i'), .flags = al_words },
     .{ .name = "_th", .offset = 0xe00, .range_min = 0xe00, .range_max = 0xe7f, .language = 0, .flags = 0 },
     .{ .name = "_lo", .offset = 0xe80, .range_min = 0xe80, .range_max = 0xeff, .language = 0, .flags = 0 },
     .{ .name = "_ti", .offset = 0xf00, .range_min = 0xf00, .range_max = 0xfff, .language = 0, .flags = 0 },
     .{ .name = "_my", .offset = 0x1000, .range_min = 0x1000, .range_max = 0x109f, .language = 0, .flags = 0 },
-    .{ .name = "_ka", .offset = 0x10a0, .range_min = 0x10a0, .range_max = 0x10ff, .language = langCode('k', 'a'), .flags = AL_WORDS },
-    .{ .name = "_ko", .offset = 0x1100, .range_min = 0x1100, .range_max = 0x11ff, .language = langCode('k', 'o'), .flags = AL_WORDS },
+    .{ .name = "_ka", .offset = 0x10a0, .range_min = 0x10a0, .range_max = 0x10ff, .language = langCode('k', 'a'), .flags = al_words },
+    .{ .name = "_ko", .offset = 0x1100, .range_min = 0x1100, .range_max = 0x11ff, .language = langCode('k', 'o'), .flags = al_words },
     .{ .name = "_eth", .offset = 0x1200, .range_min = 0x1200, .range_max = 0x139f, .language = 0, .flags = 0 },
-    .{ .name = "_braille", .offset = 0x2800, .range_min = 0x2800, .range_max = 0x28ff, .language = 0, .flags = AL_NO_SYMBOL },
-    .{ .name = "_ja", .offset = 0x3040, .range_min = 0x3040, .range_max = 0x30ff, .language = 0, .flags = AL_NOT_CODE },
-    .{ .name = "_zh", .offset = 0x3100, .range_min = 0x3100, .range_max = 0x9fff, .language = 0, .flags = AL_NOT_CODE | AL_IDEOGRAPHS },
-    .{ .name = "_ko", .offset = 0xa700, .range_min = 0xa700, .range_max = 0xd7ff, .language = langCode('k', 'o'), .flags = AL_NOT_CODE | AL_WORDS },
+    .{ .name = "_braille", .offset = 0x2800, .range_min = 0x2800, .range_max = 0x28ff, .language = 0, .flags = al_no_symbol },
+    .{ .name = "_ja", .offset = 0x3040, .range_min = 0x3040, .range_max = 0x30ff, .language = 0, .flags = al_not_code },
+    .{ .name = "_zh", .offset = 0x3100, .range_min = 0x3100, .range_max = 0x9fff, .language = 0, .flags = al_not_code | al_ideographs },
+    .{ .name = "_ko", .offset = 0xa700, .range_min = 0xa700, .range_max = 0xd7ff, .language = langCode('k', 'o'), .flags = al_not_code | al_words },
     .{ .name = "_shaw", .offset = 0x10450, .range_min = 0x10450, .range_max = 0x1047f, .language = langCode('e', 'n'), .flags = 0 },
 };
 

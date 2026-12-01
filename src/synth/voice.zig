@@ -2,7 +2,7 @@
 const types = @import("types.zig");
 
 const Voice = types.Voice;
-const N_TONE_ADJUST = types.N_TONE_ADJUST;
+const max_tone_adjust = types.max_tone_adjust;
 
 /// The en-us voice: eSpeak NG's defaults with its formant heights and
 /// widths, breath widths and consonant amplitude.
@@ -22,19 +22,19 @@ pub const en_us_phonemes = "en-us";
 
 /// The amplitude of each 8 Hz band of the voice, by straight lines between
 /// (frequency, amplitude) points; a frequency of -1 ends the points.
-fn toneAdjust(points_in: [12]i32) [N_TONE_ADJUST]u8 {
+fn toneAdjust(points_in: [12]i32) [max_tone_adjust]u8 {
     @setEvalBranchQuota(20000);
     var points = points_in;
-    var table: [N_TONE_ADJUST]u8 = @splat(0);
+    var table: [max_tone_adjust]u8 = @splat(0);
     var freq1: i32 = 0;
     var height1 = points[1];
     var pt: usize = 0;
     while (pt < 12) : (pt += 2) {
         if (points[pt] == -1) {
-            points[pt] = N_TONE_ADJUST * 8;
+            points[pt] = max_tone_adjust * 8;
             if (pt > 0) points[pt + 1] = points[pt - 1];
         }
-        const freq2 = @min(@divTrunc(points[pt], 8), N_TONE_ADJUST); // 8 Hz steps
+        const freq2 = @min(@divTrunc(points[pt], 8), max_tone_adjust); // 8 Hz steps
         const height2 = points[pt + 1];
         if (freq1 >= 0 and freq2 > freq1) {
             var ix = freq1;

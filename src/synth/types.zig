@@ -10,27 +10,27 @@ pub const text_types = @import("../text/types.zig");
 pub const Phoneme = text_types.Phoneme;
 pub const PhonemeDef = phoneme_table.PhonemeDef;
 
-pub const STEPSIZE = 64; // 2.9mS at 22 kHz sample rate
-pub const N_SEQ_FRAMES = 25;
-pub const N_WCMDQ = 170;
-pub const MIN_WCMDQ = 25;
-pub const N_ECHO_BUF = 5500;
-pub const ENV_LEN = 128;
-pub const N_PEAKS = 9;
-pub const N_PHONEME_LIST = text_types.N_PHONEME_LIST;
-pub const N_TONE_ADJUST = 1000;
+pub const step_size = 64; // 2.9mS at 22 kHz sample rate
+pub const max_seq_frames = 25;
+pub const max_wcmdq = 170;
+pub const min_wcmdq = 25;
+pub const max_echo_buf = 5500;
+pub const env_len = 128;
+pub const max_peaks = 9;
+pub const max_phoneme_list = text_types.max_phoneme_list;
+pub const max_tone_adjust = 1000;
 
 // flags set for frames within a spectrum sequence
-pub const FRFLAG_KLATT: u16 = 0x01;
-pub const FRFLAG_VOWEL_CENTRE: u16 = 0x02;
-pub const FRFLAG_LEN_MOD: u16 = 0x04;
-pub const FRFLAG_BREAK_LF: u16 = 0x08;
-pub const FRFLAG_BREAK: u16 = 0x10;
-pub const FRFLAG_FORMANT_RATE: u16 = 0x20;
-pub const FRFLAG_MODULATE: u16 = 0x40;
-pub const FRFLAG_DEFER_WAV: u16 = 0x80;
-pub const FRFLAG_LEN_MOD2: u16 = 0x4000;
-pub const FRFLAG_COPIED: u16 = 0x8000;
+pub const frflag_klatt: u16 = 0x01;
+pub const frflag_vowel_centre: u16 = 0x02;
+pub const frflag_len_mod: u16 = 0x04;
+pub const frflag_break_lf: u16 = 0x08;
+pub const frflag_break: u16 = 0x10;
+pub const frflag_formant_rate: u16 = 0x20;
+pub const frflag_modulate: u16 = 0x40;
+pub const frflag_defer_wav: u16 = 0x80;
+pub const frflag_len_mod2: u16 = 0x4000;
+pub const frflag_copied: u16 = 0x8000;
 
 /// A command passed from synthesize to wavegen through the queue.
 pub const Command = union(enum) {
@@ -97,20 +97,20 @@ pub const Marker = struct { type: i32, char_posn: i32, length: i32, value: i32 }
 pub const Embedded = struct { cmd: i32, value: i32 };
 
 // embedded command numbers
-pub const EMBED_P = 1; // pitch
-pub const EMBED_S = 2; // speed (used in setlengths)
-pub const EMBED_A = 3; // amplitude/volume
-pub const EMBED_R = 4; // pitch range/expression
-pub const EMBED_H = 5; // echo/reverberation
-pub const EMBED_T = 6; // different tone for announcing punctuation (not used)
-pub const EMBED_I = 7; // sound icon
-pub const EMBED_S2 = 8; // speed (used in synthesize)
-pub const EMBED_Y = 9; // say-as commands
-pub const EMBED_M = 10; // mark name
-pub const EMBED_U = 11; // audio uri
-pub const EMBED_B = 12; // break
-pub const EMBED_F = 13; // emphasis
-pub const N_EMBEDDED_VALUES = 15;
+pub const embed_p = 1; // pitch
+pub const embed_s = 2; // speed (used in setlengths)
+pub const embed_a = 3; // amplitude/volume
+pub const embed_r = 4; // pitch range/expression
+pub const embed_h = 5; // echo/reverberation
+pub const embed_t = 6; // different tone for announcing punctuation (not used)
+pub const embed_i = 7; // sound icon
+pub const embed_s2 = 8; // speed (used in synthesize)
+pub const embed_y = 9; // say-as commands
+pub const embed_m = 10; // mark name
+pub const embed_u = 11; // audio uri
+pub const embed_b = 12; // break
+pub const embed_f = 13; // emphasis
+pub const max_embedded_values = 15;
 
 // espeak_EVENT_TYPE (only the values used for queue markers)
 pub const espeakEVENT_WORD = 1;
@@ -188,15 +188,15 @@ pub const Voice = struct {
     consonant_ampv: i32 = 100,
     samplerate: i32 = 22050,
     klattv: [8]i32 = @splat(0),
-    freq: [N_PEAKS]i32 = @splat(256),
-    height: [N_PEAKS]i32 = @splat(256),
-    width: [N_PEAKS]i32 = @splat(256),
-    freqadd: [N_PEAKS]i32 = @splat(0),
-    freq2: [N_PEAKS]i32 = @splat(256), // copy of freq[], before the pitch adjustment
-    height2: [N_PEAKS]i32 = @splat(256),
-    breath: [N_PEAKS]i32 = @splat(0),
-    breathw: [N_PEAKS]i32 = @splat(0),
-    tone_adjust: [N_TONE_ADJUST]u8 = @splat(170),
+    freq: [max_peaks]i32 = @splat(256),
+    height: [max_peaks]i32 = @splat(256),
+    width: [max_peaks]i32 = @splat(256),
+    freqadd: [max_peaks]i32 = @splat(0),
+    freq2: [max_peaks]i32 = @splat(256), // copy of freq[], before the pitch adjustment
+    height2: [max_peaks]i32 = @splat(256),
+    breath: [max_peaks]i32 = @splat(0),
+    breathw: [max_peaks]i32 = @splat(0),
+    tone_adjust: [max_tone_adjust]u8 = @splat(170),
 };
 
 // ---- shared state ----
@@ -207,7 +207,7 @@ pub var samplerate: i32 = 22050;
 /// translator->langopts.param[] (LOPT_* order)
 pub var lang_param: [18]i32 = @splat(0);
 pub var speed: SpeedFactors = .{};
-pub var embedded_value: [N_EMBEDDED_VALUES]i32 = @splat(0);
+pub var embedded_value: [max_embedded_values]i32 = @splat(0);
 pub var embedded_list: [64]u32 = @splat(0);
 /// formant_rate[] adjusted for the sample rate (voices.c)
 pub var formant_rate: [9]i32 = .{ 240, 170, 170, 170, 170, 170, 170, 170, 170 };
@@ -216,11 +216,11 @@ pub var formant_rate: [9]i32 = .{ 240, 170, 170, 170, 170, 170, 170, 170, 170 };
 
 // ---- spectrum frames decoded from phondata ----
 
-const MAX_ROM_FRAMES = 4096;
+const max_rom_frames = 4096;
 /// State carried from one call to the next.
 const State = struct {
-    rom_pool: [MAX_ROM_FRAMES]Frame = @splat(.{}),
-    rom_off: [MAX_ROM_FRAMES]u32 = undefined,
+    rom_pool: [max_rom_frames]Frame = @splat(.{}),
+    rom_off: [max_rom_frames]u32 = undefined,
     n_rom: usize = 0,
 };
 
@@ -232,7 +232,7 @@ pub fn romFrame(off: usize) *Frame {
     for (0..g.n_rom) |i| {
         if (g.rom_off[i] == off) return &g.rom_pool[i];
     }
-    std.debug.assert(g.n_rom < MAX_ROM_FRAMES);
+    std.debug.assert(g.n_rom < max_rom_frames);
     const b = phoneme_table.phondata;
     const fr = &g.rom_pool[g.n_rom];
     g.rom_off[g.n_rom] = @intCast(off);

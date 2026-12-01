@@ -13,9 +13,9 @@ pub const phondata: []const u8 = @embedFile("phondata");
 
 pub const version_phdata: u32 = 0x014801;
 
-pub const N_PHONEME_TABS = 150;
-pub const N_PHONEME_TAB = 256;
-pub const N_PHONEME_TAB_NAME = 32;
+pub const max_phoneme_tabs = 150;
+pub const max_phoneme_tab = 256;
+pub const max_phoneme_tab_name = 32;
 
 /// The kind of sound a phoneme is.
 pub const PhonemeType = enum(u8) {
@@ -47,24 +47,24 @@ pub const PhonemeDef = struct {
     length_mod: u8,
 };
 
-const PHONEME_TAB_SIZE = 16;
-const MAX_PHONEMES_TOTAL = 8192;
+const phoneme_tab_size = 16;
+const max_phonemes_total = 8192;
 
 pub const PhonemeTable = struct {
     n_phonemes: u8 = 0,
     includes: u8 = 0,
-    name: [N_PHONEME_TAB_NAME]u8 = @splat(0),
+    name: [max_phoneme_tab_name]u8 = @splat(0),
     first: u32 = 0, // index into phoneme_storage
 };
 
-var storage: [MAX_PHONEMES_TOTAL]PhonemeDef = undefined;
-pub var phoneme_tab_list: [N_PHONEME_TABS]PhonemeTable = @splat(.{});
+var storage: [max_phonemes_total]PhonemeDef = undefined;
+pub var phoneme_tab_list: [max_phoneme_tabs]PhonemeTable = @splat(.{});
 pub var n_phoneme_tables: usize = 0;
 pub var samplerate_phdata: u32 = 0;
 var loaded = false;
 
 /// The current phoneme table (phoneme_tab[] in C): indexed by phoneme code.
-pub var phoneme_tab: [N_PHONEME_TAB]?*const PhonemeDef = @splat(null);
+pub var phoneme_tab: [max_phoneme_tab]?*const PhonemeDef = @splat(null);
 pub var n_phoneme_tab: usize = 0;
 var current_phoneme_table: i32 = -1;
 pub var phoneme_tab_number: usize = 0;
@@ -96,11 +96,11 @@ pub fn init() void {
         phoneme_tab_list[ix].n_phonemes = phontab_bytes[p];
         phoneme_tab_list[ix].includes = phontab_bytes[p + 1];
         p += 4;
-        @memcpy(&phoneme_tab_list[ix].name, phontab_bytes[p..][0..N_PHONEME_TAB_NAME]);
-        p += N_PHONEME_TAB_NAME;
+        @memcpy(&phoneme_tab_list[ix].name, phontab_bytes[p..][0..max_phoneme_tab_name]);
+        p += max_phoneme_tab_name;
         phoneme_tab_list[ix].first = @intCast(total);
         for (0..n) |k| {
-            const q = p + k * PHONEME_TAB_SIZE;
+            const q = p + k * phoneme_tab_size;
             storage[total + k] = .{
                 .mnemonic = rd32(phontab_bytes, q),
                 .phflags = rd32(phontab_bytes, q + 4),
@@ -114,7 +114,7 @@ pub fn init() void {
             };
         }
         total += n;
-        p += n * PHONEME_TAB_SIZE;
+        p += n * phoneme_tab_size;
     }
 }
 
@@ -191,5 +191,5 @@ pub fn lookupPhonemeString(string: []const u8) u8 {
 test "en-us phoneme table loads" {
     const ix = selectPhonemeTableName("en-us") orelse return error.NoTable;
     try std.testing.expect(ix < n_phoneme_tables);
-    try std.testing.expect(phoneme_tab[9] != null); // phonPAUSE
+    try std.testing.expect(phoneme_tab[9] != null); // phon_pause
 }

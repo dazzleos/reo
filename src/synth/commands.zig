@@ -18,9 +18,9 @@ const PhonemeData = program.PhonemeData;
 
 const wcmdq = &generator.wcmdq;
 
-const RMS_GLOTTAL1 = 35; // vowel before glottal stop
-const RMS_START = 28;
-const VOWEL_FRONT_LENGTH = 50;
+const rms_glottal1 = 35; // vowel before glottal stop
+const rms_start = 28;
+const vowel_front_length = 50;
 
 /// State carried from one call to the next.
 const State = struct {
@@ -43,7 +43,7 @@ const State = struct {
     embedded_ix: usize = 0,
     word_count: i32 = 0,
     worddata: program.WordPhonemeData = .{},
-    frame_pool: [types.N_WCMDQ]Frame = @splat(.{}),
+    frame_pool: [types.max_wcmdq]Frame = @splat(.{}),
     frame_pool_ix: usize = 0,
     frames_buf: [64]FrameRef = @splat(.{}),
 };
@@ -224,7 +224,7 @@ fn doSample2(index_in: i32, which: i32, std_length_in: i32, control: i32, length
 
     var length = @divTrunc(std_length * types.speed.wav_factor, 256);
 
-    if ((control & program.pd_DONTLENGTHEN) != 0) {
+    if ((control & program.pd_dontlengthen) != 0) {
         // this option is used for Stops, with short noise bursts.
         // Don't change their length much.
         if (length > std_length) {
@@ -304,17 +304,17 @@ pub fn doSample3(phdata: *const PhonemeData, length_mod: i32, amp: i32) i32 {
         // just get the length, don't produce sound
         amp2 = amp;
     } else {
-        amp2 = phdata.sound_param[program.pd_WAV];
+        amp2 = phdata.sound_param[program.pd_wav];
         if (amp2 == 0) amp2 = 100;
         amp2 = @divTrunc(amp2 * 32, 100);
     }
 
     g.seq_len_adjust = 0;
 
-    if (phdata.sound_addr[program.pd_WAV] == 0) {
+    if (phdata.sound_addr[program.pd_wav] == 0) {
         len = 0;
     } else {
-        len = doSample2(phdata.sound_addr[program.pd_WAV], 2, phdata.pd_param[program.pd_LENGTHMOD] * 2, phdata.pd_control, length_mod, amp2);
+        len = doSample2(phdata.sound_addr[program.pd_wav], 2, phdata.pd_param[program.pd_lengthmod] * 2, phdata.pd_control, length_mod, amp2);
     }
     g.last_frame = null;
     return len;
@@ -326,7 +326,7 @@ fn allocFrame() *Frame {
     // Allocate a temporary spectrum frame for the wavegen queue. Use a pool which is big
     // enough to use a round-robin without checks.
     g.frame_pool_ix += 1;
-    if (g.frame_pool_ix >= types.N_WCMDQ) g.frame_pool_ix = 0;
+    if (g.frame_pool_ix >= types.max_wcmdq) g.frame_pool_ix = 0;
     return &g.frame_pool[g.frame_pool_ix];
 }
 
@@ -378,7 +378,7 @@ fn formantsReduceHf(fr: *Frame, level: i32) void {
 
 fn copyFrame(frame1: *Frame, copy: bool) *Frame {
     // create a copy of the specified frame in temporary buffer
-    if (!copy and (frame1.frflags & types.FRFLAG_COPIED) != 0) {
+    if (!copy and (frame1.frflags & types.frflag_copied) != 0) {
         // this frame has already been copied in temporary rw memory
         return frame1;
     }
@@ -386,7 +386,7 @@ fn copyFrame(frame1: *Frame, copy: bool) *Frame {
     const frame2 = allocFrame();
     frame2.* = frame1.*;
     frame2.length = 0;
-    frame2.frflags |= types.FRFLAG_COPIED;
+    frame2.frflags |= types.frflag_copied;
     return frame2;
 }
 
@@ -451,7 +451,7 @@ const vcolouring = [2][5]i32{
 };
 
 pub fn formantTransition2(seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u32, other_ph: ?*const PhonemeDef, which: i32) i32 {
-    const N_VCOLOUR = 2;
+    const max_vcolour = 2;
     var fr: ?*Frame = null;
 
     if (n_frames.* < 2) return 0;
@@ -476,10 +476,10 @@ pub fn formantTransition2(seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u
         // entry to vowel
         fr = copyFrame(seq[0].frame.?, false);
         seq[0].frame = fr;
-        seq[0].length = VOWEL_FRONT_LENGTH;
+        seq[0].length = vowel_front_length;
         if (len > 0) seq[0].length = types.s16(len);
-        seq[0].frflags |= types.FRFLAG_LEN_MOD2; // reduce length modification
-        fr.?.frflags |= types.FRFLAG_LEN_MOD2;
+        seq[0].frflags |= types.frflag_len_mod2; // reduce length modification
+        fr.?.frflags |= types.frflag_len_mod2;
 
         const next_rms: i32 = seq[1].frame.?.rms;
 
@@ -496,7 +496,7 @@ pub fn formantTransition2(seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u
             if ((flags & 8) != 0) {
                 setFrameRms(fr.?, @divTrunc(next_rms * 24, 32));
             } else {
-                setFrameRms(fr.?, RMS_START);
+                setFrameRms(fr.?, rms_start);
             }
         }
 
@@ -510,7 +510,7 @@ pub fn formantTransition2(seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u
                 const ix: usize = @intCast(n_frames.* - 1);
                 fr = copyFrame(seq[ix].frame.?, false);
                 seq[ix].frame = fr;
-                rms = RMS_GLOTTAL1;
+                rms = rms_glottal1;
 
                 // degree of glottal-stop effect depends on closeness of vowel (indicated by f1 freq)
                 g.modn_flags = 0x400 + (vowelCloseness(fr.?) << 8);
@@ -526,7 +526,7 @@ pub fn formantTransition2(seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u
 
             setFrameRms(fr.?, rms);
 
-            if (vcolour > 0 and vcolour <= N_VCOLOUR) {
+            if (vcolour > 0 and vcolour <= max_vcolour) {
                 for (0..@as(usize, @intCast(n_frames.*))) |ix| {
                     fr = copyFrame(seq[ix].frame.?, false);
                     seq[ix].frame = fr;
@@ -541,8 +541,8 @@ pub fn formantTransition2(seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u
     }
 
     if (fr) |f| {
-        if ((flags & 4) != 0) f.frflags |= types.FRFLAG_FORMANT_RATE;
-        if ((flags & 2) != 0) f.frflags |= types.FRFLAG_BREAK; // don't merge with next frame
+        if ((flags & 4) != 0) f.frflags |= types.frflag_formant_rate;
+        if ((flags & 2) != 0) f.frflags |= types.frflag_break; // don't merge with next frame
     }
 
     if ((flags & 0x40) != 0) doPause(20, 0); // add a short pause after the consonant
@@ -570,7 +570,7 @@ fn smoothSpect() void {
     var frame: *Frame = frame_centre;
     frame2 = frame_centre;
     while (true) {
-        if (ix < 0) ix = types.N_WCMDQ - 1;
+        if (ix < 0) ix = types.max_wcmdq - 1;
         const cmd = at(ix);
         if (cmd.* == .pause or cmd.* == .wave) break;
 
@@ -588,13 +588,13 @@ fn smoothSpect() void {
             frame2 = frame;
             modified = false;
 
-            if ((frame.frflags & types.FRFLAG_BREAK) != 0) break;
+            if ((frame.frflags & types.frflag_break) != 0) break;
 
-            if ((frame.frflags & types.FRFLAG_FORMANT_RATE) != 0)
+            if ((frame.frflags & types.frflag_formant_rate) != 0)
                 len = @divTrunc(len * 12, 10); // allow slightly greater rate of change for this frame (was 12/10)
 
             for (0..6) |pk| {
-                if ((frame.frflags & types.FRFLAG_BREAK_LF) != 0 and pk < 3) continue;
+                if ((frame.frflags & types.frflag_break_lf) != 0 and pk < 3) continue;
 
                 const f1: i32 = frame1.ffreq[pk];
                 const f2: i32 = frame.ffreq[pk];
@@ -660,9 +660,9 @@ fn smoothSpect() void {
             frame2 = fr;
             modified = false;
 
-            if ((frame1.frflags & types.FRFLAG_BREAK) != 0) break;
+            if ((frame1.frflags & types.frflag_break) != 0) break;
 
-            if ((frame1.frflags & types.FRFLAG_FORMANT_RATE) != 0)
+            if ((frame1.frflags & types.frflag_formant_rate) != 0)
                 len = @divTrunc(len * 6, 5); // allow slightly greater rate of change for this frame
 
             for (0..6) |pk| {
@@ -699,7 +699,7 @@ fn smoothSpect() void {
         }
 
         ix += 1;
-        if (ix >= types.N_WCMDQ) ix = 0;
+        if (ix >= types.max_wcmdq) ix = 0;
         if (ix == g.syllable_end) break;
     }
 
@@ -718,18 +718,18 @@ fn lookupSpect(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams,
     const base: usize = @intCast(fmt_params.fmt_addr);
 
     var nf: i32 = pd[base + 2];
-    if (nf >= types.N_SEQ_FRAMES) nf = types.N_SEQ_FRAMES - 1;
+    if (nf >= types.max_seq_frames) nf = types.max_seq_frames - 1;
 
     g.seq_len_adjust = fmt_params.fmt2_lenadj + fmt_params.fmt_length;
     var seq_break: usize = 0;
 
-    const stride: usize = if ((phoneme_table.rd16(pd, base + 4) & types.FRFLAG_KLATT) != 0) 64 else 44;
+    const stride: usize = if ((phoneme_table.rd16(pd, base + 4) & types.frflag_klatt) != 0) 64 else 44;
     for (0..@as(usize, @intCast(nf))) |ix| {
         const fr = types.romFrame(base + 4 + ix * stride);
         g.frames_buf[ix].frame = fr;
         g.frames_buf[ix].frflags = fr.frflags;
         g.frames_buf[ix].length = fr.length;
-        if ((fr.frflags & types.FRFLAG_VOWEL_CENTRE) != 0) seq_break = ix;
+        if ((fr.frflags & types.frflag_vowel_centre) != 0) seq_break = ix;
     }
 
     var frames: [*]FrameRef = @ptrCast(&g.frames_buf[0]);
@@ -757,7 +757,7 @@ fn lookupSpect(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams,
         // add these spectra to the main sequence
         const base2: usize = @intCast(fmt_params.fmt2_addr);
         const n2: usize = pd[base2 + 2];
-        const stride2: usize = if ((phoneme_table.rd16(pd, base2 + 4) & types.FRFLAG_KLATT) != 0) 64 else 44;
+        const stride2: usize = if ((phoneme_table.rd16(pd, base2 + 4) & types.frflag_klatt) != 0) 64 else 44;
 
         // first frame of the addition just sets the length of the last frame of the main seq
         nf -= 1;
@@ -780,8 +780,8 @@ fn lookupSpect(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams,
             // less the front part of the vowel and any added suffix
             var length_std = fmt_params.std_length + g.seq_len_adjust - 45;
             if (length_std < 10) length_std = 10;
-            if ((plist.synthflags & defs.SFLAG_LENGTHEN) != 0)
-                length_std += @as(i32, phoneme_table.phoneme_tab[defs.phonLENGTHEN].?.std_length) * 2; // phoneme was followed by an extra : symbol
+            if ((plist.synthflags & defs.sflag_lengthen) != 0)
+                length_std += @as(i32, phoneme_table.phoneme_tab[defs.phon_lengthen].?.std_length) * 2; // phoneme was followed by an extra : symbol
 
             // can adjust vowel length for stressed syllables here
             length_factor = @divTrunc(length_std * 256, length1);
@@ -826,7 +826,7 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
     var n_frames: i32 = 0;
     var total_len: i32 = 0;
     var stop_wave = false;
-    var frame_lengths: [types.N_SEQ_FRAMES + 40]i32 = @splat(0);
+    var frame_lengths: [types.max_seq_frames + 40]i32 = @splat(0);
     const plist = &list[ix];
 
     if (fmt_params.fmt_addr == 0) return 0;
@@ -836,8 +836,8 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
 
     var length_min = @divTrunc(types.samplerate, 70); // greater than one cycle at low pitch (Hz)
     if (which == 2) {
-        const thr = types.lang_param[defs.LOPT_LONG_VOWEL_THRESHOLD];
-        if (thr > 0 and (this_ph.std_length >= thr or (plist.synthflags & defs.SFLAG_LENGTHEN) != 0 or (this_ph.phflags & defs.phLONG) != 0))
+        const thr = types.lang_param[defs.lopt_long_vowel_threshold];
+        if (thr > 0 and (this_ph.std_length >= thr or (plist.synthflags & defs.sflag_lengthen) != 0 or (this_ph.phflags & defs.ph_long) != 0))
             length_min *= 2; // ensure long vowels are longer
     }
 
@@ -845,7 +845,7 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
         // limit the shortening of sonorants before shortened (eg. unstressed vowels)
         const pt = list[ix - 1].type;
         if (this_ph.type == .liquid or pt == .liquid or pt == .nasal) {
-            const len = types.lang_param[defs.LOPT_SONORANT_MIN];
+            const len = types.lang_param[defs.lopt_sonorant_min];
             if (length_mod < len) length_mod = len;
         }
     }
@@ -869,11 +869,11 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
     }
 
     if (g.last_frame) |lf| {
-        if ((lf.length < 2 or (lf.frflags & types.FRFLAG_VOWEL_CENTRE) != 0) and (lf.frflags & types.FRFLAG_BREAK) == 0) {
+        if ((lf.length < 2 or (lf.frflags & types.frflag_vowel_centre) != 0) and (lf.frflags & types.frflag_break) == 0) {
             // last frame of previous sequence was zero-length, replace with first of this sequence
             setLastFrame(frame1);
 
-            if ((lf.frflags & types.FRFLAG_BREAK_LF) != 0) {
+            if ((lf.frflags & types.frflag_break_lf) != 0) {
                 // but flag indicates keep HF peaks in last segment
                 const fr = copyFrame(frame1, true);
                 for (3..8) |k| {
@@ -898,9 +898,9 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
     while (frameix < nfu) : (frameix += 1) {
         var length_factor = length_mod;
         const pf = frames[frameix - 1].frflags;
-        if ((pf & types.FRFLAG_LEN_MOD) != 0) // reduce effect of length mod
+        if ((pf & types.frflag_len_mod) != 0) // reduce effect of length mod
             length_factor = @divTrunc(length_mod * (256 - types.speed.lenmod_factor) + 256 * types.speed.lenmod_factor, 256)
-        else if ((pf & types.FRFLAG_LEN_MOD2) != 0) // reduce effect of length mod, used for the start of a vowel
+        else if ((pf & types.frflag_len_mod2) != 0) // reduce effect of length mod, used for the start of a vowel
             length_factor = @divTrunc(length_mod * (256 - types.speed.lenmod2_factor) + 256 * types.speed.lenmod2_factor, 256);
 
         const frame_length: i32 = frames[frameix - 1].length;
@@ -921,7 +921,7 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
     while (frameix < nfu) : (frameix += 1) {
         const frame2: *Frame = frames[frameix].frame.?;
 
-        if (fmt_params.wav_addr != 0 and (frame1.frflags & types.FRFLAG_DEFER_WAV) == 0) {
+        if (fmt_params.wav_addr != 0 and (frame1.frflags & types.frflag_defer_wav) == 0) {
             // there is a wave file to play along with this synthesis
             g.seq_len_adjust = 0;
 
@@ -938,7 +938,7 @@ pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams
         }
 
         if (modulation >= 0) {
-            if ((frame1.frflags & types.FRFLAG_MODULATE) != 0) modulation = 6;
+            if ((frame1.frflags & types.frflag_modulate) != 0) modulation = 6;
             if (frameix == nfu - 1 and (g.modn_flags & 0xf00) != 0)
                 modulation |= g.modn_flags; // before or after a glottal stop
         }
@@ -999,8 +999,8 @@ pub fn doEmbedded(embix: *usize, sourceix: i32) void {
         embix.* += 1;
 
         switch (command & 0x1f) {
-            types.EMBED_M => doMarker(types.espeakEVENT_MARK, (sourceix & 0x7ff), 0, value),
-            types.EMBED_U => doMarker(types.espeakEVENT_PLAY, 0, 0, value),
+            types.embed_m => doMarker(types.espeakEVENT_MARK, (sourceix & 0x7ff), 0, value),
+            types.embed_u => doMarker(types.espeakEVENT_PLAY, 0, 0, value),
             else => @panic("embedded command not supported by the back end"),
         }
         if ((word & 0x80) != 0) break;
@@ -1036,10 +1036,10 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
 
     const env = intonation.envelope_data;
 
-    while (g.ix < n_ph.* and g.ix < types.N_PHONEME_LIST - 2) {
+    while (g.ix < n_ph.* and g.ix < types.max_phoneme_list - 2) {
         const ix = g.ix;
         const p = &list[ix];
-        const free_min: i32 = if (p.type == .pause) 10 else if (p.type != .vowel) 15 else types.MIN_WCMDQ;
+        const free_min: i32 = if (p.type == .pause) 10 else if (p.type != .vowel) 15 else types.min_wcmdq;
 
         if (generator.wcmdqFree() <= free_min) return 1; // wait
 
@@ -1047,20 +1047,20 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
         const next = &list[ix + 1];
         const next2 = &list[ix + 2];
 
-        if ((p.synthflags & defs.SFLAG_EMBEDDED) != 0)
+        if ((p.synthflags & defs.sflag_embedded) != 0)
             doEmbedded(&g.embedded_ix, p.sourceix);
 
         if (p.newword != 0) {
-            if ((p.type == .vowel and (types.lang_param[defs.LOPT_WORD_MERGE] & 1) != 0) or
-                (p.ph.?.phflags & defs.phNOPAUSE) != 0)
+            if ((p.type == .vowel and (types.lang_param[defs.lopt_word_merge] & 1) != 0) or
+                (p.ph.?.phflags & defs.ph_nopause) != 0)
             {} else g.last_frame = null;
 
             const sourceix: i32 = p.sourceix & 0x7ff;
 
-            if ((p.newword & defs.PHLIST_START_OF_SENTENCE) != 0)
+            if ((p.newword & defs.phlist_start_of_sentence) != 0)
                 doMarker(types.espeakEVENT_SENTENCE, sourceix, 0, 0); // start of sentence
 
-            if ((p.newword & defs.PHLIST_START_OF_WORD) != 0) {
+            if ((p.newword & defs.phlist_start_of_word) != 0) {
                 doMarker(types.espeakEVENT_WORD, sourceix, p.sourceix >> 11, g.word_count);
                 g.word_count += 1;
             }
@@ -1068,7 +1068,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
 
         endAmplitude();
 
-        if (p.prepause > 0 and (p.ph.?.phflags & defs.phPREVOICE) == 0)
+        if (p.prepause > 0 and (p.ph.?.phflags & defs.ph_prevoice) == 0)
             doPause(p.prepause, 1);
 
         switch (p.type) {
@@ -1084,14 +1084,14 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 } else if (next.newword == 0) {
                     if (next.type == .liquid) released = true;
                 }
-                if (!released) p.synthflags |= defs.SFLAG_NEXT_PAUSE;
+                if (!released) p.synthflags |= defs.sflag_next_pause;
 
-                if ((ph.phflags & defs.phPREVOICE) != 0) {
+                if ((ph.phflags & defs.ph_prevoice) != 0) {
                     // a period of voicing before the release
                     fmtp = .{};
                     program.interpretPhoneme(null, 0x01, list, ix, &phdata, &g.worddata);
-                    fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
-                    fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
+                    fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
+                    fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
 
                     if (g.last_pitch_cmd < 0) {
                         doAmplitude(next.amp, null);
@@ -1102,20 +1102,20 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 }
 
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
-                phdata.pd_control |= program.pd_DONTLENGTHEN;
+                phdata.pd_control |= program.pd_dontlengthen;
                 _ = doSample3(&phdata, 0, 0);
             },
             .fricative => {
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
 
-                if ((p.synthflags & defs.SFLAG_LENGTHEN) != 0)
+                if ((p.synthflags & defs.sflag_lengthen) != 0)
                     _ = doSample3(&phdata, @intCast(p.length), 0); // play it twice for [s:] etc.
                 _ = doSample3(&phdata, @intCast(p.length), 0);
             },
             .vstop => {
                 const ph = p.ph.?;
                 fmtp = .{};
-                fmtp.fmt_control = program.pd_DONTLENGTHEN;
+                fmtp.fmt_control = program.pd_dontlengthen;
 
                 var pre_voiced = false;
                 if (next.type == .vowel) {
@@ -1133,31 +1133,31 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     }
                 }
 
-                if (prev.type == .vowel or (ph.phflags & defs.phPREVOICE) != 0) {
+                if (prev.type == .vowel or (ph.phflags & defs.ph_prevoice) != 0) {
                     // a period of voicing before the release
                     program.interpretPhoneme(null, 0x01, list, ix, &phdata, &g.worddata);
-                    fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
-                    fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
+                    fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
+                    fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
 
                     _ = doSpect2(ph, 0, &fmtp, list, ix, 0);
-                    if ((p.synthflags & defs.SFLAG_LENGTHEN) != 0) {
+                    if ((p.synthflags & defs.sflag_lengthen) != 0) {
                         doPause(25, 1);
                         _ = doSpect2(ph, 0, &fmtp, list, ix, 0);
                     }
                 } else {
-                    if ((p.synthflags & defs.SFLAG_LENGTHEN) != 0)
+                    if ((p.synthflags & defs.sflag_lengthen) != 0)
                         doPause(50, 0);
                 }
 
                 if (pre_voiced) {
                     // followed by a vowel, or liquid + vowel
                     startSyllable();
-                } else p.synthflags |= defs.SFLAG_NEXT_PAUSE;
+                } else p.synthflags |= defs.sflag_next_pause;
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
-                fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
-                fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
-                fmtp.wav_addr = phdata.sound_addr[program.pd_ADDWAV];
-                fmtp.wav_amp = phdata.sound_param[program.pd_ADDWAV];
+                fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
+                fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
+                fmtp.wav_addr = phdata.sound_addr[program.pd_addwav];
+                fmtp.wav_amp = phdata.sound_param[program.pd_addwav];
                 _ = doSpect2(ph, 0, &fmtp, list, ix, 0);
 
                 if (p.newword == 0 and next2.newword == 0) {
@@ -1182,22 +1182,22 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 if (next.type == .vowel or (next.type == .liquid and next.newword == 0)) // ?? test 14.Aug.2007
                     startSyllable()
                 else
-                    p.synthflags |= defs.SFLAG_NEXT_PAUSE;
+                    p.synthflags |= defs.sflag_next_pause;
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
                 fmtp = .{};
-                fmtp.std_length = phdata.pd_param[program.i_SET_LENGTH] * 2;
-                fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
-                fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
-                fmtp.wav_addr = phdata.sound_addr[program.pd_ADDWAV];
-                fmtp.wav_amp = phdata.sound_param[program.pd_ADDWAV];
+                fmtp.std_length = phdata.pd_param[program.i_set_length] * 2;
+                fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
+                fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
+                fmtp.wav_addr = phdata.sound_addr[program.pd_addwav];
+                fmtp.wav_amp = phdata.sound_param[program.pd_addwav];
 
-                if ((p.synthflags & defs.SFLAG_LENGTHEN) != 0)
+                if ((p.synthflags & defs.sflag_lengthen) != 0)
                     _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, 0);
                 _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, 0);
             },
             .nasal => {
                 fmtp = .{};
-                if ((p.synthflags & defs.SFLAG_SEQCONTINUE) == 0) {
+                if ((p.synthflags & defs.sflag_seqcontinue) == 0) {
                     doAmplitude(p.amp, null);
                     doPitch(env[p.env], p.pitch1, p.pitch2);
                 }
@@ -1205,14 +1205,14 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 if (prev.type == .nasal) g.last_frame = null;
 
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
-                fmtp.std_length = phdata.pd_param[program.i_SET_LENGTH] * 2;
-                fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
-                fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
+                fmtp.std_length = phdata.pd_param[program.i_set_length] * 2;
+                fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
+                fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
 
                 if (next.type == .vowel) {
                     startSyllable();
                     _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, 0);
-                } else if (prev.type == .vowel and (p.synthflags & defs.SFLAG_SEQCONTINUE) != 0) {
+                } else if (prev.type == .vowel and (p.synthflags & defs.sflag_seqcontinue) != 0) {
                     _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, 0);
                 } else {
                     g.last_frame = null; // only for nasal ?
@@ -1223,9 +1223,9 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
             .liquid => {
                 fmtp = .{};
                 var modulation: i32 = 0;
-                if ((p.ph.?.phflags & defs.phTRILL) != 0) modulation = 5;
+                if ((p.ph.?.phflags & defs.ph_trill) != 0) modulation = 5;
 
-                if ((p.synthflags & defs.SFLAG_SEQCONTINUE) == 0) {
+                if ((p.synthflags & defs.sflag_seqcontinue) == 0) {
                     doAmplitude(p.amp, null);
                     doPitch(env[p.env], p.pitch1, p.pitch2);
                 }
@@ -1235,13 +1235,13 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 if (next.type == .vowel) startSyllable();
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
 
-                const value = phdata.pd_param[program.i_PAUSE_BEFORE] - @as(i32, p.prepause);
+                const value = phdata.pd_param[program.i_pause_before] - @as(i32, p.prepause);
                 if (value > 0) doPause(value, 1);
-                fmtp.std_length = phdata.pd_param[program.i_SET_LENGTH] * 2;
-                fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
-                fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
-                fmtp.wav_addr = phdata.sound_addr[program.pd_ADDWAV];
-                fmtp.wav_amp = phdata.sound_param[program.pd_ADDWAV];
+                fmtp.std_length = phdata.pd_param[program.i_set_length] * 2;
+                fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
+                fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
+                fmtp.wav_addr = phdata.sound_addr[program.pd_addwav];
+                fmtp.wav_amp = phdata.sound_param[program.pd_addwav];
                 _ = doSpect2(p.ph.?, 0, &fmtp, list, ix, modulation);
             },
             .vowel => {
@@ -1251,21 +1251,21 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                 fmtp = .{};
 
                 program.interpretPhoneme(null, 0, list, ix, &phdata, &g.worddata);
-                fmtp.std_length = phdata.pd_param[program.i_SET_LENGTH] * 2;
+                fmtp.std_length = phdata.pd_param[program.i_set_length] * 2;
                 var vowelstart_prev = false;
 
-                fmtp.fmt_addr = phdata.sound_addr[program.pd_VWLSTART];
-                if (fmtp.fmt_addr != 0 and (phdata.pd_control & program.pd_FORNEXTPH) == 0) {
+                fmtp.fmt_addr = phdata.sound_addr[program.pd_vwlstart];
+                if (fmtp.fmt_addr != 0 and (phdata.pd_control & program.pd_fornextph) == 0) {
                     // a vowel start has been specified by the Vowel program
-                    fmtp.fmt_length = phdata.sound_param[program.pd_VWLSTART];
+                    fmtp.fmt_length = phdata.sound_param[program.pd_vwlstart];
                 } else if (prev.type != .pause) {
                     // check the previous phoneme
                     program.interpretPhoneme(null, 0, list, ix - 1, &phdata_prev, null);
-                    fmtp.fmt_addr = phdata_prev.sound_addr[program.pd_VWLSTART];
-                    if (fmtp.fmt_addr != 0 and (phdata_prev.pd_control & program.pd_FORNEXTPH) != 0) {
+                    fmtp.fmt_addr = phdata_prev.sound_addr[program.pd_vwlstart];
+                    if (fmtp.fmt_addr != 0 and (phdata_prev.pd_control & program.pd_fornextph) != 0) {
                         // a vowel start has been specified by the previous phoneme
                         vowelstart_prev = true;
-                        fmtp.fmt2_lenadj = phdata_prev.sound_param[program.pd_VWLSTART];
+                        fmtp.fmt2_lenadj = phdata_prev.sound_param[program.pd_vwlstart];
                     }
                     fmtp.transition0 = phdata_prev.vowel_transition[0];
                     fmtp.transition1 = phdata_prev.vowel_transition[1];
@@ -1275,10 +1275,10 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     // use the default start for this vowel
                     fmtp.use_vowelin = 1;
                     fmtp.fmt_control = 1;
-                    fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
+                    fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
                 }
 
-                fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
+                fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
 
                 var pitch_env: [*]const u8 = env[p.env];
                 var amp_env: ?[*]const u8 = null;
@@ -1312,7 +1312,7 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     _ = doSpect2(ph, 1, &fmtp, list, ix, modulation); // continue with pre-vocalic rising tone
                     doPitch(pitch_env, p.pitch1, p.pitch2);
                 } else {
-                    if ((p.synthflags & defs.SFLAG_SEQCONTINUE) == 0) {
+                    if ((p.synthflags & defs.sflag_seqcontinue) == 0) {
                         doAmplitude(p.amp, amp_env);
                         doPitch(pitch_env, p.pitch1, p.pitch2);
                     }
@@ -1320,14 +1320,14 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     _ = doSpect2(ph, 1, &fmtp, list, ix, modulation);
                 }
 
-                fmtp.fmt_addr = phdata.sound_addr[program.pd_FMT];
-                fmtp.fmt_amp = phdata.sound_param[program.pd_FMT];
+                fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
+                fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
                 fmtp.transition0 = 0;
                 fmtp.transition1 = 0;
 
-                fmtp.fmt2_addr = phdata.sound_addr[program.pd_VWLEND];
+                fmtp.fmt2_addr = phdata.sound_addr[program.pd_vwlend];
                 if (fmtp.fmt2_addr != 0) {
-                    fmtp.fmt2_lenadj = phdata.sound_param[program.pd_VWLEND];
+                    fmtp.fmt2_lenadj = phdata.sound_param[program.pd_vwlend];
                 } else if (next.type != .pause) {
                     fmtp.fmt2_lenadj = 0;
                     program.interpretPhoneme(null, 0, list, ix + 1, &phdata_next, null);
@@ -1336,9 +1336,9 @@ pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
                     fmtp.transition0 = phdata_next.vowel_transition[2]; // always do vowel_transition, even if ph_VWLEND ??  consider [N]
                     fmtp.transition1 = phdata_next.vowel_transition[3];
 
-                    fmtp.fmt2_addr = phdata_next.sound_addr[program.pd_VWLEND];
+                    fmtp.fmt2_addr = phdata_next.sound_addr[program.pd_vwlend];
                     if (fmtp.fmt2_addr != 0)
-                        fmtp.fmt2_lenadj = phdata_next.sound_param[program.pd_VWLEND];
+                        fmtp.fmt2_lenadj = phdata_next.sound_param[program.pd_vwlend];
                 }
 
                 _ = doSpect2(ph, 2, &fmtp, list, ix, modulation);

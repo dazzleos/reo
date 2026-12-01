@@ -16,7 +16,7 @@ pub const outbuf_size = 2648;
 
 pub const Clause = struct {
     speed: [8]i32 = @splat(0),
-    embedded_value: [types.N_EMBEDDED_VALUES]i32 = @splat(0),
+    embedded_value: [types.max_embedded_values]i32 = @splat(0),
     embedded_list: [64]u32 = @splat(0),
     n_ph: usize = 0,
     /// phoneme_list[0 .. n_ph+3]
@@ -182,7 +182,7 @@ fn loadClause(c: *const Clause) void {
     n_phoneme_list = c.n_ph;
 }
 
-var phoneme_list: [types.N_PHONEME_LIST + 4]types.Phoneme = @splat(.{});
+var phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{});
 var n_phoneme_list: usize = 0;
 
 /// One espeak_Synth() call (speech.c Synthesize()): all clauses of the

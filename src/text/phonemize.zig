@@ -75,7 +75,7 @@ pub fn dumpPhl(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)
         const n = c.list.len;
         try appendFmt(gpa, out, "clause {d}\nnph {d}\n", .{ k, n });
         var ix: usize = 0;
-        while (ix < n + 3 and ix <= types.N_PHONEME_LIST) : (ix += 1) {
+        while (ix < n + 3 and ix <= types.max_phoneme_list) : (ix += 1) {
             const p = &translator.phoneme_list[ix];
             try appendFmt(gpa, out, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
                 ix,       p.synthflags, p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,

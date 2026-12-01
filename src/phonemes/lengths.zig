@@ -125,11 +125,11 @@ pub fn setSpeed(control: i32) void {
     const speed = &synth_types.speed;
     const voice = &synth_types.voice;
     speed.min_sample_len = espeakRATE_MAXIMUM;
-    speed.lenmod_factor = 110; // controls the effect of FRFLAG_LEN_MOD reduce length change
+    speed.lenmod_factor = 110; // controls the effect of frflag_len_mod reduce length change
     speed.lenmod2_factor = 100;
 
-    var wpm: i32 = synth_types.embedded_value[synth_types.EMBED_S];
-    if (control == 2) wpm = synth_types.embedded_value[synth_types.EMBED_S2];
+    var wpm: i32 = synth_types.embedded_value[synth_types.embed_s];
+    if (control == 2) wpm = synth_types.embedded_value[synth_types.embed_s2];
 
     speed.min_pause = 5;
 
@@ -220,11 +220,11 @@ fn setSpeedMods(voiceSpeedF1: i32, wpm: i32, x: i32) void {
 /// Initial state after espeak_Initialize() (SetParameter(espeakRATE, 175)
 /// etc.).  The voice (synth_types.voice) must already be loaded.
 pub fn initSpeed() void {
-    synth_types.embedded_value[synth_types.EMBED_P] = 50;
-    synth_types.embedded_value[synth_types.EMBED_S] = 175;
-    synth_types.embedded_value[synth_types.EMBED_A] = 100;
-    synth_types.embedded_value[synth_types.EMBED_R] = 50;
-    synth_types.embedded_value[synth_types.EMBED_S2] = 175;
+    synth_types.embedded_value[synth_types.embed_p] = 50;
+    synth_types.embedded_value[synth_types.embed_s] = 175;
+    synth_types.embedded_value[synth_types.embed_a] = 100;
+    synth_types.embedded_value[synth_types.embed_r] = 50;
+    synth_types.embedded_value[synth_types.embed_s2] = 175;
     synth_types.speed.fast_settings = espeakRATE_MAXIMUM;
     setLengthMods(201); // en: length_mods_en / length_mods_en0
     setSpeed(3);
@@ -236,9 +236,9 @@ fn doEmbedded2(embix: *usize) void {
         const word = synth_types.embedded_list[embix.*];
         embix.* += 1;
 
-        if ((word & 0x1f) == synth_types.EMBED_S) {
+        if ((word & 0x1f) == synth_types.embed_s) {
             // speed
-            generator.setEmbedded(@intCast(word & 0x7f), @intCast(word >> 8)); // adjusts embedded_value[EMBED_S]
+            generator.setEmbedded(@intCast(word & 0x7f), @intCast(word >> 8)); // adjusts embedded_value[embed_s]
             setSpeed(1);
         }
         if ((word & 0x80) != 0) break;
@@ -275,10 +275,10 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
 
         var next = &list[ix + 1];
 
-        if ((p.synthflags & types.SFLAG_EMBEDDED) != 0) doEmbedded2(&embedded_ix);
+        if ((p.synthflags & types.sflag_embedded) != 0) doEmbedded2(&embedded_ix);
 
         var typ: types.PhonemeType = p.type;
-        if ((p.synthflags & types.SFLAG_SYLLABLE) != 0) typ = .vowel;
+        if ((p.synthflags & types.sflag_syllable) != 0) typ = .vowel;
 
         switch (typ) {
             .pause => last_pitch = 0,
@@ -296,23 +296,23 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
 
                 if ((lo.word_gap & 0x10) != 0 and p.newword != 0) p.prepause = 60;
 
-                if ((phflags(p) & types.phLENGTHENSTOP) != 0) p.prepause +%= 30;
+                if ((phflags(p) & types.ph_lengthenstop) != 0) p.prepause +%= 30;
 
-                if ((p.synthflags & types.SFLAG_LENGTHEN) != 0) p.prepause = u8of(@as(i32, p.prepause) + lo.long_stop);
+                if ((p.synthflags & types.sflag_lengthen) != 0) p.prepause = u8of(@as(i32, p.prepause) + lo.long_stop);
             },
             .vfricative, .fricative => {
                 if (p.newword != 0) {
-                    if (prev.type == .vowel and (phflags(p) & types.phNOPAUSE) != 0) {} else p.prepause = 15;
+                    if (prev.type == .vowel and (phflags(p) & types.ph_nopause) != 0) {} else p.prepause = 15;
                 }
 
-                if (next.type == .pause and prev.type == .nasal and (phflags(p) & types.phVOICELESS) == 0)
+                if (next.type == .pause and prev.type == .nasal and (phflags(p) & types.ph_voiceless) == 0)
                     p.prepause = 25;
 
-                if ((phflags(prev) & types.phBRKAFTER) != 0) p.prepause = 30;
+                if ((phflags(prev) & types.ph_brkafter) != 0) p.prepause = 30;
 
                 if ((lo.word_gap & 0x10) != 0 and p.newword != 0) p.prepause = 30;
 
-                if ((phflags(p) & types.phSIBILANT) != 0 and next.type == .stop and next.newword == 0) {
+                if ((phflags(p) & types.ph_sibilant) != 0 and next.type == .stop and next.newword == 0) {
                     if (prev.type == .vowel) {
                         p.length = 200; // ?? should do this if it's from a prefix
                     } else {
@@ -327,7 +327,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                 }
             },
             .vstop => {
-                if (prev.type == .vfricative or prev.type == .fricative or (phflags(prev) & types.phSIBILANT) != 0 or prev.type == .liquid)
+                if (prev.type == .vfricative or prev.type == .fricative or (phflags(prev) & types.ph_sibilant) != 0 or prev.type == .liquid)
                     p.prepause = 30;
 
                 if (next.type == .vowel or next.type == .liquid) {
@@ -348,7 +348,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                         if (prev.type == .liquid) p.prepause = 20;
                         if (prev.type == .nasal) p.prepause = 12;
 
-                        if (prev.type == .stop and (phflags(prev) & types.phVOICELESS) == 0)
+                        if (prev.type == .stop and (phflags(prev) & types.ph_voiceless) == 0)
                             p.prepause = 0;
                     }
                 }
@@ -362,7 +362,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                 if (p.newword != 0) {
                     if (prev.type == .liquid) p.prepause = 25;
                     if (prev.type == .vowel) {
-                        if ((phflags(p) & types.phNOPAUSE) == 0) p.prepause = 12;
+                        if ((phflags(p) & types.ph_nopause) == 0) p.prepause = 12;
                     }
                 }
 
@@ -412,7 +412,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
 
                 if (ix >= (n - 3)) {
                     // last phoneme of a clause, limit its amplitude
-                    if (p.amp > lo.param[types.LOPT_MAXAMP_EOC]) p.amp = u8of(lo.param[types.LOPT_MAXAMP_EOC]);
+                    if (p.amp > lo.param[types.lopt_maxamp_eoc]) p.amp = u8of(lo.param[types.lopt_maxamp_eoc]);
                 }
 
                 // is the last syllable of a word ?
@@ -420,19 +420,19 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                 var end_of_clause: i32 = 0;
                 var j = ix + 1;
                 while (list[j].newword == 0) : (j += 1) {
-                    if (list[j].type == .vowel and (phflags(&list[j]) & types.phNONSYLLABIC) == 0)
+                    if (list[j].type == .vowel and (phflags(&list[j]) & types.ph_nonsyllabic) == 0)
                         g.more_syllables += 1;
 
-                    if (list[j].ph.?.code == types.phonPAUSE_CLAUSE) end_of_clause = 2;
+                    if (list[j].ph.?.code == types.phon_pause_clause) end_of_clause = 2;
                 }
                 const p2 = &list[j];
-                if (p2.ph.?.code == types.phonPAUSE_CLAUSE) end_of_clause = 2;
+                if (p2.ph.?.code == types.phon_pause_clause) end_of_clause = 2;
 
-                if ((p2.newword & types.PHLIST_END_OF_CLAUSE) != 0 and g.more_syllables == 0)
+                if ((p2.newword & types.phlist_end_of_clause) != 0 and g.more_syllables == 0)
                     end_of_clause = 2;
 
                 // calc length modifier
-                if (next.ph.?.code == types.phonPAUSE_VSHORT and next2.type == .pause) {
+                if (next.ph.?.code == types.phon_pause_vshort and next2.type == .pause) {
                     // if PAUSE_VSHORT is followed by a pause, then use that
                     next = next2;
                     next2 = next3;
@@ -456,7 +456,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                 } else {
                     length_mod = g.length_mods[next2type * 10 + next.ph.?.length_mod];
 
-                    if (next.type == .nasal and (next2.type == .stop or next2.type == .vstop) and (phflags(next3) & types.phVOICELESS) != 0)
+                    if (next.type == .nasal and (next2.type == .stop or next2.type == .vstop) and (phflags(next3) & types.ph_voiceless) != 0)
                         length_mod -= 15;
                 }
 
@@ -492,10 +492,10 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                     }
                 }
 
-                if (end_of_clause == 2 and (lo.stress_flags & types.S_NO_EOC_LENGTHEN) == 0) {
+                if (end_of_clause == 2 and (lo.stress_flags & types.s_no_eoc_lengthen) == 0) {
                     // this is the last syllable in the clause, lengthen it - more for short vowels
                     len = @as(i32, p.ph.?.std_length) * 2;
-                    if ((lo.stress_flags & types.S_EO_CLAUSE1) != 0)
+                    if ((lo.stress_flags & types.s_eo_clause1) != 0)
                         len = 200; // don't lengthen short vowels more than long vowels at end-of-clause
                     length_mod = @divTrunc(length_mod * (256 + @divTrunc(280 - len, 3)), 256);
                 }
@@ -513,7 +513,7 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                 }
                 p.length = lengthOf(length_mod);
 
-                if (p.env >= intonation.N_ENVELOPE_DATA - 1) {
+                if (p.env >= intonation.max_envelope_data - 1) {
                     p.env = 0;
                 }
 
@@ -550,18 +550,18 @@ pub fn calcLengths(tr: *translator.Translator, list: []types.Phoneme, n: usize) 
                 }
 
                 // vowel & post-vocalic part
-                next.synthflags &= ~@as(u16, types.SFLAG_SEQCONTINUE);
+                next.synthflags &= ~@as(u16, types.sflag_seqcontinue);
                 if (next.type == .nasal and next2.type != .vowel)
-                    next.synthflags |= types.SFLAG_SEQCONTINUE;
+                    next.synthflags |= types.sflag_seqcontinue;
 
                 if (next.type == .liquid) {
-                    next.synthflags |= types.SFLAG_SEQCONTINUE;
+                    next.synthflags |= types.sflag_seqcontinue;
 
-                    if (next2.type == .vowel) next.synthflags &= ~@as(u16, types.SFLAG_SEQCONTINUE);
+                    if (next2.type == .vowel) next.synthflags &= ~@as(u16, types.sflag_seqcontinue);
 
                     if (next2.type != .vowel) {
                         if (next.ph.?.mnemonic == ('/' * 256 + 'r'))
-                            next.synthflags &= ~@as(u16, types.SFLAG_SEQCONTINUE);
+                            next.synthflags &= ~@as(u16, types.sflag_seqcontinue);
                     }
                 }
 
