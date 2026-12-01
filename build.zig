@@ -99,6 +99,17 @@ pub fn build(b: *std.Build) void {
     const speak_install = b.addInstallArtifact(speak_exe, .{});
     b.step("speak", "Build the text-to-speech CLI (zig-out/bin/speak)").dependOn(&speak_install.step);
 
+    const bench_module = b.createModule(.{
+        .root_source_file = b.path("src/bench_main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "speak", .module = speak }},
+    });
+    bench_module.addAnonymousImport("corpus", .{ .root_source_file = b.path("test/corpus.txt") });
+    const bench_exe = b.addExecutable(.{ .name = "speak-bench", .root_module = bench_module });
+    const bench_install = b.addInstallArtifact(bench_exe, .{});
+    b.step("bench", "Build the benchmark (zig-out/bin/speak-bench)").dependOn(&bench_install.step);
+
     const speak_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/speak_test.zig"),
