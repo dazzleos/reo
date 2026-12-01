@@ -35,7 +35,6 @@ const PhonemeTab = phon.PhonemeTab;
 const CP = util.CP;
 const L = defs.L;
 
-
 // accented characters which indicate (in some languages) the start of a separate syllable
 pub const diereses_list = [7]u16{ 0xe4, 0xeb, 0xef, 0xf6, 0xfc, 0xff, 0 };
 
@@ -44,9 +43,9 @@ pub const diereses_list = [7]u16{ 0xe4, 0xeb, 0xef, 0xf6, 0xfc, 0xff, 0 };
 pub const N_REMOVE_ACCENT = 0x25e;
 const remove_accent = [N_REMOVE_ACCENT - 0xc0]u8{
     'a', 'a', 'a', 'a', 'a', 'a', 'a', 'c', 'e', 'e', 'e', 'e', 'i', 'i', 'i', 'i', // 0c0
-    'd', 'n', 'o', 'o', 'o', 'o', 'o', 0,   'o', 'u', 'u', 'u', 'u', 'y', 't', 's', // 0d0
+    'd', 'n', 'o', 'o', 'o', 'o', 'o', 0, 'o', 'u', 'u', 'u', 'u', 'y', 't', 's', // 0d0
     'a', 'a', 'a', 'a', 'a', 'a', 'a', 'c', 'e', 'e', 'e', 'e', 'i', 'i', 'i', 'i', // 0e0
-    'd', 'n', 'o', 'o', 'o', 'o', 'o', 0,   'o', 'u', 'u', 'u', 'u', 'y', 't', 'y', // 0f0
+    'd', 'n', 'o', 'o', 'o', 'o', 'o', 0, 'o', 'u', 'u', 'u', 'u', 'y', 't', 'y', // 0f0
     'a', 'a', 'a', 'a', 'a', 'a', 'c', 'c', 'c', 'c', 'c', 'c', 'c', 'c', 'd', 'd', // 100
     'd', 'd', 'e', 'e', 'e', 'e', 'e', 'e', 'e', 'e', 'e', 'e', 'g', 'g', 'g', 'g', // 110
     'g', 'g', 'g', 'g', 'h', 'h', 'h', 'h', 'i', 'i', 'i', 'i', 'i', 'i', 'i', 'i', // 120
@@ -55,10 +54,10 @@ const remove_accent = [N_REMOVE_ACCENT - 0xc0]u8{
     'o', 'o', 'o', 'o', 'r', 'r', 'r', 'r', 'r', 'r', 's', 's', 's', 's', 's', 's', // 150
     's', 's', 't', 't', 't', 't', 't', 't', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', // 160
     'u', 'u', 'u', 'u', 'w', 'w', 'y', 'y', 'y', 'z', 'z', 'z', 'z', 'z', 'z', 's', // 170
-    'b', 'b', 'b', 'b', 0,   0,   'o', 'c', 'c', 'd', 'd', 'd', 'd', 'd', 'e', 'e', // 180
+    'b', 'b', 'b', 'b', 0, 0, 'o', 'c', 'c', 'd', 'd', 'd', 'd', 'd', 'e', 'e', // 180
     'e', 'f', 'f', 'g', 'g', 'h', 'i', 'i', 'k', 'k', 'l', 'l', 'm', 'n', 'n', 'o', // 190
-    'o', 'o', 'o', 'o', 'p', 'p', 'y', 0,   0,   's', 's', 't', 't', 't', 't', 'u', // 1a0
-    'u', 'u', 'v', 'y', 'y', 'z', 'z', 'z', 'z', 'z', 'z', 'z', 0,   0,   0,   'w', // 1b0
+    'o', 'o', 'o', 'o', 'p', 'p', 'y', 0, 0, 's', 's', 't', 't', 't', 't', 'u', // 1a0
+    'u', 'u', 'v', 'y', 'y', 'z', 'z', 'z', 'z', 'z', 'z', 'z', 0, 0, 0, 'w', // 1b0
     't', 't', 't', 'k', 'd', 'd', 'd', 'l', 'l', 'l', 'n', 'n', 'n', 'a', 'a', 'i', // 1c0
     'i', 'o', 'o', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'e', 'a', 'a', // 1d0
     'a', 'a', 'a', 'a', 'g', 'g', 'g', 'g', 'k', 'k', 'o', 'o', 'o', 'o', 'z', 'z', // 1e0
@@ -608,7 +607,7 @@ pub fn GetVowelStress(tr: *Translator, phonemes_in: [*]u8, vowel_stress: *[NV]i3
 }
 
 pub const stress_phonemes = [7]u8{
-    defs.phonSTRESS_D, defs.phonSTRESS_U, defs.phonSTRESS_2, defs.phonSTRESS_3,
+    defs.phonSTRESS_D, defs.phonSTRESS_U,  defs.phonSTRESS_2,     defs.phonSTRESS_3,
     defs.phonSTRESS_P, defs.phonSTRESS_P2, defs.phonSTRESS_TONIC,
 };
 
@@ -950,7 +949,7 @@ pub fn SetWordStress(tr: *Translator, output_in: [*]u8, dictionary_flags: ?*cons
                 stress = defs.STRESS_IS_SECONDARY; // use secondary stress for remaining syllables
             } else if (vowel_stress[v - 1] <= defs.STRESS_IS_UNSTRESSED and
                 (vowel_stress[v + 1] <= defs.STRESS_IS_UNSTRESSED or
-                (stress == defs.STRESS_IS_PRIMARY and vowel_stress[v + 1] <= defs.STRESS_IS_NOT_STRESSED)))
+                    (stress == defs.STRESS_IS_PRIMARY and vowel_stress[v + 1] <= defs.STRESS_IS_NOT_STRESSED)))
             {
                 // trochaic: give stress to vowel surrounded by unstressed vowels
 
@@ -2335,7 +2334,7 @@ pub fn LookupDictList(tr: *Translator, wordptr: *CP, ph_out: [*]u8, flags: *[2]u
                 // only use replacement text if this is the original word, not if a prefix or suffix has been removed
                 word_replacement[0] = 0;
                 word_replacement[1] = ' ';
-                const s = std.mem.sliceTo(ph_out[0 .. defs.N_PHONEME_BYTES], 0);
+                const s = std.mem.sliceTo(ph_out[0..defs.N_PHONEME_BYTES], 0);
                 const n = @min(s.len, word_replacement.len - 4);
                 @memcpy(word_replacement[2..][0..n], s[0..n]);
                 word_replacement[2 + n] = ' ';
@@ -2375,7 +2374,7 @@ pub fn Lookup(tr: *Translator, word: CP, ph_out: [*]u8, ph_out_size: usize) i32 
         var text: [80]u8 = @splat(0);
         text[1] = ' ';
         text[2] = ' ';
-        const s = std.mem.sliceTo(word1[0..text.len - 3], 0);
+        const s = std.mem.sliceTo(word1[0 .. text.len - 3], 0);
         @memcpy(text[3..][0..s.len], s);
         text[3 + s.len] = 0;
         flags0 = @as(i32, @bitCast(translate.TranslateWord(tr, @as([*]u8, &text) + 3, null, null)));
@@ -2494,5 +2493,3 @@ pub fn RemoveEnding(tr: *Translator, word: [*]u8, end_type: u32, word_copy: ?[*]
 
     return end_flags;
 }
-
-

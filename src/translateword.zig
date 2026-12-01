@@ -953,10 +953,9 @@ const hex_letters = [6][:0]const u8{ "'e:j", "b'i:", "s'i:", "d'i:", "'i:", "'ef
 const letter_modifiers = [4]?[:0]const u8{ null, "_sub", "_sup", null };
 // unicode ranges for non-ascii digits 0-9 (these must be in ascending order)
 const number_ranges = [_]i32{
-    0x660,  0x6f0, // arabic
-    0x966,  0x9e6,  0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, // indic
-    0xe50,  0xed0,  0xf20, 0x1040, 0x1090,
-    0,
+    0x660, 0x6f0, // arabic
+    0x966, 0x9e6, 0xa66, 0xae6,  0xb66,  0xbe6, 0xc66, 0xce6, 0xd66, // indic
+    0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0,
 };
 
 /// get pronunciation for an isolated letter

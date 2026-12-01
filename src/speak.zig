@@ -49,8 +49,8 @@ pub fn dumpPhl(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList(u
         try out.appendSlice(gpa, try std.fmt.bufPrint(&buf, "clause {d}\n", .{k}));
         for (st.phoneme_list[0 .. n + 3], 0..) |p, ix| {
             try out.appendSlice(gpa, try std.fmt.bufPrint(&buf, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
-                ix,       p.synthflags, p.phcode, p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
-                p.length, p.env,        p.type,   p.prepause,    p.amp,      p.newword,    p.pitch1,
+                ix,       p.synthflags, p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
+                p.length, p.env,        p.type,                      p.prepause,    p.amp,      p.newword,    p.pitch1,
                 p.pitch2, p.std_length, if (p.ph) |q| q.code else 0,
             }));
         }

@@ -78,9 +78,9 @@ pub fn dumpPhl(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList(u
         while (ix < n + 3 and ix <= defs.N_PHONEME_LIST) : (ix += 1) {
             const p = &st.phoneme_list[ix];
             try appendFmt(gpa, out, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
-                ix,           p.synthflags, p.phcode, p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
-                p.length,     p.env,        p.type,   p.prepause,    p.amp,      p.newword,    p.pitch1,
-                p.pitch2,     p.std_length, if (p.ph) |q| q.code else 0,
+                ix,       p.synthflags, p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
+                p.length, p.env,        p.type,                      p.prepause,    p.amp,      p.newword,    p.pitch1,
+                p.pitch2, p.std_length, if (p.ph) |q| q.code else 0,
             });
         }
         if (readclause.Eof()) break;
