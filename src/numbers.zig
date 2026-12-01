@@ -749,7 +749,7 @@ const roman_values = [_]i32{ 1, 10, 100, 1000, 5, 50, 500 };
 /// Speak a word consisting of Roman numerals as a number.
 /// `word` must have two readable characters before it.
 /// Returns 1 if it was translated, in which case `ph_out` holds the phonemes.
-pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: [*]u8, ph_out_size: usize, wtab: [*]defs.WordTab, wtab_remaining: i32) i32 {
+pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: []u8, wtab: [*]defs.WordTab, wtab_remaining: i32) i32 {
     var acc: i32 = 0;
     var prev: i32 = 0;
     var subtract: i32 = 0x7fff;
@@ -807,10 +807,10 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: [*]u8, ph_out_size: 
     _ = dict.Lookup(tr, "_roman", &ph_roman); // precede by "roman" if _rom is defined in *_list
     const roman_len = cstr.len(&ph_roman);
     var p_off: usize = 0;
-    var out_size = ph_out_size;
+    var out_size = ph_out.len;
 
     if ((tr.langopts.numbers & defs.NUM_ROMAN_AFTER) == 0) {
-        cstr.copy(ph_out[0..ph_out_size], cstr.span(&ph_roman));
+        cstr.copy(ph_out, cstr.span(&ph_roman));
         p_off = roman_len;
     } else {
         out_size -|= roman_len;
@@ -818,7 +818,7 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: [*]u8, ph_out_size: 
 
     // "  %d %s    " (roman_suffix is empty for English); three leading
     // spaces so that the characters before the number can be inspected.
-    _ = cstr.print(number_chars[0..], "   {d}     ", .{acc}).ptr;
+    _ = cstr.print(number_chars[0..], "   {d}     ", .{acc});
 
     if (w[0] == '.') {
         // dot has not been removed.  This implies that there was no space after it
@@ -834,10 +834,10 @@ pub fn TranslateRoman(tr: *Translator, word: [*]u8, ph_out: [*]u8, ph_out_size: 
     _ = word_start;
     tr.prev_dict_flags[0] = 0;
     tr.prev_dict_flags[1] = 0;
-    _ = TranslateNumber(tr, number_chars[3..].ptr, ph_out + p_off, out_size -| p_off, &flags, wtab, wtab_remaining, 0);
+    _ = TranslateNumber(tr, number_chars[3..].ptr, ph_out[p_off..@max(out_size, p_off)], &flags, wtab, wtab_remaining, 0);
 
     if ((tr.langopts.numbers & defs.NUM_ROMAN_AFTER) != 0)
-        cstr.cat(ph_out[0..ph_out_size], cstr.span(&ph_roman));
+        cstr.cat(ph_out, cstr.span(&ph_roman));
 
     return 1;
 }
@@ -1691,11 +1691,11 @@ fn TranslateNumber_1(tr: *Translator, word: [*]u8, ph_out_in: []u8, flags: *[2]u
 /// should be spoken as individual digits.
 ///
 /// control: bit 0 is for the 'e' variant of numbers (lang=hu)
-pub fn TranslateNumber(tr: *Translator, word1: [*]u8, ph_out: [*]u8, ph_out_size: usize, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
+pub fn TranslateNumber(tr: *Translator, word1: [*]u8, ph_out: []u8, flags: *[2]u32, wtab: [*]defs.WordTab, wtab_remaining: i32, control: i32) i32 {
     if (st.option_sayas == defs.SAYAS_DIGITS1 or (wtab[0].flags & defs.FLAG_INDIVIDUAL_DIGITS) != 0)
         return 0; // speak digits individually
 
     if (tr.langopts.numbers != 0)
-        return TranslateNumber_1(tr, word1, ph_out[0..ph_out_size], flags, wtab, wtab_remaining, control);
+        return TranslateNumber_1(tr, word1, ph_out, flags, wtab, wtab_remaining, control);
     return 0;
 }

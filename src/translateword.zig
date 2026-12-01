@@ -329,7 +329,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
                 return 0;
             }
 
-            found = numbers.TranslateNumber(tr, word1, &phonemes, N_WORD_PHONEMES, &dictionary_flags, wtab, wtab_remaining, 0) != 0;
+            found = numbers.TranslateNumber(tr, word1, &phonemes, &dictionary_flags, wtab, wtab_remaining, 0) != 0;
         }
 
         if (!found and (wflags & defs.FLAG_UPPERS) != defs.FLAG_FIRST_UPPER) {
@@ -338,7 +338,7 @@ pub fn TranslateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
             if ((tr.langopts.numbers & defs.NUM_ROMAN) != 0 or ((tr.langopts.numbers & defs.NUM_ROMAN_CAPITALS) != 0 and (wflags & defs.FLAG_ALL_UPPER) != 0)) {
                 if ((wflags & defs.FLAG_LAST_WORD) != 0 or wtab_remaining <= 1 or (wtab[1].flags & defs.FLAG_NOSPACE) == 0) {
                     // don't use Roman number if this word is not separated from the next word (eg. "XLTest")
-                    found = numbers.TranslateRoman(tr, word1, &phonemes, N_WORD_PHONEMES, wtab, wtab_remaining) != 0;
+                    found = numbers.TranslateRoman(tr, word1, &phonemes, wtab, wtab_remaining) != 0;
                     if (found)
                         dictionary_flags[0] |= defs.FLAG_ABBREV; // prevent emphasis if capitals
                 }

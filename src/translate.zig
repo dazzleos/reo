@@ -111,7 +111,7 @@ var g: State = .{};
 
 /// Apply the word-splitting rules of the clause tokenizer to dictionary
 /// replacement text (SegmentReplacement).
-fn segmentReplacement(tr: *Translator, text: CP, out: [*]u8, out_size: usize) void {
+fn segmentReplacement(tr: *Translator, text: CP, out: []u8) void {
     var ix: usize = 0;
     var out_ix: usize = 0;
     var c: i32 = 0;
@@ -129,7 +129,7 @@ fn segmentReplacement(tr: *Translator, text: CP, out: [*]u8, out_size: usize) vo
                 _ = util.utf8_in(&next, text + ix + nbytes);
                 if (isAlpha(next)) {
                     // hyphen between two letters: a word break, drop the hyphen
-                    if (out_ix + 2 > out_size) break;
+                    if (out_ix + 2 > out.len) break;
                     out[out_ix] = ' ';
                     out_ix += 1;
                     ix += nbytes;
@@ -143,7 +143,7 @@ fn segmentReplacement(tr: *Translator, text: CP, out: [*]u8, out_size: usize) vo
             insert_space = true;
         }
 
-        if (out_ix + nbytes + 2 > out_size) break;
+        if (out_ix + nbytes + 2 > out.len) break;
         if (insert_space) {
             out[out_ix] = ' ';
             out_ix += 1;
@@ -172,7 +172,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
         var word: [2 + defs.N_WORD_BYTES * 2]u8 = @splat(0);
         word[0] = 0;
         word[1] = ' ';
-        segmentReplacement(tr, word_out_in.?, word[2..].ptr, word.len - 2);
+        segmentReplacement(tr, word_out_in.?, word[2..]);
         var word_out: [*]u8 = word[2..].ptr;
 
         var first_word = true;
