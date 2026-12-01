@@ -34,10 +34,57 @@ pub const PhonemeType = enum(u8) {
     _,
 };
 
+/// The properties of a phoneme, from its definition.
+pub const PhonemeFlags = packed struct(u32) {
+    _unused0: bool = false,
+    unstressed: bool = false,
+    _unused2: bool = false,
+    voiceless: bool = false,
+    voiced: bool = false,
+    sibilant: bool = false,
+    /// no link to the next phoneme
+    nolink: bool = false,
+    trill: bool = false,
+    _unused8: bool = false,
+    palatal: bool = false,
+    _unused10: u4 = 0,
+    /// a break after the phoneme
+    brkafter: bool = false,
+    _unused15: bool = false,
+    /// place of articulation
+    place: u4 = 0,
+    nonsyllabic: bool = false,
+    long: bool = false,
+    lengthenstop: bool = false,
+    rhotic: bool = false,
+    nopause: bool = false,
+    prevoice: bool = false,
+    _unused26: u2 = 0,
+    flag1: bool = false,
+    flag2: bool = false,
+    _unused30: u2 = 0,
+
+    pub fn bits(f: PhonemeFlags) u32 {
+        return @bitCast(f);
+    }
+
+    pub fn any(f: PhonemeFlags, mask: PhonemeFlags) bool {
+        return f.bits() & mask.bits() != 0;
+    }
+};
+
+comptime {
+    std.debug.assert(@as(u32, @bitCast(PhonemeFlags{ .unstressed = true })) == 1 << 1);
+    std.debug.assert(@as(u32, @bitCast(PhonemeFlags{ .brkafter = true })) == 1 << 14);
+    std.debug.assert(@as(u32, @bitCast(PhonemeFlags{ .place = 0xf })) == 0xf << 16);
+    std.debug.assert(@as(u32, @bitCast(PhonemeFlags{ .prevoice = true })) == 1 << 25);
+    std.debug.assert(@as(u32, @bitCast(PhonemeFlags{ .flag2 = true })) == 1 << 29);
+}
+
 /// One entry of a phoneme table (PHONEME_TAB, 16 bytes in phontab).
 pub const PhonemeDef = struct {
     mnemonic: u32,
-    phflags: u32,
+    phflags: PhonemeFlags,
     program: u16,
     code: u8,
     type: PhonemeType,
@@ -122,7 +169,7 @@ fn initLocked() void {
             const q = p + k * phoneme_tab_size;
             storage[total + k] = .{
                 .mnemonic = rd32(phontab_bytes, q),
-                .phflags = rd32(phontab_bytes, q + 4),
+                .phflags = @bitCast(rd32(phontab_bytes, q + 4)),
                 .program = std.mem.readInt(u16, phontab_bytes[q + 8 ..][0..2], .little),
                 .code = phontab_bytes[q + 10],
                 .type = @fromBackingInt(@intCast(phontab_bytes[q + 11])),

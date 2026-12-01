@@ -843,7 +843,7 @@ pub fn changeWordStress(tr: *Translator, word: []u8, new_stress: i32) void {
     var o: usize = 0;
     for (phonetic[0..cstr.len(&phonetic)]) |phcode| {
         if (dictionary.phtab(phcode)) |ph| {
-            if (ph.type == .vowel and (ph.phflags & types.ph_nonsyllabic) == 0) {
+            if (ph.type == .vowel and !ph.phflags.nonsyllabic) {
                 const vs = vowel_stress[ix];
                 if (vs == types.stress_is_diminished or vs > types.stress_is_unstressed) {
                     word[o] = dictionary.stress_phonemes[@intCast(vs)];

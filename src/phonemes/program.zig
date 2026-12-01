@@ -307,8 +307,8 @@ fn interpretCondition(tr: ?*translator.Translator, control: u32, list: []Phoneme
 
         switch (instn & 0xe0) {
             condition_is_phoneme_type => return @backingInt(ph.type) == data,
-            condition_is_place_of_articulation => return ((ph.phflags >> 16) & 0xf) == data,
-            condition_is_phflag_set => return (ph.phflags & (@as(u32, 1) << @intCast(data))) != 0,
+            condition_is_place_of_articulation => return ph.phflags.place == data,
+            condition_is_phflag_set => return (ph.phflags.bits() & (@as(u32, 1) << @intCast(data))) != 0,
             condition_is_other => switch (data) {
                 types.stress_is_diminished,
                 types.stress_is_unstressed,
@@ -355,7 +355,7 @@ fn interpretCondition(tr: ?*translator.Translator, control: u32, list: []Phoneme
                             return false;
                     }
                 },
-                isVoiced => return ph.type == .vowel or ph.type == .liquid or (ph.phflags & types.ph_voiced) != 0,
+                isVoiced => return ph.type == .vowel or ph.type == .liquid or ph.phflags.voiced,
                 isFirstVowel => return !pv and countVowelPosition(list, ix) == 1,
                 isSecondVowel => return !pv and countVowelPosition(list, ix) == 2,
                 isTranslationGiven => return cur.synthflags.dictionary,

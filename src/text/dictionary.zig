@@ -529,14 +529,14 @@ pub fn getVowelStress(tr: *Translator, phonemes: []u8, vowel_stress: *[nv]i32, v
             continue;
         }
 
-        if (ph.type == .vowel and (ph.phflags & types.ph_nonsyllabic) == 0) {
+        if (ph.type == .vowel and !ph.phflags.nonsyllabic) {
             vowel_stress[@intCast(count)] = stress;
             if (stress >= types.stress_is_primary and stress >= max_stress) {
                 primary_posn = count;
                 max_stress = stress;
             }
 
-            if (stress < 0 and (control & 1) != 0 and (ph.phflags & types.ph_unstressed) != 0)
+            if (stress < 0 and (control & 1) != 0 and ph.phflags.unstressed)
                 vowel_stress[@intCast(count)] = types.stress_is_unstressed; // weak vowel, must be unstressed
 
             count += 1;
@@ -653,13 +653,13 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
     {
         var pi: usize = 0;
         while (phonetic[pi] != 0) : (pi += 1) {
-            if (pt(phonetic[pi]).type == .vowel and (pt(phonetic[pi]).phflags & types.ph_nonsyllabic) == 0) {
+            if (pt(phonetic[pi]).type == .vowel and !pt(phonetic[pi]).phflags.nonsyllabic) {
                 var weight: i32 = 0;
                 var lengthened = false;
 
                 if (pt(phonetic[pi + 1]).code == types.phon_lengthen) lengthened = true;
 
-                if (lengthened or (pt(phonetic[pi]).phflags & types.ph_long) != 0) {
+                if (lengthened or pt(phonetic[pi]).phflags.long) {
                     // long vowel, increase syllable weight
                     weight += 1;
                 }
@@ -668,7 +668,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
                 if (lengthened) pi += 1; // advance over phon_lengthen
 
                 if (consonant_types[@backingInt(pt(phonetic[pi + 1]).type)] != 0 and
-                    (pt(phonetic[pi + 2]).type != .vowel or (pt(phonetic[pi + 1]).phflags & types.ph_long) != 0))
+                    (pt(phonetic[pi + 2]).type != .vowel or pt(phonetic[pi + 1]).phflags.long))
                 {
                     // followed by two consonants, a long consonant, or consonant and end-of-word
                     weight += 1;
@@ -1032,7 +1032,7 @@ pub fn setWordStress(tr: *Translator, output: []u8, dictionary_flags: ?*const ty
 
         if (ph.type == .pause)
             tr.prev_last_stress = 0
-        else if ((ph.type == .vowel and (ph.phflags & types.ph_nonsyllabic) == 0) or phonetic[p] == types.phon_syllabic) {
+        else if ((ph.type == .vowel and !ph.phflags.nonsyllabic) or phonetic[p] == types.phon_syllabic) {
             // a vowel, or a consonant followed by a syllabic consonant marker
 
             var v_stress = vowel_stress[v];
@@ -1109,7 +1109,7 @@ pub fn appendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
             if (t.std_length < 4) unstress_mark = true;
         } else {
             if (t.type == .vowel) {
-                if ((t.phflags & types.ph_unstressed) == 0 and !unstress_mark) {
+                if (!t.phflags.unstressed and !unstress_mark) {
                     tr.word_stressed_count += 1;
                 }
                 unstress_mark = false;

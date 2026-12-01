@@ -834,7 +834,7 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
     var length_min = @divTrunc(synth.samplerate, 70); // greater than one cycle at low pitch (Hz)
     if (which == 2) {
         const thr = synth.lang_param[defs.lopt_long_vowel_threshold];
-        if (thr > 0 and (this_ph.std_length >= thr or plist.synthflags.lengthen or (this_ph.phflags & defs.ph_long) != 0))
+        if (thr > 0 and (this_ph.std_length >= thr or plist.synthflags.lengthen or this_ph.phflags.long))
             length_min *= 2; // ensure long vowels are longer
     }
 
@@ -1049,7 +1049,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
 
         if (p.newword != 0) {
             if ((p.type == .vowel and (synth.lang_param[defs.lopt_word_merge] & 1) != 0) or
-                (p.ph.?.phflags & defs.ph_nopause) != 0)
+                p.ph.?.phflags.nopause)
             {} else synth.commands.last_frame = null;
 
             const sourceix: i32 = p.sourceix & 0x7ff;
@@ -1065,7 +1065,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
 
         endAmplitude(synth);
 
-        if (p.prepause > 0 and (p.ph.?.phflags & defs.ph_prevoice) == 0)
+        if (p.prepause > 0 and !p.ph.?.phflags.prevoice)
             doPause(synth, p.prepause, 1);
 
         switch (p.type) {
@@ -1083,7 +1083,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                 }
                 if (!released) p.synthflags.next_pause = true;
 
-                if ((ph.phflags & defs.ph_prevoice) != 0) {
+                if (ph.phflags.prevoice) {
                     // a period of voicing before the release
                     fmtp = .{};
                     program.interpretPhoneme(null, 0x01, list, ix, &phdata, &synth.commands.worddata);
@@ -1130,7 +1130,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                     }
                 }
 
-                if (prev.type == .vowel or (ph.phflags & defs.ph_prevoice) != 0) {
+                if (prev.type == .vowel or ph.phflags.prevoice) {
                     // a period of voicing before the release
                     program.interpretPhoneme(null, 0x01, list, ix, &phdata, &synth.commands.worddata);
                     fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
@@ -1220,7 +1220,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
             .liquid => {
                 fmtp = .{};
                 var modulation: i32 = 0;
-                if ((p.ph.?.phflags & defs.ph_trill) != 0) modulation = 5;
+                if (p.ph.?.phflags.trill) modulation = 5;
 
                 if (!p.synthflags.seqcontinue) {
                     doAmplitude(synth, p.amp, null);

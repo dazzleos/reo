@@ -104,7 +104,7 @@ fn substitutePhonemes(tr: *Translator, plist_out: []Phoneme) usize {
                     plist2.phcode = rp.new_ph;
                     if (plist2.stresslevel > 1) {
                         if (phoneme_table.phoneme_tab[plist2.phcode]) |p| {
-                            if ((p.phflags & types.ph_unstressed) != 0)
+                            if (p.phflags.unstressed)
                                 plist2.stresslevel = 0; // the replacement must be unstressed
                         }
                     }
@@ -588,7 +588,7 @@ pub fn makePhonemeList(tr: *translator.Translator, post_pause: i32, start_senten
                 phlist[ix].length = @bitCast(tr.option_wordgap *% 14); // 10mS per unit at the default speed
             }
 
-            if (phv.type == .vowel or phv.type == .liquid or phv.type == .nasal or phv.type == .vstop or phv.type == .vfricative or (phv.phflags & types.ph_prevoice) != 0) {
+            if (phv.type == .vowel or phv.type == .liquid or phv.type == .nasal or phv.type == .vstop or phv.type == .vfricative or phv.phflags.prevoice) {
                 phlist[ix].length = 128; // length_mod
                 phlist[ix].env = PITCHfall;
             }

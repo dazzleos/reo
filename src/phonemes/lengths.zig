@@ -253,7 +253,7 @@ fn lengthOf(x: i32) u32 {
     return @bitCast(x);
 }
 
-fn phflags(p: *const types.Phoneme) u32 {
+fn phflags(p: *const types.Phoneme) types.PhonemeFlags {
     return p.ph.?.phflags;
 }
 
@@ -296,23 +296,23 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
 
                 if ((lo.word_gap & 0x10) != 0 and p.newword != 0) p.prepause = 60;
 
-                if ((phflags(p) & types.ph_lengthenstop) != 0) p.prepause +%= 30;
+                if (phflags(p).lengthenstop) p.prepause +%= 30;
 
                 if (p.synthflags.lengthen) p.prepause = u8of(@as(i32, p.prepause) + lo.long_stop);
             },
             .vfricative, .fricative => {
                 if (p.newword != 0) {
-                    if (prev.type == .vowel and (phflags(p) & types.ph_nopause) != 0) {} else p.prepause = 15;
+                    if (prev.type == .vowel and phflags(p).nopause) {} else p.prepause = 15;
                 }
 
-                if (next.type == .pause and prev.type == .nasal and (phflags(p) & types.ph_voiceless) == 0)
+                if (next.type == .pause and prev.type == .nasal and !phflags(p).voiceless)
                     p.prepause = 25;
 
-                if ((phflags(prev) & types.ph_brkafter) != 0) p.prepause = 30;
+                if (phflags(prev).brkafter) p.prepause = 30;
 
                 if ((lo.word_gap & 0x10) != 0 and p.newword != 0) p.prepause = 30;
 
-                if ((phflags(p) & types.ph_sibilant) != 0 and next.type == .stop and next.newword == 0) {
+                if (phflags(p).sibilant and next.type == .stop and next.newword == 0) {
                     if (prev.type == .vowel) {
                         p.length = 200; // ?? should do this if it's from a prefix
                     } else {
@@ -327,7 +327,7 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
                 }
             },
             .vstop => {
-                if (prev.type == .vfricative or prev.type == .fricative or (phflags(prev) & types.ph_sibilant) != 0 or prev.type == .liquid)
+                if (prev.type == .vfricative or prev.type == .fricative or phflags(prev).sibilant or prev.type == .liquid)
                     p.prepause = 30;
 
                 if (next.type == .vowel or next.type == .liquid) {
@@ -348,7 +348,7 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
                         if (prev.type == .liquid) p.prepause = 20;
                         if (prev.type == .nasal) p.prepause = 12;
 
-                        if (prev.type == .stop and (phflags(prev) & types.ph_voiceless) == 0)
+                        if (prev.type == .stop and !phflags(prev).voiceless)
                             p.prepause = 0;
                     }
                 }
@@ -362,7 +362,7 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
                 if (p.newword != 0) {
                     if (prev.type == .liquid) p.prepause = 25;
                     if (prev.type == .vowel) {
-                        if ((phflags(p) & types.ph_nopause) == 0) p.prepause = 12;
+                        if (!phflags(p).nopause) p.prepause = 12;
                     }
                 }
 
@@ -420,7 +420,7 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
                 var end_of_clause: i32 = 0;
                 var j = ix + 1;
                 while (list[j].newword == 0) : (j += 1) {
-                    if (list[j].type == .vowel and (phflags(&list[j]) & types.ph_nonsyllabic) == 0)
+                    if (list[j].type == .vowel and !phflags(&list[j]).nonsyllabic)
                         tr.lengths.more_syllables += 1;
 
                     if (list[j].ph.?.code == types.phon_pause_clause) end_of_clause = 2;
@@ -456,7 +456,7 @@ pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phon
                 } else {
                     length_mod = tr.lengths.length_mods[next2type * 10 + next.ph.?.length_mod];
 
-                    if (next.type == .nasal and (next2.type == .stop or next2.type == .vstop) and (phflags(next3) & types.ph_voiceless) != 0)
+                    if (next.type == .nasal and (next2.type == .stop or next2.type == .vstop) and phflags(next3).voiceless)
                         length_mod -= 15;
                 }
 

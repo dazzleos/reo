@@ -527,23 +527,7 @@ pub const LanguageOptions = struct {
 
 pub const PhonemeType = @import("../phonemes/table.zig").PhonemeType;
 
-// phoneme flags
-pub const ph_unstressed: u32 = 1 << 1;
-pub const ph_voiceless: u32 = 1 << 3;
-pub const ph_voiced: u32 = 1 << 4;
-pub const ph_sibilant: u32 = 1 << 5;
-pub const ph_nolink: u32 = 1 << 6;
-pub const ph_trill: u32 = 1 << 7;
-pub const ph_palatal: u32 = 1 << 9;
-pub const ph_brkafter: u32 = 1 << 14;
-pub const ph_nonsyllabic: u32 = 1 << 20;
-pub const ph_long: u32 = 1 << 21;
-pub const ph_lengthenstop: u32 = 1 << 22;
-pub const ph_rhotic: u32 = 1 << 23;
-pub const ph_nopause: u32 = 1 << 24;
-pub const ph_prevoice: u32 = 1 << 25;
-pub const ph_flag1: u32 = 1 << 28;
-pub const ph_flag2: u32 = 1 << 29;
+pub const PhonemeFlags = @import("../phonemes/table.zig").PhonemeFlags;
 
 // fixed phoneme code numbers
 pub const phon_control = 1;
