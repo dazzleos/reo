@@ -11,8 +11,8 @@
 //!  * a punctuation/symbol name missing from the dictionary is never retried
 //!    in a second (English) translator, as the only translator is English.
 //!
-//! The text decoder, like the C one, treats the terminating NUL of the input
-//! as a character (the string length passed to the decoder includes it).
+//! The text decoder, like the C one, reads a terminating NUL after the input
+//! as a final character (here a virtual one, one past the end of the slice).
 
 const std = @import("std");
 const defs = @import("translate_defs.zig");
@@ -62,9 +62,19 @@ pub var clause_start_char: i32 = 0;
 pub var option_punctlist: [N_PUNCTLIST]u32 = @splat(0);
 
 /// Start reading a new text (text_decoder_decode_string with length -1, UTF-8).
-pub fn SetText(string: [:0]const u8) void {
-    g.text = @as([*]const u8, string.ptr)[0 .. string.len + 1];
+pub fn SetText(string: []const u8) void {
+    g.text = string;
     g.text_pos = 0;
+}
+
+/// Byte `i` of the text, followed by a terminating 0.
+fn byteAt(i: usize) u8 {
+    return if (i < g.text.len) g.text[i] else 0;
+}
+
+/// Number of bytes to decode, including the terminating 0.
+fn textEnd() usize {
+    return g.text.len + 1;
 }
 
 /// Reset the reader before a new text (the relevant part of InitText2()).
@@ -78,9 +88,9 @@ const Decoded = struct { c: u32, next: usize };
 
 /// string_decoder_getc_utf_8
 fn decodeAt(pos: usize) Decoded {
-    const end = g.text.len;
+    const end = textEnd();
     var p = pos;
-    const c: u8 = g.text[p];
+    const c: u8 = byteAt(p);
     p += 1;
     var n_tail: usize = 0;
     switch (c & 0xF0) {
@@ -94,7 +104,7 @@ fn decodeAt(pos: usize) Decoded {
     var ret: u32 = if (n_tail == 1) (c & 0x1F) else (c & 0x0F);
     var i: usize = 0;
     while (i < n_tail) : (i += 1) {
-        const t = g.text[p];
+        const t = byteAt(p);
         if ((t & 0xC0) != 0x80) return .{ .c = 0xFFFD, .next = p };
         ret = (ret << 6) + (t & 0x3F);
         p += 1;
@@ -105,18 +115,18 @@ fn decodeAt(pos: usize) Decoded {
 }
 
 fn text_decoder_eof() bool {
-    return g.text_pos >= g.text.len;
+    return g.text_pos >= textEnd();
 }
 
 fn text_decoder_getc() i32 {
-    if (g.text_pos >= g.text.len) return 0;
+    if (g.text_pos >= textEnd()) return 0;
     const d = decodeAt(g.text_pos);
     g.text_pos = d.next;
     return @intCast(d.c);
 }
 
 fn text_decoder_peekc() i32 {
-    if (g.text_pos >= g.text.len) return 0;
+    if (g.text_pos >= textEnd()) return 0;
     return @intCast(decodeAt(g.text_pos).c);
 }
 

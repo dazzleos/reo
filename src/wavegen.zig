@@ -91,14 +91,13 @@ fn wcmdqIncHead() void {
 
 // ---- output buffer ----
 
-pub var out_buf: [16384]u8 = undefined;
-pub var out_ptr: usize = 0;
-pub var out_end: usize = 0;
+/// Samples are written to out[0..out_n] by fill().
+var out: []i16 = &.{};
+var out_n: usize = 0;
 
 inline fn put16(v: i32) void {
-    out_buf[out_ptr] = @truncate(@as(u32, @bitCast(v)));
-    out_buf[out_ptr + 1] = @truncate(@as(u32, @bitCast(v >> 8)));
-    out_ptr += 2;
+    out[out_n] = @truncate(v);
+    out_n += 1;
 }
 
 /// The synthesizer's state, carried from one call to the next.
@@ -623,7 +622,7 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
         g.echo_head += 1;
         if (g.echo_head >= t.N_ECHO_BUF) g.echo_head = 0;
 
-        if (out_ptr + 2 > out_end) return 1;
+        if (out_n >= out.len) return 1;
     }
 }
 
@@ -652,7 +651,7 @@ fn playSilence(length: i32, resume_: bool) i32 {
         g.echo_head += 1;
         if (g.echo_head >= t.N_ECHO_BUF) g.echo_head = 0;
 
-        if (out_ptr + 2 > out_end) return 1;
+        if (out_n >= out.len) return 1;
     }
     return 0;
 }
@@ -706,7 +705,7 @@ fn playWave(length: i32, resume_: bool, data_off: usize, scale: i32, amp: i32) i
         g.echo_head += 1;
         if (g.echo_head >= t.N_ECHO_BUF) g.echo_head = 0;
 
-        if (out_ptr + 2 > out_end) return 1;
+        if (out_n >= out.len) return 1;
     }
     return 0;
 }
@@ -934,7 +933,7 @@ fn setSynth(length: i32, modn: i32, fr1: *const Frame, fr2: *const Frame) void {
 fn wavegenFill2() i32 {
     if (g.wdata.pitch < 102400) g.wdata.pitch = 102400; // min pitch, 25 Hz  (25 << 12)
 
-    while (out_ptr < out_end) {
+    while (out_n < out.len) {
         if (wcmdqUsed() <= 0) {
             if (g.echo_complete > 0) {
                 // continue to play silence until echo is completed
@@ -996,6 +995,11 @@ fn wavegenFill2() i32 {
     return 0;
 }
 
-pub fn wavegenFill() i32 {
-    return wavegenFill2();
+/// Run queued commands until `buf` is full or the queue is empty; returns
+/// the number of samples written.
+pub fn fill(buf: []i16) usize {
+    out = buf;
+    out_n = 0;
+    _ = wavegenFill2();
+    return out_n;
 }

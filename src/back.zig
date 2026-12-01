@@ -204,11 +204,10 @@ pub fn synthLine(gpa: std.mem.Allocator, phl: Phl, out: *std.ArrayList(u8)) !voi
         _ = synthesize.generate(&phoneme_list, &n_phoneme_list, false);
     }
 
+    var chunk: [outbuf_size / 2]i16 = undefined;
     while (true) {
-        wg.out_ptr = 0;
-        wg.out_end = outbuf_size;
-        _ = wg.wavegenFill();
-        try out.appendSlice(gpa, wg.out_buf[0..wg.out_ptr]);
+        const n = wg.fill(&chunk);
+        try out.appendSlice(gpa, std.mem.sliceAsBytes(chunk[0..n]));
 
         if (synthesize.generate(&phoneme_list, &n_phoneme_list, true) == 0) {
             if (wg.wcmdqUsed() == 0) {

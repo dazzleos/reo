@@ -2,7 +2,7 @@
 //!
 //! Typical use (see front_main.zig):
 //!     if (!translate.Init()) return error.InitFailed;
-//!     textphon.begin(text);                    // text: [:0]const u8, UTF-8
+//!     textphon.begin(text);                    // text: []const u8, UTF-8
 //!     while (!textphon.eof()) {
 //!         const c = textphon.nextClause();     // SpeakNextClause() up to CalcLengths
 //!         // c.list is phoneme_list[0..n_phoneme_list] (entry 0 is the "previous"
@@ -31,7 +31,7 @@ pub const Clause = struct {
 };
 
 /// Start reading a new text.  The slice must stay valid until all clauses are read.
-pub fn begin(text: [:0]const u8) void {
+pub fn begin(text: []const u8) void {
     translate.InitText();
     readclause.SetText(text);
 }
@@ -53,7 +53,7 @@ pub fn nextClause() Clause {
 
 /// Append the phonemes of `text` (clause by clause, '\n' after each) to `out`.
 /// translate.Init() must have been called.
-pub fn phonemize(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList(u8)) !void {
+pub fn phonemize(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
     begin(text);
     var buf: [4096]u8 = undefined;
     while (true) {
@@ -67,7 +67,7 @@ pub fn phonemize(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList
 
 /// Dump the clauses of `text` in the format of test/phlist/NNN.phl (only the
 /// "clause", "nph" and "ph" lines), after CalcPitches.
-pub fn dumpPhl(gpa: std.mem.Allocator, text: [:0]const u8, out: *std.ArrayList(u8)) !void {
+pub fn dumpPhl(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
     begin(text);
     var k: usize = 0;
     while (true) : (k += 1) {

@@ -1,93 +1,101 @@
-// usage: speak "text" out.wav      (16 bit mono 22050 Hz WAV)
-//        speak --corpus corpus.txt outdir (outdir/NNN.pcm per line)
-//        speak --phl "text"           (phoneme list after CalcLengths)
-//        speak --raw "text" out.pcm (headerless PCM)
+//! speak "text" out.wav                  16 bit mono WAV
+//! speak --raw "text" out.pcm            headerless samples
+//! speak --phonemes "text"               the phonemes of each clause
+//! speak --corpus corpus.txt outdir      every line to outdir/NNN.pcm, in one
+//!                                       process (eSpeak NG keeps state between texts)
+//! speak --phl "text"                    phoneme lists after CalcLengths (debugging)
 const std = @import("std");
 const speak = @import("speak");
 
-fn le32(v: u32) [4]u8 {
-    return @bitCast(std.mem.nativeToLittle(u32, v));
+const usage =
+    \\usage: speak [--raw] "text" out.wav
+    \\       speak --phonemes "text"
+    \\       speak --corpus corpus.txt outdir
+    \\       speak --phl "text"
+    \\
+;
+
+fn fail(io: std.Io) noreturn {
+    std.Io.File.stderr().writeStreamingAll(io, usage) catch {};
+    std.process.exit(2);
 }
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
+    const cwd = std.Io.Dir.cwd();
     var args = init.minimal.args.iterate();
     _ = args.next();
-    var raw = false;
-    var text_arg = args.next();
-    if (text_arg != null and std.mem.eql(u8, text_arg.?, "--phl")) {
-        // speak --phl "text": the phoneme list after CalcLengths, to stdout
-        const t = args.next() orelse std.process.exit(2);
-        const z = try gpa.allocSentinel(u8, t.len, 0);
-        defer gpa.free(z);
-        @memcpy(z, t);
-        var out: std.ArrayList(u8) = .empty;
-        defer out.deinit(gpa);
-        try speak.dumpPhl(gpa, z, &out);
-        try std.Io.File.stdout().writeStreamingAll(io, out.items);
-        return;
-    }
-    if (text_arg != null and std.mem.eql(u8, text_arg.?, "--corpus")) {
-        // speak --corpus corpus.txt outdir: every line, in one process (as
-        // eSpeak NG state carries over between calls), to outdir/NNN.pcm
-        const corpus = args.next() orelse std.process.exit(2);
-        const dir = args.next() orelse std.process.exit(2);
-        const data = try std.Io.Dir.cwd().readFileAlloc(io, corpus, gpa, .unlimited);
-        defer gpa.free(data);
-        try std.Io.Dir.cwd().createDirPath(io, dir);
-        var it = std.mem.splitScalar(u8, data, '\n');
-        var k: usize = 0;
-        while (it.next()) |line| : (k += 1) {
-            if (it.peek() == null and line.len == 0) break;
-            const z = try gpa.allocSentinel(u8, line.len, 0);
-            defer gpa.free(z);
-            @memcpy(z, line);
-            var pcm: std.ArrayList(u8) = .empty;
-            defer pcm.deinit(gpa);
-            try speak.synthText(gpa, z, &pcm);
-            var name: [4096]u8 = undefined;
-            const sub = try std.fmt.bufPrint(&name, "{s}/{d:0>3}.pcm", .{ dir, k });
-            try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = sub, .data = pcm.items });
-        }
-        return;
-    }
-    if (text_arg != null and std.mem.eql(u8, text_arg.?, "--raw")) {
-        raw = true;
-        text_arg = args.next();
-    }
-    const text = text_arg orelse {
-        try std.Io.File.stderr().writeStreamingAll(io, "usage: speak [--raw] \"text\" out.wav\n");
-        std.process.exit(2);
-    };
-    const path = args.next() orelse {
-        try std.Io.File.stderr().writeStreamingAll(io, "usage: speak [--raw] \"text\" out.wav\n");
-        std.process.exit(2);
-    };
-
-    const z = try gpa.allocSentinel(u8, text.len, 0);
-    defer gpa.free(z);
-    @memcpy(z, text);
-
-    var pcm: std.ArrayList(u8) = .empty;
-    defer pcm.deinit(gpa);
-    try speak.synthText(gpa, z, &pcm);
+    const first = args.next() orelse fail(io);
 
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
-    if (!raw) {
-        const n: u32 = @intCast(pcm.items.len);
-        try out.appendSlice(gpa, "RIFF");
-        try out.appendSlice(gpa, &le32(36 + n));
-        try out.appendSlice(gpa, "WAVEfmt ");
-        try out.appendSlice(gpa, &le32(16));
-        try out.appendSlice(gpa, &.{ 1, 0, 1, 0 }); // PCM, mono
-        try out.appendSlice(gpa, &le32(22050));
-        try out.appendSlice(gpa, &le32(22050 * 2));
-        try out.appendSlice(gpa, &.{ 2, 0, 16, 0 });
-        try out.appendSlice(gpa, "data");
-        try out.appendSlice(gpa, &le32(n));
+
+    if (std.mem.eql(u8, first, "--phonemes")) {
+        const text = args.next() orelse fail(io);
+        var phonemizer = try speak.Phonemizer.init(text);
+        var buf: [1024]u8 = undefined;
+        while (phonemizer.next()) |clause| {
+            try out.appendSlice(gpa, clause.phonemeString(&buf));
+            try out.append(gpa, '\n');
+            // synthesise it, as the next clause can only be read after that
+            var waveform = speak.Waveform.init(clause);
+            var samples: [1024]i16 = undefined;
+            while (waveform.read(&samples) > 0) {}
+        }
+        try std.Io.File.stdout().writeStreamingAll(io, out.items);
+    } else if (std.mem.eql(u8, first, "--phl")) {
+        const text = args.next() orelse fail(io);
+        try speak.dumpPhl(gpa, text, &out);
+        try std.Io.File.stdout().writeStreamingAll(io, out.items);
+    } else if (std.mem.eql(u8, first, "--corpus")) {
+        const corpus = args.next() orelse fail(io);
+        const dir = args.next() orelse fail(io);
+        const data = try cwd.readFileAlloc(io, corpus, gpa, .unlimited);
+        defer gpa.free(data);
+        try cwd.createDirPath(io, dir);
+        var lines = std.mem.splitScalar(u8, data, '\n');
+        var k: usize = 0;
+        while (lines.next()) |line| : (k += 1) {
+            if (lines.peek() == null and line.len == 0) break;
+            const samples = try speak.say(gpa, line);
+            defer gpa.free(samples);
+            var name: [4096]u8 = undefined;
+            const path = try std.fmt.bufPrint(&name, "{s}/{d:0>3}.pcm", .{ dir, k });
+            out.clearRetainingCapacity();
+            try appendSamples(gpa, &out, samples);
+            try cwd.writeFile(io, .{ .sub_path = path, .data = out.items });
+        }
+    } else {
+        const raw = std.mem.eql(u8, first, "--raw");
+        const text = if (raw) args.next() orelse fail(io) else first;
+        const path = args.next() orelse fail(io);
+        const samples = try speak.say(gpa, text);
+        defer gpa.free(samples);
+        if (!raw) try writeWavHeader(gpa, &out, samples.len);
+        try appendSamples(gpa, &out, samples);
+        try cwd.writeFile(io, .{ .sub_path = path, .data = out.items });
     }
-    try out.appendSlice(gpa, pcm.items);
-    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = out.items });
+}
+
+/// 16 bit little endian, as in WAV files.
+fn appendSamples(gpa: std.mem.Allocator, out: *std.ArrayList(u8), samples: []const i16) !void {
+    for (samples) |s| try out.appendSlice(gpa, &std.mem.toBytes(std.mem.nativeToLittle(i16, s)));
+}
+
+fn writeWavHeader(gpa: std.mem.Allocator, out: *std.ArrayList(u8), n_samples: usize) !void {
+    const data_len: u32 = @intCast(n_samples * 2);
+    const le = std.mem.nativeToLittle;
+    try out.appendSlice(gpa, "RIFF");
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u32, 36 + data_len)));
+    try out.appendSlice(gpa, "WAVEfmt ");
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u32, 16)));
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u16, 1))); // PCM
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u16, 1))); // mono
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u32, speak.sample_rate)));
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u32, speak.sample_rate * 2)));
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u16, 2))); // bytes per sample
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u16, 16))); // bits per sample
+    try out.appendSlice(gpa, "data");
+    try out.appendSlice(gpa, &std.mem.toBytes(le(u32, data_len)));
 }
