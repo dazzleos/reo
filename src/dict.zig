@@ -26,6 +26,7 @@ const std = @import("std");
 const defs = @import("translate_defs.zig");
 const st = @import("translate_state.zig");
 const util = @import("translate_util.zig");
+const cstr = @import("cstr.zig");
 const phon = @import("phonemes.zig");
 const numbers = @import("numbers.zig");
 const translate = @import("translate.zig");
@@ -1680,7 +1681,7 @@ fn appendByte(buf: [*]u8, b: u8) void {
 
 /// Translate a word bounded by space characters.
 /// Append the result to 'phonemes' and any standard prefix/suffix in 'end_phonemes'
-pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size: usize, end_phonemes: ?[*]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
+pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size: usize, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: u32, dict_flags: ?*[2]u32) i32 {
     var any_alpha: i32 = 0;
     var digit_count: u32 = 0;
     var match1 = MatchRecord{};
@@ -1876,7 +1877,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
 
             if (match1.phonemes[0] == defs.phonSWITCH and (word_flags & defs.FLAG_DONT_SWITCH_TRANSLATOR) == 0) {
                 // an instruction to switch language, return immediately so we can re-translate
-                copyZ(phonemes, match1.phonemes);
+                cstr.copy(phonemes[0..ph_size], cstr.span(match1.phonemes));
                 return 0;
             }
 
@@ -1891,7 +1892,7 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
                         // no prefix length specified
                         match1.end_type |= @as(i32, @intCast(@intFromPtr(p) - @intFromPtr(p_start)));
                     }
-                    copyZ(end_phonemes.?, match1.phonemes);
+                    cstr.copy(end_phonemes.?, cstr.span(match1.phonemes));
                     @memcpy(p_start[0..wc_len], word_copy[0..wc_len]);
                     return match1.end_type;
                 }
@@ -1904,14 +1905,6 @@ pub fn TranslateRules(tr: *Translator, p_start: [*]u8, phonemes: [*]u8, ph_size:
 
     @memcpy(p_start[0..wc_len], word_copy[0..wc_len]);
     return 0;
-}
-
-fn copyZ(dst: [*]u8, src: CP) void {
-    var i: usize = 0;
-    while (true) : (i += 1) {
-        dst[i] = src[i];
-        if (src[i] == 0) break;
-    }
 }
 
 // ---------------------------------------------------------------------------

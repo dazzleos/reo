@@ -33,6 +33,7 @@ const std = @import("std");
 const defs = @import("translate_defs.zig");
 const st = @import("translate_state.zig");
 const util = @import("translate_util.zig");
+const cstr = @import("cstr.zig");
 const phonemes = @import("phonemes.zig");
 const dict = @import("dict.zig");
 const readclause = @import("readclause.zig");
@@ -171,20 +172,16 @@ fn segmentReplacement(tr: *Translator, text: CP, out: [*]u8, out_size: usize) vo
 
 /// snprintf(dst, size, "%s", src) for a NUL terminated src; returns strlen(src)
 fn snprintfStr(dst: [*]u8, size: usize, src: [*]const u8) usize {
-    const n = util.strlen(src);
-    if (size > 0) {
-        const m = @min(n, size - 1);
-        @memcpy(dst[0..m], src[0..m]);
-        dst[m] = 0;
-    }
-    return n;
+    const str = cstr.span(src);
+    cstr.copy(dst[0..size], str);
+    return str.len;
 }
 
 fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab, wtab_remaining: i32, word_out_in: ?[*]u8, depth: i32) u32 {
     var words_phonemes: [defs.N_WORD_PHONEMES]u8 = @splat(0);
     var phon_ptr: [*]u8 = &words_phonemes;
 
-    const flags = tw.TranslateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &any_stressed_words, &st.word_phonemes, st.word_phonemes.len);
+    const flags = tw.TranslateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &any_stressed_words, &st.word_phonemes);
     if ((flags & defs.FLAG_TEXTMODE) != 0 and word_out_in != null) {
         // Ensure that start of word rules match with the replaced text
         var word: [2 + defs.N_WORD_BYTES * 2]u8 = @splat(0);
@@ -213,7 +210,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
                 var word_replacement2: [defs.N_WORD_BYTES + 1]u8 = @splat(0);
                 _ = translateWordWithBounds(tr, word_out, wtab, wtab_remaining, &word_replacement2, depth + 1);
             } else {
-                _ = tw.TranslateWord3(tr, word_out, wtab, wtab_remaining, null, &any_stressed_words, &st.word_phonemes, st.word_phonemes.len);
+                _ = tw.TranslateWord3(tr, word_out, wtab, wtab_remaining, null, &any_stressed_words, &st.word_phonemes);
             }
 
             var n: usize = undefined;
