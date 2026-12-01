@@ -198,7 +198,7 @@ pub fn wavegenInit(rate: i32, wavemult_fact_in: i32) void {
     for (0..t.N_EMBEDDED_VALUES) |ix| t.embedded_value[ix] = embedded_default[ix];
 
     // set up window to generate a spread of harmonics from a
-    // single peak for HF g.peaks
+    // single peak for HF peaks
     g.wavemult_max = @divTrunc(t.samplerate * wavemult_fact, 256 * 50);
     if (g.wavemult_max > N_WAVEMULT) g.wavemult_max = N_WAVEMULT;
 
@@ -254,7 +254,7 @@ fn wavegenSetEcho() void {
     if (amp == 0) g.echo_length = 0;
     if (amp > 20) g.echo_length = eh * 2; // perhaps allow 2 echo periods if the echo is loud.
 
-    // g.echo_amp units are 1/256ths of the amplitude of the original sound.
+    // echo_amp units are 1/256ths of the amplitude of the original sound.
     g.echo_amp = amp;
     // compensate (partially) for increase in amplitude due to echo
     g.general_amplitude = getAmplitude();
@@ -323,12 +323,12 @@ fn peaksToHarmspect(pitch: i32, htab: usize, control: i32) i32 {
         }
     }
 
-    // find the nearest harmonic for HF g.peaks where we don't use shape
+    // find the nearest harmonic for HF peaks where we don't use shape
     while (pk < N_PEAKS) : (pk += 1) {
         const x = g.peaks[pk].height >> 14;
         g.peak_height[pk] = @divTrunc(x *% x *% 5, 2);
 
-        // find the nearest harmonic for HF g.peaks where we don't use shape
+        // find the nearest harmonic for HF peaks where we don't use shape
         if (control == 0) {
             // set this initially, but make changes only at the quiet point
             g.peak_harmonic[pk] = @divTrunc(g.peaks[pk].freq, pitch);
@@ -482,7 +482,7 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
 
                 var pk: usize = nh + 1;
                 while (pk < N_PEAKS) : (pk += 1) {
-                    // find the nearest harmonic for HF g.peaks where we don't use shape
+                    // find the nearest harmonic for HF peaks where we don't use shape
                     g.peak_harmonic[pk] = @divTrunc(@divTrunc(g.peaks[pk].freq, g.wdata.pitch *% 8) + 1, 2);
                 }
 
@@ -539,7 +539,7 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
         const waveph: u16 = @truncate(@as(u32, @bitCast(g.wavephase)) >> 16);
         var total: i32 = 0;
 
-        // apply HF g.peaks, formants 6,7,8
+        // apply HF peaks, formants 6,7,8
         // add a single harmonic and then spread this my multiplying by a
         // window.  This is to reduce the processing power needed to add the
         // higher frequence harmonics.
@@ -551,11 +551,11 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
                 total = @truncate(@as(i64, total) + @as(i64, tabs.sin_tab[theta >> 5]) * g.peak_height[pk]);
             }
 
-            // spread the g.peaks by multiplying by a window
+            // spread the peaks by multiplying by a window
             total = @truncate(@as(i64, @divTrunc(total, g.hf_factor)) * g.wavemult[@intCast(g.cbytes)]);
         }
 
-        // apply main g.peaks, formants 0 to 5
+        // apply main peaks, formants 0 to 5
         var theta: u16 = waveph;
 
         var h: i32 = 1;
@@ -610,8 +610,8 @@ fn wavegen(length: i32, modulation: i32, resume_: bool, fr1: *const Frame, fr2: 
         // check for overflow, 16bit signed samples
         if (z >= 32768) {
             const ov = @divTrunc(8388608, z1) - 1; // 8388608 is 2^23, i.e. max value * 256
-            if (ov < g.agc) g.agc = ov; // set g.agc to number of 1/256ths to multiply the sample by
-            z = (z1 *% g.agc) >> 8; // reduce sample by g.agc value to prevent overflow
+            if (ov < g.agc) g.agc = ov; // set agc to number of 1/256ths to multiply the sample by
+            z = (z1 *% g.agc) >> 8; // reduce sample by agc value to prevent overflow
         } else if (z <= -32768) {
             const ov = @divTrunc(-8388608, z1) - 1;
             if (ov < g.agc) g.agc = ov;

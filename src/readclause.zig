@@ -1,6 +1,6 @@
-//! Reads plain UTF-8 g.text and splits it into clauses.
+//! Reads plain UTF-8 text and splits it into clauses.
 //!
-//! Differences from the C code (this port is en-us, plain g.text only):
+//! Differences from the C code (this port is en-us, plain text only):
 //!  * only UTF-8 input (no 8-bit code pages, UCS-2 or wchar_t input);
 //!  * no SSML, `<sub>`/`<audio>`, embedded commands (`\001` ...), sound icons,
 //!    phoneme-input mode, skip_characters/end_character_position, or
@@ -11,7 +11,7 @@
 //!  * a punctuation/symbol name missing from the dictionary is never retried
 //!    in a second (English) translator, as the only translator is English.
 //!
-//! The g.text decoder, like the C one, treats the terminating NUL of the input
+//! The text decoder, like the C one, treats the terminating NUL of the input
 //! as a character (the string length passed to the decoder includes it).
 
 const std = @import("std");
@@ -61,13 +61,13 @@ pub var clause_start_char: i32 = 0;
 /// punctuation characters to be spoken when option_punctuation == 2 (0 terminated)
 pub var option_punctlist: [N_PUNCTLIST]u32 = @splat(0);
 
-/// Start reading a new g.text (text_decoder_decode_string with length -1, UTF-8).
+/// Start reading a new text (text_decoder_decode_string with length -1, UTF-8).
 pub fn SetText(string: [:0]const u8) void {
     g.text = @as([*]const u8, string.ptr)[0 .. string.len + 1];
     g.text_pos = 0;
 }
 
-/// Reset the reader before a new g.text (the relevant part of InitText2()).
+/// Reset the reader before a new text (the relevant part of InitText2()).
 pub fn InitText2() void {
     g.ungot_char = 0;
     g.ungot_char2 = 0;

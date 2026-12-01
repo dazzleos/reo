@@ -119,7 +119,7 @@ const State = struct {
 
 var g: State = .{};
 
-/// SetSpeed(control): control & 1 sets g.len_speeds, control & 2 the speed
+/// SetSpeed(control): control & 1 sets len_speeds, control & 2 the speed
 /// factors used by synthesis.
 pub fn setSpeed(control: i32) void {
     const speed = &t.speed;
