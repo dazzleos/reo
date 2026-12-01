@@ -201,6 +201,7 @@ pub const Voice = struct {
 
 /// A synthesiser: its voice and its state from one sample to the next.
 pub const Synth = struct {
+    generator: @import("generator.zig").State = .{},
     commands: @import("commands.zig").State = .{},
     /// The voice (voice in voice.c).
     voice: Voice = .{},

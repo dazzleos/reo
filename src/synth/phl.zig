@@ -206,7 +206,7 @@ pub fn synthLine(gpa: std.mem.Allocator, phl: Phl, out: *std.ArrayList(u8)) !voi
         try out.appendSlice(gpa, std.mem.sliceAsBytes(chunk[0..n]));
 
         if (commands.generate(synth, &phoneme_list, &n_phoneme_list, true) == 0) {
-            if (generator.wcmdqUsed() == 0) {
+            if (generator.wcmdqUsed(synth) == 0) {
                 // SpeakNextClause(1)
                 if (next >= phl.clauses.len) return;
                 loadClause(&phl.clauses[next]);

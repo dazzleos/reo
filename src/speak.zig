@@ -172,7 +172,7 @@ pub const Waveform = struct {
             if (self.finished) break;
             self.chunk_n = generator.fill(synth, &self.chunk);
             self.chunk_pos = 0;
-            if (commands.generate(synth, self.list, &self.n_phonemes, true) == 0 and generator.wcmdqUsed() == 0)
+            if (commands.generate(synth, self.list, &self.n_phonemes, true) == 0 and generator.wcmdqUsed(synth) == 0)
                 self.finished = true;
         }
         return n;
