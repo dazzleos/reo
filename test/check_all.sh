@@ -1,0 +1,9 @@
+#!/bin/bash
+# Every check: zig unit/gold tests and both corpora against the C reference.
+# Run after each refactoring step; all must pass.
+set -e
+cd "$(dirname "$0")/.."
+zig build test-front test-back test-speak >/dev/null 2>&1 || { zig build test-front test-back test-speak 2>&1 | grep -iE "error|mismatch" | head; exit 1; }
+test/check_wide.sh test/corpus.txt 3
+test/check_wide.sh test/corpus_wide.txt 3
+echo "all checks passed"
