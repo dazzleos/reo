@@ -15,6 +15,7 @@
 const std = @import("std");
 const types = @import("types.zig");
 const translator = @import("translator.zig");
+const Translator = translator.Translator;
 const dictionary = @import("dictionary.zig");
 const clause = @import("clause.zig");
 const reader = @import("reader.zig");
@@ -31,14 +32,14 @@ pub const Clause = struct {
 };
 
 /// Start reading a new text.  The slice must stay valid until all clauses are read.
-pub fn begin(text: []const u8) void {
-    clause.initText();
-    reader.setText(text);
+pub fn begin(tr: *Translator, text: []const u8) void {
+    clause.initText(tr);
+    reader.setText(tr, text);
 }
 
 /// True when all clauses of the text have been read.
-pub fn eof() bool {
-    return reader.eof();
+pub fn eof(tr: *Translator) bool {
+    return reader.eof(tr);
 }
 
 /// Translate the next clause and calculate its pitches (TranslateClause + CalcPitches).
@@ -53,22 +54,22 @@ pub fn nextClause() Clause {
 
 /// Append the phonemes of `text` (clause by clause, '\n' after each) to `out`.
 /// clause.init() must have been called.
-pub fn phonemize(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
-    begin(text);
+pub fn phonemize(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
+    begin(tr, text);
     var buf: [4096]u8 = undefined;
     while (true) {
         clause.translateClauseWithTerminator(&translator.current, null, null);
         const n = dictionary.getTranslatedPhonemeString(translator.phoneme_list[0..translator.n_phoneme_list], &buf);
         try out.appendSlice(gpa, buf[0..n]);
         try out.append(gpa, '\n');
-        if (reader.eof()) break;
+        if (reader.eof(tr)) break;
     }
 }
 
 /// Dump the clauses of `text` in the format of test/phlist/NNN.phl (only the
 /// "clause", "nph" and "ph" lines), after CalcPitches.
-pub fn dumpPhl(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
-    begin(text);
+pub fn dumpPhl(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
+    begin(tr, text);
     var k: usize = 0;
     while (true) : (k += 1) {
         const c = nextClause();
@@ -83,7 +84,7 @@ pub fn dumpPhl(gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)
                 p.pitch2, p.std_length, if (p.ph) |q| q.code else 0,
             });
         }
-        if (reader.eof()) break;
+        if (reader.eof(tr)) break;
     }
 }
 

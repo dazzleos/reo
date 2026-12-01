@@ -12,6 +12,7 @@ test "phonemes of corpus line 1" {
     try std.testing.expect(internal.clause.init());
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
-    try internal.phonemize.phonemize(gpa, "The quick brown fox jumps over the lazy dog.", &out);
+    const tr = &internal.translator.current;
+    try internal.phonemize.phonemize(tr, gpa, "The quick brown fox jumps over the lazy dog.", &out);
     try std.testing.expectEqualStrings("D@2 kw'Ik br'aUn f'0ks dZ'Vmps ,oUv3 D@2 l'eIzi d'0g\n", out.items);
 }

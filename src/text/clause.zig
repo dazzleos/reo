@@ -789,8 +789,8 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     translator.pre_pause = 0;
     g.any_stressed_words = false;
 
-    reader.clause_start_char = reader.count_characters;
-    if (reader.clause_start_char < 0) reader.clause_start_char = 0;
+    tr.reader.clause_start_char = tr.reader.count_characters;
+    if (tr.reader.clause_start_char < 0) tr.reader.clause_start_char = 0;
 
     @memset(&g.charix, 0);
     @memset(&g.words_store, .{});
@@ -1433,7 +1433,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     }
     translator.n_ph_list2 += 2;
 
-    if (reader.eof() and (word_count == 0 or translator.option_endpause == 0)) clause_pause = 10;
+    if (reader.eof(tr) and (word_count == 0 or translator.option_endpause == 0)) clause_pause = 10;
 
     phoneme_list.makePhonemeList(tr, clause_pause, new_sentence2);
     translator.phoneme_list[types.max_phoneme_list].ph = null; // recognize end of phoneme_list array, in Generate()
@@ -1444,7 +1444,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 }
 
 /// Reset the text reader and clause counters before translating a new text (InitText).
-pub fn initText() void {
+pub fn initText(tr: *Translator) void {
     count_sentences = 0;
     count_words = 0;
     skip_sentences = 0;
@@ -1452,7 +1452,7 @@ pub fn initText() void {
     skipping_text = false;
     g.new_sentence = true;
     translator.option_sayas = 0;
-    reader.initText2();
+    reader.initText2(tr);
 }
 
 // ---------------------------------------------------------------------------

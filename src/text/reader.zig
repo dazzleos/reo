@@ -42,55 +42,51 @@ const c_intonation_type: i32 = types.clause_intonation_type;
 // ---------------------------------------------------------------------------
 // reader state
 
-/// State carried from one call to the next.
-const State = struct {
-    /// the text being read, including its terminating NUL
+/// The reader's state, in the translator (`tr.reader`).
+pub const State = struct {
+    /// the text being read
     text: []const u8 = "",
     text_pos: usize = 0,
     ungot_char: u21 = 0,
     ungot_char2: u21 = 0,
+    /// number of characters read so far (starts at -1, as in initText2())
+    count_characters: i32 = -1,
+    /// value of count_characters at the start of the current clause (set by the caller)
+    clause_start_char: i32 = 0,
+    /// punctuation characters to be spoken when option_punctuation == 2 (0 terminated)
+    option_punctlist: [max_punctlist]u32 = @splat(0),
 };
 
-var g: State = .{};
-
-/// number of characters read so far (starts at -1, as in initText2())
-pub var count_characters: i32 = -1;
-/// value of count_characters at the start of the current clause (set by the caller)
-pub var clause_start_char: i32 = 0;
-
-/// punctuation characters to be spoken when option_punctuation == 2 (0 terminated)
-pub var option_punctlist: [max_punctlist]u32 = @splat(0);
-
 /// Start reading a new text (text_decoder_decode_string with length -1, UTF-8).
-pub fn setText(string: []const u8) void {
-    g.text = string;
-    g.text_pos = 0;
+pub fn setText(tr: *Translator, string: []const u8) void {
+    tr.reader.text = string;
+    tr.reader.text_pos = 0;
 }
 
 /// Byte `i` of the text, followed by a terminating 0.
-fn byteAt(i: usize) u8 {
-    return if (i < g.text.len) g.text[i] else 0;
+fn byteAt(tr: *Translator, i: usize) u8 {
+    return if (i < tr.reader.text.len) tr.reader.text[i] else 0;
 }
 
 /// Number of bytes to decode, including the terminating 0.
-fn textEnd() usize {
-    return g.text.len + 1;
+fn textEnd(tr: *Translator) usize {
+    return tr.reader.text.len + 1;
 }
 
 /// Reset the reader before a new text (the relevant part of initText2()).
-pub fn initText2() void {
-    g.ungot_char = 0;
-    g.ungot_char2 = 0;
-    count_characters = -1;
+pub fn initText2(tr: *Translator) void {
+    tr.reader.ungot_char = 0;
+    tr.reader.ungot_char2 = 0;
+    tr.reader.count_characters = -1;
 }
 
 const Decoded = struct { c: u32, next: usize };
 
 /// string_decoder_getc_utf_8
-fn decodeAt(pos: usize) Decoded {
-    const end = textEnd();
+fn decodeAt(tr: *Translator, pos: usize) Decoded {
+    const end = textEnd(tr);
     var p = pos;
-    const c: u8 = byteAt(p);
+    const c: u8 = byteAt(tr, p);
     p += 1;
     var n_tail: usize = 0;
     switch (c & 0xF0) {
@@ -104,7 +100,7 @@ fn decodeAt(pos: usize) Decoded {
     var ret: u32 = if (n_tail == 1) (c & 0x1F) else (c & 0x0F);
     var i: usize = 0;
     while (i < n_tail) : (i += 1) {
-        const t = byteAt(p);
+        const t = byteAt(tr, p);
         if ((t & 0xC0) != 0x80) return .{ .c = 0xFFFD, .next = p };
         ret = (ret << 6) + (t & 0x3F);
         p += 1;
@@ -114,39 +110,39 @@ fn decodeAt(pos: usize) Decoded {
     return .{ .c = ret, .next = p };
 }
 
-fn textDecoderEof() bool {
-    return g.text_pos >= textEnd();
+fn textDecoderEof(tr: *Translator) bool {
+    return tr.reader.text_pos >= textEnd(tr);
 }
 
-fn textDecoderGetc() u21 {
-    if (g.text_pos >= textEnd()) return 0;
-    const d = decodeAt(g.text_pos);
-    g.text_pos = d.next;
+fn textDecoderGetc(tr: *Translator) u21 {
+    if (tr.reader.text_pos >= textEnd(tr)) return 0;
+    const d = decodeAt(tr, tr.reader.text_pos);
+    tr.reader.text_pos = d.next;
     return @intCast(d.c);
 }
 
-fn textDecoderPeekc() u21 {
-    if (g.text_pos >= textEnd()) return 0;
-    return @intCast(decodeAt(g.text_pos).c);
+fn textDecoderPeekc(tr: *Translator) u21 {
+    if (tr.reader.text_pos >= textEnd(tr)) return 0;
+    return @intCast(decodeAt(tr, tr.reader.text_pos).c);
 }
 
-pub fn eof() bool {
-    if (g.ungot_char != 0) return false;
-    return textDecoderEof();
+pub fn eof(tr: *Translator) bool {
+    if (tr.reader.ungot_char != 0) return false;
+    return textDecoderEof(tr);
 }
 
-fn getC() u21 {
-    const c1 = g.ungot_char;
+fn getC(tr: *Translator) u21 {
+    const c1 = tr.reader.ungot_char;
     if (c1 != 0) {
-        g.ungot_char = 0;
+        tr.reader.ungot_char = 0;
         return c1;
     }
-    count_characters += 1;
-    return textDecoderGetc();
+    tr.reader.count_characters += 1;
+    return textDecoderGetc(tr);
 }
 
-fn ungetC(c: u21) void {
-    g.ungot_char = c;
+fn ungetC(tr: *Translator, c: u21) void {
+    tr.reader.ungot_char = c;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,10 +219,10 @@ fn appendInt(dst: []u8, len: *usize, v: u32) void {
     }
 }
 
-fn terminateBufWithSpaceAndZero(buf: []u8, index: usize, unget: ?*const u21) void {
+fn terminateBufWithSpaceAndZero(tr: *Translator, buf: []u8, index: usize, unget: ?*const u21) void {
     buf[index] = ' ';
     buf[index + 1] = 0;
-    if (unget) |c| ungetC(c.*);
+    if (unget) |c| ungetC(tr, c.*);
 }
 
 // ---------------------------------------------------------------------------
@@ -322,12 +318,12 @@ fn announcePunctuation(tr: *Translator, c1: u21, c2_ptr: *u21, output: []u8, buf
 
     if (bufix.* == 0 or !end_clause or (tr.langopts.param[types.lopt_announce_punct] & 2) != 0) {
         var punct_count: u32 = 1;
-        while (!eof() and c2 == c1 and c1 != '<') { // don't eat extra '<', it can miss XML tags
+        while (!eof(tr) and c2 == c1 and c1 != '<') { // don't eat extra '<', it can miss XML tags
             punct_count += 1;
-            c2 = getC();
+            c2 = getC(tr);
         }
         c2_ptr.* = c2;
-        if (end_clause) ungetC(c2);
+        if (end_clause) ungetC(tr, c2);
 
         if (punct_count == 1) {
             // we need the space before punctname, to ensure it doesn't merge with the previous word  (eg.  "2.-a")
@@ -348,10 +344,10 @@ fn announcePunctuation(tr: *Translator, c1: u21, c2_ptr: *u21, output: []u8, buf
         }
     } else {
         // end the clause now and pick up the punctuation next time
-        g.ungot_char2 = c1;
+        tr.reader.ungot_char2 = c1;
         buf[0] = ' ';
         len = 1;
-        ungetC(c2);
+        ungetC(tr, c2);
     }
 
     const bufix1 = bufix.*;
@@ -407,8 +403,8 @@ fn ignoreOrReplaceChar(tr: *Translator, c1: *u21) bool {
     return false;
 }
 
-fn inPunctList(c: i32) bool {
-    for (option_punctlist) |p| {
+fn inPunctList(tr: *Translator, c: i32) bool {
+    for (tr.reader.option_punctlist) |p| {
         if (p == 0) return false;
         if (p == c) return true;
     }
@@ -419,7 +415,7 @@ fn inPunctList(c: i32) bool {
 /// Write the clause (UTF-8, NUL terminated, ending with a space) into `buf`.
 ///
 /// charix[n]  is set for the first byte after each non-space/bracket character
-///            written to buf (count_characters - clause_start_char), -1 for the
+///            written to buf (tr.reader.count_characters - tr.reader.clause_start_char), -1 for the
 ///            continuation bytes of a multi-byte character.  `charix` needs at
 ///            least buf.len entries; `buf` should be at least 100 bytes.
 /// charix_top is set to the number of bytes written to buf.
@@ -452,37 +448,37 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
     tr.clause_lower_count = 0;
     tone_type.* = 0;
 
-    if (g.ungot_char2 != 0) {
-        c2 = g.ungot_char2;
-    } else if (eof()) {
+    if (tr.reader.ungot_char2 != 0) {
+        c2 = tr.reader.ungot_char2;
+    } else if (eof(tr)) {
         c2 = 0;
     } else {
-        c2 = getC();
+        c2 = getC(tr);
     }
 
-    while (!eof() or g.ungot_char != 0 or g.ungot_char2 != 0) {
+    while (!eof(tr) or tr.reader.ungot_char != 0 or tr.reader.ungot_char2 != 0) {
         const cprev2 = cprev;
         cprev = c1;
         c1 = c2;
 
-        if (eof()) {
+        if (eof(tr)) {
             c2 = ' ';
         } else {
-            c2 = getC();
+            c2 = getC(tr);
         }
 
-        g.ungot_char2 = 0;
+        tr.reader.ungot_char2 = 0;
 
         if (c2 == '\n' and translator.option_linelength == -1) {
             // single-line mode, return immediately on NL
             var terminator = clauseTypeFromCodepoint(c1);
             if (terminator == c_none) {
-                charix[ix] = @truncate(count_characters - clause_start_char);
+                charix[ix] = @truncate(tr.reader.count_characters - tr.reader.clause_start_char);
                 charix_top.* = @intCast(ix);
                 ix += chars.utf8Out(c1, buf[ix..].ptr);
                 terminator = types.clause_period; // line doesn't end in punctuation, assume period
             }
-            terminateBufWithSpaceAndZero(buf, ix, null);
+            terminateBufWithSpaceAndZero(tr, buf, ix, null);
             return terminator;
         }
 
@@ -496,7 +492,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             if (stressed_word) {
                 stressed_word = false;
                 c1 = types.char_emphasis; // indicate this word is stressed
-                ungetC(c2);
+                ungetC(tr, c2);
                 c2 = ' ';
             }
 
@@ -507,11 +503,11 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
                 if (c2 == 0x200d) c1 = 0xd4e; // use this unofficial code for chillu-virama
             }
 
-            if (c1 == 0xdca and c2 == 0x200d and !eof()) {
+            if (c1 == 0xdca and c2 == 0x200d and !eof(tr)) {
                 // Sinhala virama followed by Zero-width-joiner: the ZWJ only
                 // selects a touching-conjunct glyph and has no effect on
                 // pronunciation, so drop it.
-                c2 = getC();
+                c2 = getC(tr);
             }
         }
 
@@ -536,20 +532,20 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             parag = 0;
 
             // count consecutive newlines, ignoring other spaces
-            while (!eof() and chars.iswspace(c2)) {
+            while (!eof(tr) and chars.iswspace(c2)) {
                 if (c2 == '\n') parag += 1;
-                c2 = getC();
+                c2 = getC(tr);
             }
             if (parag > 0) {
                 // 2nd newline, assume paragraph
-                terminateBufWithSpaceAndZero(buf, ix, &c2);
+                terminateBufWithSpaceAndZero(tr, buf, ix, &c2);
                 if (parag > 3) parag = 3;
                 return (types.clause_paragraph - 30) + 30 * parag; // several blank lines, longer pause
             }
 
             if (linelength <= translator.option_linelength) {
                 // treat lines shorter than a specified length as end-of-clause
-                terminateBufWithSpaceAndZero(buf, ix, &c2);
+                terminateBufWithSpaceAndZero(tr, buf, ix, &c2);
                 return types.clause_colon;
             }
 
@@ -561,8 +557,8 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
         is_end_clause = false;
 
         if (c1 == '.' and c2 == '.') {
-            while (!eof()) {
-                c_next = getC();
+            while (!eof(tr)) {
+                c_next = getC(tr);
                 if (c_next != '.') break;
                 // 3 or more dots, replace by elipsis
                 c1 = 0x2026;
@@ -571,7 +567,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             if (c1 == 0x2026) {
                 c2 = c_next;
             } else {
-                ungetC(c_next);
+                ungetC(tr, c_next);
             }
         }
 
@@ -580,8 +576,8 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             // Handling of sequences of ? and ! like ??!?, !!??!, ?!! etc
             // Use only first char as determinant
             if ((punct_data & (c_question | c_exclamation)) != 0) {
-                while (!eof() and (clauseTypeFromCodepoint(c2) & (c_question | c_exclamation)) != 0) {
-                    c_next = getC();
+                while (!eof(tr) and (clauseTypeFromCodepoint(c2) & (c_question | c_exclamation)) != 0) {
+                    c_next = getC(tr);
                     c2 = c_next;
                 }
             }
@@ -593,7 +589,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
                 continue;
             }
 
-            if (chars.iswspace(c2) or (punct_data & c_opt_space) != 0 or chars.isBracket(c2) or c2 == '?' or eof() or c2 == types.ctrl_embedded) { // don't check for '-' because it prevents recognizing ':-)'
+            if (chars.iswspace(c2) or (punct_data & c_opt_space) != 0 or chars.isBracket(c2) or c2 == '?' or eof(tr) or c2 == types.ctrl_embedded) { // don't check for '-' because it prevents recognizing ':-)'
                 // note: (c2='?') is for when a smart-quote has been replaced by '?'
                 is_end_clause = true;
             }
@@ -602,7 +598,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
         if (translator.option_punctuation != 0 and iswpunct(c1)) {
             // option is set to explicitly speak punctuation characters
             // if a list of allowed punctuation has been set up, check whether the character is in it
-            if (translator.option_punctuation == 1 or inPunctList(c1)) {
+            if (translator.option_punctuation == 1 or inPunctList(tr, c1)) {
                 tr.phonemes_repeat_count = 0;
                 const terminator = announcePunctuation(tr, c1, &c2, buf, &ix, is_end_clause);
                 if (terminator >= 0) return terminator;
@@ -631,9 +627,9 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             c_next = c2;
 
             if (chars.iswspace(c_next)) {
-                while (!eof() and chars.iswspace(c_next)) {
+                while (!eof(tr) and chars.iswspace(c_next)) {
                     if (c_next == '\n') nl_count += 1;
-                    c_next = getC(); // skip past space(s)
+                    c_next = getC(tr); // skip past space(s)
                 }
             }
 
@@ -646,7 +642,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
                     is_end_clause = false;
                 }
 
-                if (c1 == '.' and c_next == '\'' and textDecoderPeekc() == 's') {
+                if (c1 == '.' and c_next == '\'' and textDecoderPeekc(tr) == 's') {
                     // A special case to handle english acronym + genitive, eg. u.s.a.'s
                     // But avoid breaking clause handling if anything else follows the apostrophe.
                     is_end_clause = false;
@@ -682,7 +678,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             }
 
             if (is_end_clause) {
-                terminateBufWithSpaceAndZero(buf, ix, &c_next);
+                terminateBufWithSpaceAndZero(tr, buf, ix, &c_next);
 
                 if (chars.iswdigit(cprev) and !chars.isAlpha(c_next)) // ????
                     punct_data &= ~@as(i32, types.clause_dot_after_last_word);
@@ -692,8 +688,8 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
                     return types.clause_paragraph;
                 }
                 return punct_data; // only recognise punctuation if followed by a blank or bracket/quote
-            } else if (!eof()) {
-                if (chars.iswspace(c2)) ungetC(c_next);
+            } else if (!eof(tr)) {
+                if (chars.iswspace(c2)) ungetC(tr, c_next);
             }
         }
 
@@ -711,7 +707,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
 
         ix += chars.utf8Out(c1, buf[ix..].ptr);
         if (!chars.iswspace(c1) and !chars.isBracket(c1)) {
-            charix[ix] = @truncate(count_characters - clause_start_char);
+            charix[ix] = @truncate(tr.reader.count_characters - tr.reader.clause_start_char);
             while (j < ix) {
                 charix[j] = -1; // subsequent bytes of a multibyte character
                 j += 1;
@@ -723,13 +719,13 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             // clause too long, getting near end of buffer, so break here
             // try to break at a word boundary (unless we actually reach the end of buffer).
             // (n_buf-4) is to allow for 3 bytes of multibyte character plus terminator.
-            terminateBufWithSpaceAndZero(buf, ix, &c2);
+            terminateBufWithSpaceAndZero(tr, buf, ix, &c2);
             return c_none;
         }
     }
 
     if (stressed_word) ix += chars.utf8Out(types.char_emphasis, buf[ix..].ptr);
-    terminateBufWithSpaceAndZero(buf, ix, null);
+    terminateBufWithSpaceAndZero(tr, buf, ix, null);
     return types.clause_eof; // end of file
 }
 

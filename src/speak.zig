@@ -108,20 +108,22 @@ pub const Phonemizer = struct {
     done: bool = false,
 
     pub fn init(text: []const u8) Error!Phonemizer {
+        const tr = &translator.current;
         try ensureInit();
-        phonemize.begin(text);
+        phonemize.begin(tr, text);
         return .{};
     }
 
     /// The next clause, or null at the end of the text.  The clause is only
     /// valid until the next call.
     pub fn next(self: *Phonemizer) ?Clause {
+        const tr = &translator.current;
         if (self.done) return null;
         const c = phonemize.nextClause();
         const n = c.list.len;
         lengths.calcLengths(&translator.current, translator.phoneme_list[0..], n);
         internal.synth_types.embedded_list = @splat(0);
-        if (phonemize.eof()) self.done = true;
+        if (phonemize.eof(tr)) self.done = true;
         return .{ .phonemes = translator.phoneme_list[0..n], .padded = translator.phoneme_list[0 .. n + 3] };
     }
 };

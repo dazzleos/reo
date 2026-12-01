@@ -11,6 +11,7 @@
 const types = @import("types.zig");
 
 pub const Translator = struct {
+    reader: @import("reader.zig").State = .{},
     langopts: types.LanguageOptions = .{},
     translator_name: i32 = 0,
     transpose_max: i32 = 0,

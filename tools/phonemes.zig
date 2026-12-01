@@ -6,6 +6,7 @@ const std = @import("std");
 const internal = @import("speak").internal;
 
 pub fn main(init: std.process.Init) !void {
+    const tr = &internal.translator.current;
     const gpa = init.gpa;
     const io = init.io;
     var args = init.minimal.args.iterate();
@@ -55,7 +56,7 @@ pub fn main(init: std.process.Init) !void {
         defer gpa.free(z);
         var hdr: [16]u8 = undefined;
         try out.appendSlice(gpa, try std.fmt.bufPrint(&hdr, "=== {d:0>3}\n", .{k}));
-        if (phl) try internal.phonemize.dumpPhl(gpa, z, &out) else try internal.phonemize.phonemize(gpa, z, &out);
+        if (phl) try internal.phonemize.dumpPhl(tr, gpa, z, &out) else try internal.phonemize.phonemize(tr, gpa, z, &out);
     }
     try std.Io.File.stdout().writeStreamingAll(io, out.items);
 }
