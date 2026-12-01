@@ -5,6 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 zig build test >/dev/null 2>&1 || { zig build test 2>&1 | grep -iE "error|mismatch" | head; exit 1; }
 test/check_wide.sh test/corpus.txt 3
+python3 test/check_phl.py zig-out/bin/phonemes 3 | tail -1
 test/check_wide.sh test/corpus_wide.txt 3
 # a long run of ordinary English prose
 mkdir -p zig-out && grep -v '^\s*$' LICENSE > zig-out/corpus_license.txt
