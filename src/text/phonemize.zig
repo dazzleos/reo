@@ -46,9 +46,9 @@ pub fn eof(tr: *Translator) bool {
 pub fn nextClause(tr: *Translator) Clause {
     var tone: i32 = 0;
     var terminator: i32 = 0;
-    clause.translateClauseWithTerminator(&translator.current, &tone, &terminator);
+    clause.translateClauseWithTerminator(tr, &tone, &terminator);
     const list = tr.phoneme_list[0..tr.n_phoneme_list];
-    intonation.calcPitches(&translator.current, tone, list);
+    intonation.calcPitches(tr, tone, list);
     return .{ .tone = tone, .terminator = terminator, .list = list };
 }
 
@@ -58,7 +58,7 @@ pub fn phonemize(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out:
     begin(tr, text);
     var buf: [4096]u8 = undefined;
     while (true) {
-        clause.translateClauseWithTerminator(&translator.current, null, null);
+        clause.translateClauseWithTerminator(tr, null, null);
         const n = dictionary.getTranslatedPhonemeString(tr.phoneme_list[0..tr.n_phoneme_list], &buf);
         try out.appendSlice(gpa, buf[0..n]);
         try out.append(gpa, '\n');

@@ -550,7 +550,6 @@ fn isStrTotallyNull(p: [*]const u8, size: usize) bool {
 }
 
 fn findReplacementChars(tr: *Translator, pfrom: *[*]const u8, c: u21, next: CP, ignore_n: *i32) ?CP {
-    _ = tr;
     var from = pfrom.*;
     while (!isStrTotallyNull(from, 4)) {
         var fc: u21 = 0; // from character
@@ -569,7 +568,7 @@ fn findReplacementChars(tr: *Translator, pfrom: *[*]const u8, c: u21, next: CP, 
                 from += chars.utf8In(&fc, from);
 
                 match_next += chars.utf8In(&nc, match_next);
-                nc = towlower2Static(nc);
+                nc = towlower2Static(tr, nc);
 
                 if (nc != fc) {
                     matched = false;
@@ -595,8 +594,8 @@ fn findReplacementChars(tr: *Translator, pfrom: *[*]const u8, c: u21, next: CP, 
     return null;
 }
 
-fn towlower2Static(c: u21) u21 {
-    return towlower2(c, &translator.current);
+fn towlower2Static(tr: *Translator, c: u21) u21 {
+    return towlower2(c, tr);
 }
 
 /// handle .replace rule in xx_rules file
@@ -1579,12 +1578,11 @@ const en_dict_bytes: []const u8 = @embedFile("en_dict");
 
 /// Set up the "en-us" voice: the phoneme table, the English translator with
 /// its dictionary, and the voice overrides (dictrules 3 6, stressLength,
-/// stressAmp, replace 03 I i, replace 03 I2 i).  Returns false on failure.
-pub fn init() bool {
+/// stressAmp, replace 03 I i, replace 03 I2 i) in `tr`.  Returns false on failure.
+pub fn init(tr: *Translator) bool {
     phoneme_table.init();
     const tab = phoneme_table.selectPhonemeTableName("en-us") orelse return false;
 
-    const tr = &translator.current;
     newEnglishTranslator(tr);
     tr.phoneme_tab_ix = @intCast(tab);
     @memset(&tr.dictionary_name, 0);

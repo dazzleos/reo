@@ -9,10 +9,10 @@ test "every module compiles" {
 // phonemes tool).
 test "phonemes of corpus line 1" {
     const gpa = std.testing.allocator;
-    try std.testing.expect(internal.clause.init());
+    const tr = &internal.translator.current;
+    try std.testing.expect(internal.clause.init(tr));
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
-    const tr = &internal.translator.current;
     try internal.phonemize.phonemize(tr, gpa, "The quick brown fox jumps over the lazy dog.", &out);
     try std.testing.expectEqualStrings("D@2 kw'Ik br'aUn f'0ks dZ'Vmps ,oUv3 D@2 l'eIzi d'0g\n", out.items);
 }

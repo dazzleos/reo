@@ -16,7 +16,7 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     };
     if (std.mem.eql(u8, path, "--lookup")) {
-        if (!internal.clause.init()) std.process.exit(1);
+        if (!internal.clause.init(tr)) std.process.exit(1);
         var o: std.ArrayList(u8) = .empty;
         defer o.deinit(gpa);
         while (args.next()) |w| {
@@ -40,7 +40,7 @@ pub fn main(init: std.process.Init) !void {
     const data = try std.Io.Dir.cwd().readFileAlloc(io, corpus, gpa, .unlimited);
     defer gpa.free(data);
 
-    if (!internal.clause.init()) {
+    if (!internal.clause.init(tr)) {
         try std.Io.File.stderr().writeStreamingAll(io, "phonemes: init failed\n");
         std.process.exit(1);
     }

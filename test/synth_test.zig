@@ -47,6 +47,7 @@ test "the en-us voice is eSpeak NG's" {
     _ = try phl.parse(arena_state.allocator(), text);
     try std.testing.expectEqualDeep(types.voice, internal.voice.en_us);
     try std.testing.expectEqual(80, internal.phoneme_table.lookupPhonemeTable(internal.voice.en_us_phonemes));
-    try std.testing.expect(internal.clause.init());
-    try std.testing.expectEqualSlices(i32, &types.lang_param, &internal.translator.current.langopts.param);
+    const tr = &internal.translator.current;
+    try std.testing.expect(internal.clause.init(tr));
+    try std.testing.expectEqualSlices(i32, &types.lang_param, &tr.langopts.param);
 }
