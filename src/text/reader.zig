@@ -426,7 +426,7 @@ fn inPunctList(tr: *Translator, c: i32) bool {
 /// Does not end clause for:
 ///     punctuation immediately followed by alphanumeric  eg.  1.23  !Speak  :path
 ///     repeated punctuation, eg.   ...   !!!
-pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, tone_type: *i32) types.Terminator {
+pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize, tone_type: *i32) types.Terminator {
     const n_buf = buf.len;
     var c1: u21 = ' '; // current character
     var c2: u21 = undefined; // next character
