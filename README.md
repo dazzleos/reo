@@ -1,8 +1,9 @@
 # speak
 
 A Zig port of [eSpeak NG](https://github.com/espeak-ng/espeak-ng), for Dazzle.
-GPL-3.0-or-later, like the original: this is a derivative work, and the
-original copyright notices are kept in each file ported from it.
+GPL-3.0-or-later (see LICENSE), like the original: this is a derivative
+work of eSpeak NG, Copyright (C) 2005 to 2015 Jonathan Duddington and
+Copyright (C) 2013-2017, 2020 Reece H. Dunn.
 
 Goal: the same sound as eSpeak NG (en-us), bit for bit, with simpler code
 and nothing we don't need. `test/golden.c` records what the C library says

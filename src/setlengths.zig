@@ -1,6 +1,4 @@
 //! Port of eSpeak NG setlengths.c: SetSpeed(), CalcLengths(), SetLengthMods().
-//! (Copyright (C) 2005 to 2014 by Jonathan Duddington, 2015-2017 Reece H. Dunn;
-//! GPL v3 or later.)
 //!
 //! CalcLengths() works on the front end's phoneme list (translate_state) and
 //! sets length/amp/prepause/pitch of the entries; the back end then copies the
