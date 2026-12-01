@@ -86,7 +86,12 @@ pub var n_phoneme_tab: usize = 0;
 var current_phoneme_table: i32 = -1;
 pub var phoneme_tab_number: usize = 0;
 
-fn rd32(b: []const u8, off: usize) u32 {
+/// Little-endian readers for the eSpeak data files.
+pub fn rd16(b: []const u8, off: usize) u16 {
+    return std.mem.readInt(u16, b[off..][0..2], .little);
+}
+
+pub fn rd32(b: []const u8, off: usize) u32 {
     return std.mem.readInt(u32, b[off..][0..4], .little);
 }
 

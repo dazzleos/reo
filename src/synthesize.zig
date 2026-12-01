@@ -732,14 +732,6 @@ fn startSyllable() void {
 
 var frames_buf: [64]FrameRef = @splat(.{});
 
-fn rd32(b: []const u8, off: usize) u32 {
-    return std.mem.readInt(u32, b[off..][0..4], .little);
-}
-
-fn rd16(b: []const u8, off: usize) u16 {
-    return std.mem.readInt(u16, b[off..][0..2], .little);
-}
-
 fn lookupSpect(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, n_frames: *i32, plist: *const PhonemeList) [*]FrameRef {
     const pd = phonemes.phondata;
     const base: usize = @intCast(fmt_params.fmt_addr);
@@ -750,7 +742,7 @@ fn lookupSpect(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, n
     seq_len_adjust = fmt_params.fmt2_lenadj + fmt_params.fmt_length;
     var seq_break: usize = 0;
 
-    const stride: usize = if ((rd16(pd, base + 4) & t.FRFLAG_KLATT) != 0) 64 else 44;
+    const stride: usize = if ((phonemes.rd16(pd, base + 4) & t.FRFLAG_KLATT) != 0) 64 else 44;
     for (0..@as(usize, @intCast(nf))) |ix| {
         const fr = t.romFrame(base + 4 + ix * stride);
         frames_buf[ix].frame = fr;
@@ -784,7 +776,7 @@ fn lookupSpect(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, n
         // add these spectra to the main sequence
         const base2: usize = @intCast(fmt_params.fmt2_addr);
         const n2: usize = pd[base2 + 2];
-        const stride2: usize = if ((rd16(pd, base2 + 4) & t.FRFLAG_KLATT) != 0) 64 else 44;
+        const stride2: usize = if ((phonemes.rd16(pd, base2 + 4) & t.FRFLAG_KLATT) != 0) 64 else 44;
 
         // first frame of the addition just sets the length of the last frame of the main seq
         nf -= 1;

@@ -196,10 +196,6 @@ var rom_pool: [MAX_ROM_FRAMES]Frame = @splat(.{});
 var rom_off: [MAX_ROM_FRAMES]u32 = undefined;
 var n_rom: usize = 0;
 
-fn rd16(b: []const u8, off: usize) u16 {
-    return std.mem.readInt(u16, b[off..][0..2], .little);
-}
-
 /// The frame record at byte offset `off` of phondata (same pointer for the
 /// same offset, like the C pointer into phondata).
 pub fn romFrame(off: usize) *Frame {
@@ -212,8 +208,8 @@ pub fn romFrame(off: usize) *Frame {
     rom_off[n_rom] = @intCast(off);
     n_rom += 1;
     fr.* = .{};
-    fr.frflags = rd16(b, off);
-    for (0..7) |i| fr.ffreq[i] = @bitCast(rd16(b, off + 2 + i * 2));
+    fr.frflags = phonemes.rd16(b, off);
+    for (0..7) |i| fr.ffreq[i] = @bitCast(phonemes.rd16(b, off + 2 + i * 2));
     fr.length = b[off + 16];
     fr.rms = b[off + 17];
     for (0..8) |i| fr.fheight[i] = b[off + 18 + i];

@@ -87,10 +87,6 @@ fn n_phoneme_tab() usize {
 // ---------------------------------------------------------------------------
 // loading
 
-fn rd32(b: []const u8, off: usize) u32 {
-    return std.mem.readInt(u32, b[off..][0..4], .little);
-}
-
 /// Called after dictionary 1 is loaded, to set up table of entry points for translation rule chains
 /// for single-letters and two-letter combinations.
 fn InitGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
@@ -187,8 +183,8 @@ pub fn LoadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
     // bytes 0-3:  number of hash table entries
     // bytes 4-7:  offset to rules data
     if (data.len <= defs.N_HASH_DICT + 8) return 2;
-    const length = rd32(data, 4);
-    if (rd32(data, 0) != defs.N_HASH_DICT or length == 0 or length > 0x8000000 or length >= data.len) return 2;
+    const length = phon.rd32(data, 4);
+    if (phon.rd32(data, 0) != defs.N_HASH_DICT or length == 0 or length > 0x8000000 or length >= data.len) return 2;
     tr.data_dictlist = data.ptr;
     tr.data_dictrules = data.ptr + length;
 

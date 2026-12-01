@@ -30,6 +30,7 @@ const std = @import("std");
 const defs = @import("translate_defs.zig");
 const state = @import("translate_state.zig");
 const phonemes = @import("phonemes.zig");
+const interpret = @import("interpret.zig");
 
 const Translator = state.Translator;
 const PhonemeList = defs.PhonemeList;
@@ -94,7 +95,6 @@ pub const Tune = struct {
 
 /// sizeof(TUNE) in the intonations file
 pub const TUNE_SIZE = 68;
-
 
 /// Decode tune number `ix` of the intonations file (tunes[ix] in C).
 pub fn getTune(ix: usize) Tune {
@@ -859,11 +859,6 @@ fn calc_pitches(syllable_tab: []Syllable, control: i32, start: i32, end: i32, tu
 }
 
 /// The phoneme providing the tone for `p` (TonePhoneme() in synthdata.c).
-fn tonePhoneme(p: *const PhonemeList) ?*const phonemes.PhonemeTab {
-    if (p.tone_ph_data) |d| return d;
-    return phonemes.phoneme_tab[p.tone_ph];
-}
-
 /// Calculate the pitch (pitch1, pitch2, env) and final stresslevel of the
 /// vowels of the clause.  `list` is phoneme_list[0..n_phoneme_list].
 /// clause_type: 0=. 1=, 2=? 3=! 4=none
@@ -1023,7 +1018,7 @@ pub fn CalcPitches(tr: *Translator, clause_type: i32, list: []PhonemeList) void 
             }
 
             if (p.tone_ph != 0) {
-                if (tonePhoneme(p)) |ph| {
+                if (interpret.tonePhoneme(p)) |ph| {
                     const x: i32 = @divTrunc(@as(i32, p.pitch1) + @as(i32, p.pitch2), 2);
                     p.pitch2 = @truncate(@as(u32, @bitCast(x + @as(i32, ph.end_type))));
                     p.pitch1 = @truncate(@as(u32, @bitCast(x + @as(i32, ph.start_type))));

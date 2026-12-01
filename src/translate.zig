@@ -86,9 +86,8 @@ inline fn iswalnum(c: i32) bool {
 }
 
 /// towlower2(): lower case, with the dotless-i special case.
-pub fn towlower2(c: i32, tr: *const Translator) i32 {
-    if (c == 'I' and tr.langopts.dotless_i != 0) return 0x131;
-    return @bitCast(util.towlower(@bitCast(c)));
+fn towlower2(c: i32, tr: *const Translator) i32 {
+    return @bitCast(tw.towlower2(@bitCast(c), tr));
 }
 
 /// wcschr(list, c) != NULL (note that wcschr also "finds" the terminating 0)
