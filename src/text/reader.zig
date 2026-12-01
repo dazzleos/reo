@@ -32,12 +32,7 @@ const max_decoded_phonemes = types.max_phoneme_bytes * 4 + 4;
 pub const max_charname_buf = max_decoded_phonemes + 40;
 
 // clause constants as i32 (the values in translate_defs.zig are comptime ints)
-const c_period: i32 = types.clause_period;
-const c_none: i32 = types.clause_none;
-const c_question: i32 = types.clause_question;
-const c_exclamation: i32 = types.clause_exclamation;
-const c_opt_space: i32 = types.clause_optional_space_after;
-const c_intonation_type: i32 = types.clause_intonation_type;
+const Terminator = types.Terminator;
 
 // ---------------------------------------------------------------------------
 // reader state
@@ -156,36 +151,36 @@ fn isRomanU(c: i32) bool {
 }
 
 /// Clause type of a punctuation code point (the eSpeak NG properties that
-/// ucd-tools assigns, mapped to CLAUSE_* values), or clause_none.
-pub fn clauseTypeFromCodepoint(c: u21) i32 {
+/// ucd-tools assigns, as Terminators), or Terminator.none.
+pub fn clauseTypeFromCodepoint(c: u21) Terminator {
     switch (c) {
         // FULL_STOP
-        '.', 0x06d4, 0x0701, 0x0704, 0x1362, 0x166e, 0x1803, 0x1809, 0x2488...0x249b, 0x2cf9, 0x2cfe, 0x2e33, 0x2e3c, 0xa4ff, 0xa60e, 0xa6f3, 0xfe12, 0xfe52, 0xff61, 0x16af5, 0x1bc9f, 0x1da88, 0x1f100, 0xe002e => return types.clause_period,
+        '.', 0x06d4, 0x0701, 0x0704, 0x1362, 0x166e, 0x1803, 0x1809, 0x2488...0x249b, 0x2cf9, 0x2cfe, 0x2e33, 0x2e3c, 0xa4ff, 0xa60e, 0xa6f3, 0xfe12, 0xfe52, 0xff61, 0x16af5, 0x1bc9f, 0x1da88, 0x1f100, 0xe002e => return Terminator.period,
         // FULL_STOP | OPTIONAL_SPACE_AFTER
-        0x0589, 0x0964, 0x0df4, 0x0f0d, 0x3002, 0xff0e => return types.clause_period | types.clause_optional_space_after,
+        0x0589, 0x0964, 0x0df4, 0x0f0d, 0x3002, 0xff0e => return Terminator.period.with(.{ .optional_space_after = true }),
         // QUESTION_MARK
-        '?', 0x037e, 0x061f, 0x0709, 0x1367, 0x1945, 0x2047, 0x2cfa...0x2cfb, 0x2753...0x2754, 0xa60f, 0xa6f7, 0xfe16, 0xfe56, 0x11143, 0x1e95f, 0xe003f => return types.clause_question,
-        0xff1f => return types.clause_question | types.clause_optional_space_after,
-        0x055e => return types.clause_question | types.clause_punctuation_in_word,
+        '?', 0x037e, 0x061f, 0x0709, 0x1367, 0x1945, 0x2047, 0x2cfa...0x2cfb, 0x2753...0x2754, 0xa60f, 0xa6f7, 0xfe16, 0xfe56, 0x11143, 0x1e95f, 0xe003f => return Terminator.question,
+        0xff1f => return Terminator.question.with(.{ .optional_space_after = true }),
+        0x055e => return Terminator.question.with(.{ .punctuation_in_word = true }),
         // EXCLAMATION_MARK
-        '!', 0x0703, 0x07f9, 0x1944, 0x203c, 0x2755, 0x2757, 0x2762, 0x2763, 0xfe15, 0xfe57, 0x1e95e, 0xe0021 => return types.clause_exclamation,
-        0xff01 => return types.clause_exclamation | types.clause_optional_space_after,
-        0x055b...0x055c => return types.clause_exclamation | types.clause_punctuation_in_word,
+        '!', 0x0703, 0x07f9, 0x1944, 0x203c, 0x2755, 0x2757, 0x2762, 0x2763, 0xfe15, 0xfe57, 0x1e95e, 0xe0021 => return Terminator.exclamation,
+        0xff01 => return Terminator.exclamation.with(.{ .optional_space_after = true }),
+        0x055b...0x055c => return Terminator.exclamation.with(.{ .punctuation_in_word = true }),
         // COMMA
-        ',', 0x055d, 0x060c, 0x0702, 0x07f8, 0x0f14, 0x1363, 0x1802, 0x1808, 0x2e32, 0x2e34, 0x2e41, 0xa4fe, 0xa60d, 0xa6f5, 0xfe10...0xfe11, 0xfe50...0xfe51, 0xff64, 0x1144d, 0x1da87, 0x1f101...0x1f10a, 0xe002c => return types.clause_comma,
-        0x3001, 0xff0c => return types.clause_comma | types.clause_optional_space_after,
+        ',', 0x055d, 0x060c, 0x0702, 0x07f8, 0x0f14, 0x1363, 0x1802, 0x1808, 0x2e32, 0x2e34, 0x2e41, 0xa4fe, 0xa60d, 0xa6f5, 0xfe10...0xfe11, 0xfe50...0xfe51, 0xff64, 0x1144d, 0x1da87, 0x1f101...0x1f10a, 0xe002c => return Terminator.comma,
+        0x3001, 0xff0c => return Terminator.comma.with(.{ .optional_space_after = true }),
         // COLON
-        ':', 0x0706...0x0707, 0x1365...0x1366, 0x1804, 0x2982, 0xa6f4, 0xfe13, 0xfe55, 0x12471...0x12472, 0x1da8a, 0xe003a => return types.clause_colon,
-        0xff1a => return types.clause_colon | types.clause_optional_space_after,
+        ':', 0x0706...0x0707, 0x1365...0x1366, 0x1804, 0x2982, 0xa6f4, 0xfe13, 0xfe55, 0x12471...0x12472, 0x1da8a, 0xe003a => return Terminator.colon,
+        0xff1a => return Terminator.colon.with(.{ .optional_space_after = true }),
         // SEMI_COLON and EXTENDED_DASH
-        ';', 0x0387, 0x061b, 0x0708, 0x1364, 0x204f, 0x2e35, 0xa6f6, 0xfe14, 0xfe54, 0x1da89, 0xe003b, 0x2013...0x2014, 0x2e3a...0x2e3b, 0xfe31...0xfe32 => return types.clause_semicolon,
+        ';', 0x0387, 0x061b, 0x0708, 0x1364, 0x204f, 0x2e35, 0xa6f6, 0xfe14, 0xfe54, 0x1da89, 0xe003b, 0x2013...0x2014, 0x2e3a...0x2e3b, 0xfe31...0xfe32 => return Terminator.semicolon,
         // SEMI_COLON | OPTIONAL_SPACE_AFTER, and the inverted ? and ! (U+00BF, U+00A1)
-        0xff1b, 0x00bf, 0x00a1 => return types.clause_semicolon | types.clause_optional_space_after,
+        0xff1b, 0x00bf, 0x00a1 => return Terminator.semicolon.with(.{ .optional_space_after = true }),
         // ELLIPSIS
-        0x0eaf, 0x1801, 0x2026, 0xfe19, 0x22ee...0x22f1 => return types.clause_semicolon | types.clause_speak_punctuation_name | types.clause_optional_space_after,
+        0x0eaf, 0x1801, 0x2026, 0xfe19, 0x22ee...0x22f1 => return Terminator.semicolon.with(.{ .speak_punctuation_name = true, .optional_space_after = true }),
         // PARAGRAPH_SEPARATOR (including category Zp, U+2029)
-        0x0700, 0x0965, 0x0f0e, 0x10fb, 0x1368, 0x2029 => return types.clause_paragraph,
-        else => return types.clause_none,
+        0x0700, 0x0965, 0x0f0e, 0x10fb, 0x1368, 0x2029 => return Terminator.paragraph,
+        else => return Terminator.none,
     }
 }
 
@@ -301,7 +296,8 @@ fn appendCString(buf: []u8, s: []const u8) void {
 /// c1:  the punctuation character
 /// c2:  the following character
 /// Returns the clause type if the clause ends here, or -1 to carry on.
-fn announcePunctuation(tr: *Translator, c1: u21, c2_ptr: *u21, output: []u8, bufix: *usize, end_clause: bool) i32 {
+/// Returns how the clause ends, or null if it does not end here.
+fn announcePunctuation(tr: *Translator, c1: u21, c2_ptr: *u21, output: []u8, bufix: *usize, end_clause: bool) ?Terminator {
     const n_buf = output.len;
     var punctname: ?[]const u8 = null;
     var c2 = c2_ptr.*;
@@ -365,21 +361,23 @@ fn announcePunctuation(tr: *Translator, c1: u21, c2_ptr: *u21, output: []u8, buf
     output[bufix.* + len] = 0;
     bufix.* += len;
 
-    if (!end_clause) return -1;
+    if (!end_clause) return null;
 
-    if (c1 == '-') return c_none; // no pause
+    if (c1 == '-') return Terminator.none; // no pause
 
     const attributes = clauseTypeFromCodepoint(c1);
 
-    var short_pause: i32 = types.clause_shortfall;
-    if ((attributes & c_intonation_type) == 0x1000) short_pause = types.clause_shortcomma;
+    var short_pause = Terminator.short_fall;
+    if (attributes.intonation == .comma) short_pause = Terminator.short_comma;
 
     if (bufix1 > 0 and (tr.langopts.param[types.lopt_announce_punct] & 2) == 0) {
-        if ((attributes & ~c_opt_space) == types.clause_semicolon) return types.clause_shortfall;
+        var a = attributes;
+        a.optional_space_after = false;
+        if (a == Terminator.semicolon) return Terminator.short_fall;
         return short_pause;
     }
 
-    if ((attributes & types.clause_type_sentence) != 0) return attributes;
+    if (attributes.sentence) return attributes;
 
     return short_pause;
 }
@@ -428,7 +426,7 @@ fn inPunctList(tr: *Translator, c: i32) bool {
 /// Does not end clause for:
 ///     punctuation immediately followed by alphanumeric  eg.  1.23  !Speak  :path
 ///     repeated punctuation, eg.   ...   !!!
-pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, tone_type: *i32) i32 {
+pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, tone_type: *i32) types.Terminator {
     const n_buf = buf.len;
     var c1: u21 = ' '; // current character
     var c2: u21 = undefined; // next character
@@ -438,7 +436,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
     var ix: usize = 0;
     var linelength: i32 = 0;
     var any_alnum = false;
-    var punct_data: i32 = 0;
+    var punct_data: Terminator = .{};
     var is_end_clause: bool = undefined;
     var announced_punctuation: u21 = 0;
     var stressed_word = false;
@@ -472,11 +470,11 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
         if (c2 == '\n' and tr.option_linelength == -1) {
             // single-line mode, return immediately on NL
             var terminator = clauseTypeFromCodepoint(c1);
-            if (terminator == c_none) {
+            if (terminator == Terminator.none) {
                 charix[ix] = @truncate(tr.reader.count_characters - tr.reader.clause_start_char);
                 charix_top.* = @intCast(ix);
                 ix += chars.utf8Out(c1, buf[ix..].ptr);
-                terminator = types.clause_period; // line doesn't end in punctuation, assume period
+                terminator = Terminator.period; // line doesn't end in punctuation, assume period
             }
             terminateBufWithSpaceAndZero(tr, buf, ix, null);
             return terminator;
@@ -540,13 +538,15 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
                 // 2nd newline, assume paragraph
                 terminateBufWithSpaceAndZero(tr, buf, ix, &c2);
                 if (parag > 3) parag = 3;
-                return (types.clause_paragraph - 30) + 30 * parag; // several blank lines, longer pause
+                var t = Terminator.paragraph;
+                t.pause = @intCast(40 + 30 * parag); // several blank lines, longer pause
+                return t;
             }
 
             if (linelength <= tr.option_linelength) {
                 // treat lines shorter than a specified length as end-of-clause
                 terminateBufWithSpaceAndZero(tr, buf, ix, &c2);
-                return types.clause_colon;
+                return Terminator.colon;
             }
 
             linelength = 0;
@@ -572,24 +572,26 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
         }
 
         punct_data = clauseTypeFromCodepoint(c1);
-        if (punct_data != c_none) {
+        if (punct_data != Terminator.none) {
             // Handling of sequences of ? and ! like ??!?, !!??!, ?!! etc
             // Use only first char as determinant
-            if ((punct_data & (c_question | c_exclamation)) != 0) {
-                while (!eof(tr) and (clauseTypeFromCodepoint(c2) & (c_question | c_exclamation)) != 0) {
+            // as eSpeak NG: any bit of either (so a full stop matches too)
+            const question_or_exclamation = Terminator.question.bits() | Terminator.exclamation.bits();
+            if ((punct_data.bits() & question_or_exclamation) != 0) {
+                while (!eof(tr) and (clauseTypeFromCodepoint(c2).bits() & question_or_exclamation) != 0) {
                     c_next = getC(tr);
                     c2 = c_next;
                 }
             }
 
-            if ((punct_data & types.clause_punctuation_in_word) != 0) {
+            if (punct_data.punctuation_in_word) {
                 // Armenian punctuation inside a word
                 stressed_word = true;
-                tone_type.* = (punct_data >> 12) & 0xf; // override the end-of-sentence type
+                tone_type.* = @intCast((punct_data.bits() >> 12) & 0xf); // override the end-of-sentence type
                 continue;
             }
 
-            if (chars.iswspace(c2) or (punct_data & c_opt_space) != 0 or chars.isBracket(c2) or c2 == '?' or eof(tr) or c2 == types.ctrl_embedded) { // don't check for '-' because it prevents recognizing ':-)'
+            if (chars.iswspace(c2) or punct_data.optional_space_after or chars.isBracket(c2) or c2 == '?' or eof(tr) or c2 == types.ctrl_embedded) { // don't check for '-' because it prevents recognizing ':-)'
                 // note: (c2='?') is for when a smart-quote has been replaced by '?'
                 is_end_clause = true;
             }
@@ -601,12 +603,12 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             if (tr.option_punctuation == 1 or inPunctList(tr, c1)) {
                 tr.phonemes_repeat_count = 0;
                 const terminator = announcePunctuation(tr, c1, &c2, buf, &ix, is_end_clause);
-                if (terminator >= 0) return terminator;
+                if (terminator) |t| return t;
                 announced_punctuation = c1;
             }
         }
 
-        if ((punct_data & types.clause_speak_punctuation_name) != 0 and announced_punctuation == 0) {
+        if (punct_data.speak_punctuation_name and announced_punctuation == 0) {
             // used for elipsis (and 3 dots) if a pronunciation for elipsis is given in *_list
             var cn_buf: [max_charname_buf]u8 = undefined;
             const name = lookupCharName(&cn_buf, tr, c1, true);
@@ -618,7 +620,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             if (buf[ix] != 0) {
                 ix += std.mem.sliceTo(buf[ix..], 0).len;
                 announced_punctuation = c1;
-                punct_data = punct_data & ~c_intonation_type; // change intonation type to 0 (full-stop)
+                punct_data.intonation = .full_stop; // change intonation type to 0 (full-stop)
             }
         }
 
@@ -633,7 +635,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
                 }
             }
 
-            if (c1 == '.' and nl_count < 2) punct_data |= types.clause_dot_after_last_word;
+            if (c1 == '.' and nl_count < 2) punct_data.dot_after_last_word = true;
 
             if (nl_count == 0) {
                 if (c1 == ',' and cprev == '.' and tr.translator_name == langCode('h', 'u') and chars.iswdigit(cprev2) and (chars.iswdigit(c_next) or chars.iswlower(c_next))) {
@@ -681,11 +683,14 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
                 terminateBufWithSpaceAndZero(tr, buf, ix, &c_next);
 
                 if (chars.iswdigit(cprev) and !chars.isAlpha(c_next)) // ????
-                    punct_data &= ~@as(i32, types.clause_dot_after_last_word);
+                    punct_data.dot_after_last_word = false;
                 if (nl_count > 1) {
-                    if (punct_data == c_question or punct_data == c_exclamation)
-                        return punct_data + 35; // with a longer pause
-                    return types.clause_paragraph;
+                    if (punct_data == Terminator.question or punct_data == Terminator.exclamation) {
+                        var t = punct_data;
+                        t.pause += 35; // with a longer pause
+                        return t;
+                    }
+                    return Terminator.paragraph;
                 }
                 return punct_data; // only recognise punctuation if followed by a blank or bracket/quote
             } else if (!eof(tr)) {
@@ -720,17 +725,17 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *i32, t
             // try to break at a word boundary (unless we actually reach the end of buffer).
             // (n_buf-4) is to allow for 3 bytes of multibyte character plus terminator.
             terminateBufWithSpaceAndZero(tr, buf, ix, &c2);
-            return c_none;
+            return Terminator.none;
         }
     }
 
     if (stressed_word) ix += chars.utf8Out(types.char_emphasis, buf[ix..].ptr);
     terminateBufWithSpaceAndZero(tr, buf, ix, null);
-    return types.clause_eof; // end of file
+    return Terminator.eof; // end of file
 }
 
 test "clause types" {
-    try std.testing.expectEqual(@as(i32, types.clause_period), clauseTypeFromCodepoint('.'));
-    try std.testing.expectEqual(@as(i32, types.clause_comma), clauseTypeFromCodepoint(','));
-    try std.testing.expectEqual(@as(i32, types.clause_none), clauseTypeFromCodepoint('a'));
+    try std.testing.expectEqual(Terminator.period, clauseTypeFromCodepoint('.'));
+    try std.testing.expectEqual(Terminator.comma, clauseTypeFromCodepoint(','));
+    try std.testing.expectEqual(Terminator.none, clauseTypeFromCodepoint('a'));
 }

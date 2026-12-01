@@ -749,7 +749,7 @@ fn calcWordLength(tr: *Translator, source_index: i32, charix_top: i32, words: []
 /// Translate the next clause of the text set with reader.setText().  The
 /// result is in tr.phoneme_list / tr.n_phoneme_list.  Same as TranslateClause
 /// except we also get the clause terminator used (full stop, comma, etc.).
-pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminator_out: ?*i32) void {
+pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminator_out: ?*types.Terminator) void {
     var ix: i32 = 0;
     var c: u21 = 0;
     var cc: u21 = 0;
@@ -792,13 +792,13 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     @memset(&tr.clause.words_store, .{});
     @memset(&tr.clause.num_wtab_store, .{});
     const terminator_rc = reader.readClause(tr, tr.clause.source[0..types.max_tr_source], &tr.clause.charix, &charix_top, &tone);
-    var terminator: i32 = terminator_rc;
+    var terminator = terminator_rc;
 
     if (terminator_out) |t| t.* = terminator;
 
     if (tone_out) |t| {
         if (tone == 0) {
-            t.* = (terminator & types.clause_intonation_type) >> 12; // tone type not overridden in ReadClause, use default
+            t.* = @backingInt(terminator.intonation); // tone type not overridden in ReadClause, use default
         } else {
             t.* = tone; // override tone type
         }
@@ -808,8 +808,8 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     tr.clause.charix[toUsize(charix_top + 2)] = 0x7fff;
     tr.clause.charix[toUsize(charix_top + 3)] = 0;
 
-    clause_pause = (terminator & types.clause_pause_mask) * 10; // mS
-    if ((terminator & types.clause_pause_long) != 0) clause_pause = clause_pause * 32; // pause value is *320mS not *10mS
+    clause_pause = @as(i32, terminator.pause) * 10; // mS
+    if (terminator.pause_long) clause_pause = clause_pause * 32; // pause value is *320mS not *10mS
 
     {
         var pi: usize = 0;
@@ -822,7 +822,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             clause_pause -= tr.clause.max_clause_pause;
             if (clause_pause < 0) clause_pause = 0;
 
-            if (tr.clause.new_sentence) terminator |= types.clause_type_sentence; // carry forward an end-of-sentence indicator
+            if (tr.clause.new_sentence) terminator.sentence = true; // carry forward an end-of-sentence indicator
             tr.clause.max_clause_pause += clause_pause;
             new_sentence2 = false;
         } else {
@@ -1258,7 +1258,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         words[wi].flags.last_word = true;
 
         // the nospace check is to avoid recognizing  .mr  -mr
-        if ((terminator & types.clause_dot_after_last_word) != 0 and !words[word_count - 1].flags.nospace) {
+        if (terminator.dot_after_last_word and !words[word_count - 1].flags.nospace) {
             words[word_count - 1].flags.has_dot = true;
         }
     }
@@ -1397,7 +1397,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
             if (dict_flags.any(types.DictAttributes{ .allow_dot = true, .needs_dot = true }) and
                 @as(i32, @intCast(wix)) == @as(i32, @intCast(word_count)) - 1 - tr.dictionary_skipwords and
-                (terminator & types.clause_dot_after_last_word) != 0)
+                terminator.dot_after_last_word)
             {
                 // probably an abbreviation such as Mr. or B. rather than end of sentence
                 clause_pause = 10;
@@ -1436,7 +1436,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     tr.phoneme_list[types.max_phoneme_list].sourceix = 1;
 
     tr.clause.new_sentence = false;
-    if ((terminator & types.clause_type_sentence) != 0) tr.clause.new_sentence = true; // next clause is a new sentence
+    if (terminator.sentence) tr.clause.new_sentence = true; // next clause is a new sentence
 }
 
 /// Reset the text reader and clause counters before translating a new text (InitText).

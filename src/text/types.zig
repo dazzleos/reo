@@ -313,40 +313,54 @@ pub const lettergp_g = 5;
 pub const lettergp_y = 6;
 pub const lettergp_vowel2 = 7;
 
-// Punctuation types returned by readClause()
-pub const clause_pause_mask = 0x00000FFF;
-pub const clause_intonation_type = 0x00007000;
-pub const clause_optional_space_after = 0x00008000;
-pub const clause_type_mask = 0x000F0000;
-pub const clause_punctuation_in_word = 0x00100000;
-pub const clause_speak_punctuation_name = 0x00200000;
-pub const clause_dot_after_last_word = 0x00400000;
-pub const clause_pause_long = 0x00800000;
+/// The intonation of a clause, by how it ends.
+pub const Intonation = enum(u3) { full_stop, comma, question, exclamation, none, _ };
 
-pub const clause_intonation_full_stop = 0x00000000;
-pub const clause_intonation_comma = 0x00001000;
-pub const clause_intonation_question = 0x00002000;
-pub const clause_intonation_exclamation = 0x00003000;
-pub const clause_intonation_none = 0x00004000;
+/// How a clause ends (readClause()): its pause, intonation and kind.
+pub const Terminator = packed struct(u32) {
+    /// the pause after the clause, in 10 ms (320 ms with pause_long)
+    pause: u12 = 0,
+    intonation: Intonation = .full_stop,
+    optional_space_after: bool = false,
+    end_of_text: bool = false,
+    voice_change: bool = false,
+    /// the end of a clause, or of a sentence
+    clause: bool = false,
+    sentence: bool = false,
+    punctuation_in_word: bool = false,
+    speak_punctuation_name: bool = false,
+    dot_after_last_word: bool = false,
+    pause_long: bool = false,
+    _unused24: u8 = 0,
 
-pub const clause_type_none = 0x00000000;
-pub const clause_type_eof = 0x00010000;
-pub const clause_type_voice_change = 0x00020000;
-pub const clause_type_clause = 0x00040000;
-pub const clause_type_sentence = 0x00080000;
+    pub const none: Terminator = .{ .intonation = .none };
+    pub const paragraph: Terminator = .{ .pause = 70, .sentence = true };
+    pub const eof: Terminator = .{ .pause = 40, .sentence = true, .end_of_text = true };
+    pub const voice: Terminator = .{ .intonation = .none, .voice_change = true };
+    pub const period: Terminator = .{ .pause = 40, .sentence = true };
+    pub const comma: Terminator = .{ .pause = 20, .intonation = .comma, .clause = true };
+    pub const short_comma: Terminator = .{ .pause = 4, .intonation = .comma, .clause = true };
+    pub const short_fall: Terminator = .{ .pause = 4, .clause = true };
+    pub const question: Terminator = .{ .pause = 40, .intonation = .question, .sentence = true };
+    pub const exclamation: Terminator = .{ .pause = 45, .intonation = .exclamation, .sentence = true };
+    pub const colon: Terminator = .{ .pause = 30, .clause = true };
+    pub const semicolon: Terminator = .{ .pause = 30, .intonation = .comma, .clause = true };
 
-pub const clause_none = 0 | clause_intonation_none | clause_type_none;
-pub const clause_paragraph = 70 | clause_intonation_full_stop | clause_type_sentence;
-pub const clause_eof = 40 | clause_intonation_full_stop | clause_type_sentence | clause_type_eof;
-pub const clause_voice = 0 | clause_intonation_none | clause_type_voice_change;
-pub const clause_period = 40 | clause_intonation_full_stop | clause_type_sentence;
-pub const clause_comma = 20 | clause_intonation_comma | clause_type_clause;
-pub const clause_shortcomma = 4 | clause_intonation_comma | clause_type_clause;
-pub const clause_shortfall = 4 | clause_intonation_full_stop | clause_type_clause;
-pub const clause_question = 40 | clause_intonation_question | clause_type_sentence;
-pub const clause_exclamation = 45 | clause_intonation_exclamation | clause_type_sentence;
-pub const clause_colon = 30 | clause_intonation_full_stop | clause_type_clause;
-pub const clause_semicolon = 30 | clause_intonation_comma | clause_type_clause;
+    pub fn bits(t: Terminator) u32 {
+        return @bitCast(t);
+    }
+
+    pub fn with(t: Terminator, other: Terminator) Terminator {
+        return @bitCast(t.bits() | other.bits());
+    }
+};
+
+comptime {
+    std.debug.assert(Terminator.period.bits() == 40 | 0x00080000);
+    std.debug.assert(Terminator.exclamation.bits() == 45 | 0x3000 | 0x00080000);
+    std.debug.assert(@as(u32, @bitCast(Terminator{ .optional_space_after = true })) == 0x8000);
+    std.debug.assert(@as(u32, @bitCast(Terminator{ .pause_long = true })) == 0x00800000);
+}
 
 pub const sayas_chars = 0x12;
 pub const sayas_glyphs = 0x13;

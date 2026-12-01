@@ -84,7 +84,7 @@ pub const Translator = struct {
     prepause_timeout: i32 = 0,
     end_stressed_vowel: i32 = 0,
     prev_dict_flags: types.DictFlags = .{},
-    clause_terminator: i32 = 0,
+    clause_terminator: types.Terminator = .{},
     /// the clause text being translated, up to translator->clause_end.
     /// In C this buffer is a local of TranslateClause, so text in any buffer
     /// of a deeper call (a $textmode replacement) compares as before its end.

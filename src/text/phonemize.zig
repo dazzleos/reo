@@ -25,8 +25,8 @@ const intonation = @import("../phonemes/intonation.zig");
 pub const Clause = struct {
     /// clause intonation type: 0=. 1=, 2=? 3=! 4=none
     tone: i32,
-    /// clause terminator bits (CLAUSE_*)
-    terminator: i32,
+    /// how the clause ends
+    terminator: types.Terminator,
     /// phoneme_list[0..n_phoneme_list] (same storage as state.phoneme_list)
     list: []types.Phoneme,
 };
@@ -45,7 +45,7 @@ pub fn eof(tr: *Translator) bool {
 /// Translate the next clause and calculate its pitches (TranslateClause + CalcPitches).
 pub fn nextClause(tr: *Translator) Clause {
     var tone: i32 = 0;
-    var terminator: i32 = 0;
+    var terminator: types.Terminator = .{};
     clause.translateClauseWithTerminator(tr, &tone, &terminator);
     const list = tr.phoneme_list[0..tr.n_phoneme_list];
     intonation.calcPitches(tr, tone, list);

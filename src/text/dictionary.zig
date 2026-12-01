@@ -2130,7 +2130,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *typ
             continue;
         }
 
-        if (dictionary_flags2.sentence and (tr.clause_terminator & types.clause_type_sentence) == 0) {
+        if (dictionary_flags2.sentence and !tr.clause_terminator.sentence) {
             // only if this clause is a sentence , i.e. terminator is {. ? !} not {, : :}
             continue;
         }
