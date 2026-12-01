@@ -1,7 +1,5 @@
-// Ported from eSpeak NG (dictionary.c: dictionary loading, phoneme string
-// encode/decode, letter groups, word stress, rule matching and lookup).
-
-//! Runtime part of dictionary.c.  Pointers into the compiled dictionary are
+//! The pronunciation dictionary: word lookup, spelling rules, phoneme
+//! strings and word stress.  Pointers into the compiled dictionary are
 //! many-item pointers into the embedded `en_dict` bytes (`Translator.data`).
 
 const std = @import("std");

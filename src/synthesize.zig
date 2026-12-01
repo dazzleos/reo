@@ -1,6 +1,3 @@
-// Ported from eSpeak NG (synthesize.c: Generate and the Do*() queue builders,
-// FormantTransition2, SmoothSpect; synthdata.c: LookupSpect, GetEnvelope).
-
 //! Phoneme list -> wavegen command queue.  Pointers stored in the queue
 //! (frames, envelopes) are stored as `usize` machine addresses (`ptrToQ`);
 //! wave data is referenced by its byte offset in phondata.

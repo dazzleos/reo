@@ -1,6 +1,3 @@
-// Ported from eSpeak NG (translate.c, plus the English parts of tr_languages.c
-// and voices.c: SelectTranslator, NewTranslator and the "en-us" voice).
-
 //! Clause translation: text clause -> words -> first-stage phoneme list
 //! (`ph_list2`) -> `MakePhonemeList`.  English ("en-us") only.
 //!

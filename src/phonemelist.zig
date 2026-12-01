@@ -1,6 +1,3 @@
-// Ported from eSpeak NG (phonemelist.c: MakePhonemeList, SubstitutePhonemes,
-// SetRegressiveVoicing, ReInterpretPhoneme).
-
 //! Converts the first stage phoneme list (`state.ph_list2`) of a clause into
 //! the final phoneme list (`state.phoneme_list`).
 

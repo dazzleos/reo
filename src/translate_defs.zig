@@ -1,4 +1,4 @@
-// Ported from eSpeak NG (translate.h, phoneme.h, synthesize.h).
+//! Constants and record types shared by the front end and the synthesizer.
 
 pub const CTRL_EMBEDDED = 0x01;
 pub const REPLACED_E = 'E';

@@ -1,5 +1,3 @@
-// Ported from eSpeak NG (translate.h: Translator and global state).
-
 //! Translator state and front-end globals shared by the translate*, dict,
 //! numbers, readclause and intonation modules.  This port supports a single
 //! language (English, "en-us"), so there is one translator and no

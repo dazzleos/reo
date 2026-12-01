@@ -1,6 +1,3 @@
-// Ported from eSpeak NG (readclause.c: ReadClause, clause_type_from_codepoint,
-// AnnouncePunctuation; encoding.c: UTF-8 text decoder).
-
 //! Reads plain UTF-8 text and splits it into clauses.
 //!
 //! Differences from the C code (this port is en-us, plain text only):

@@ -1,6 +1,3 @@
-// Ported from eSpeak NG (synthdata.c: LoadPhData, SetUpPhonemeTable,
-// SelectPhonemeTable, LookupPhonemeTable, PhonemeCode, LookupPhonemeString).
-
 //! The compiled phoneme data: phontab (phoneme tables), phonindex (phoneme
 //! programs, u16 words) and phondata (spectra, wave data, envelopes).  All three
 //! are embedded in the binary; nothing is read at run time.

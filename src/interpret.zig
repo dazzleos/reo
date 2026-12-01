@@ -1,7 +1,3 @@
-// Ported from eSpeak NG (synthdata.c: StressCondition, CountVowelPosition,
-// InterpretCondition, SwitchOnVowelType, NumInstnWords, InterpretPhoneme,
-// InterpretPhoneme2*; synthesize.h: PHONEME_DATA, WORD_PH_DATA, instructions).
-
 //! Interpreter for phoneme programs (the compiled phoneme definitions).
 //! Only the front-end relevant parts are ported (no formant/sound lookups).
 //!

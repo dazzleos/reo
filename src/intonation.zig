@@ -1,5 +1,3 @@
-// Ported from eSpeak NG (intonation.c).
-
 //! Pitch (intonation) calculation for a clause: CalcPitches() assigns
 //! pitch1/pitch2/env/stresslevel to the vowels of the phoneme list.
 //!

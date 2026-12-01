@@ -1,5 +1,3 @@
-// Ported from eSpeak NG (translateword.c: translation of a single word).
-
 //! Word translation.  This port supports English only: there is no
 //! translator2/translator3 (language switching), AlphabetFromChar() is
 //! always null (alphabets only matter for characters >= 0x380) and the

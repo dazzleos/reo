@@ -1,7 +1,5 @@
-// Ported from eSpeak NG (wavegen.c): the default formant synthesizer and the
-// wavegen command queue (wcmdq / WavegenFill).  Klatt, mbrola and libsonic are
-// not ported.
-
+//! The formant synthesizer: runs the wavegen command queue and writes PCM.
+//!
 //! All integer arithmetic of the C original is 32-bit `int` with wrap-around;
 //! it is reproduced with the wrapping operators (`+%` `*%` `-%`) and `shl`.
 

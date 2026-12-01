@@ -1,7 +1,5 @@
-// Ported from eSpeak NG (synthesize.h, voice.h, wavegen.h and the frame
-// access parts of synthdata.c): shared types, constants and state of the back
-// end (phoneme list -> PCM).
-
+//! Voice, frame and command queue types of the synthesizer.
+//!
 //! Only the default formant synthesizer is ported (no Klatt, no mbrola, no
 //! libsonic): the en-us voice has klattv[0] == 0 and speed 175.
 

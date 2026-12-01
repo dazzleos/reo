@@ -1,9 +1,8 @@
-// Ported from eSpeak NG (numbers.c: letter names, accented letters, Roman
-// numerals and number translation).
-
-//! English-only port of numbers.c.  Language specific code for other
-//! languages (hu, ml, the decimal-fraction modes NUM_DFRACTION_*, the
-//! thousands variants of M_Variant, the switch to translator3) is omitted.
+//! Letter names, accented letters, Roman numerals and numbers.
+//!
+//! Language specific code for some other languages (hu, ml, the
+//! decimal-fraction modes NUM_DFRACTION_*, the thousands variants of
+//! M_Variant, the switch to translator3) is omitted.
 //!
 //! Output buffers which C passes as (pointer, end-pointer) are passed here as
 //! (pointer, size) or as slices.  Output is truncated (and zero terminated)

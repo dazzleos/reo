@@ -1,4 +1,4 @@
-// Back end of the eSpeak NG port: phoneme list (.phl, see test/phlist/FORMAT.md)
+// Back end: phoneme list (.phl, see test/phlist/FORMAT.md)
 // -> wavegen command queue -> 16 bit mono PCM at 22050 Hz.
 //
 // Replicates the driving loop of speech.c Synthesize() / SpeakNextClause()
