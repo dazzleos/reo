@@ -40,20 +40,16 @@ const N_WORD_BYTES = defs.N_WORD_BYTES;
 const OPTION_EMPHASIZE_ALLCAPS = 0x100;
 const ESPEAKNG_DEFAULT_VOICE = "en";
 
-// TODO: the emoji tables (ucd) are not ported, so nothing is an emoji.
 pub fn IsEmoji(c: i32) bool {
-    _ = c;
-    return false;
+    return util.IsEmoji(@bitCast(c));
 }
 
 pub fn IsEmojiModifier(c: i32) bool {
-    _ = c;
-    return false;
+    return util.IsEmojiModifier(@bitCast(c));
 }
 
 pub fn IsEmojiTag(c: i32) bool {
-    _ = c;
-    return false;
+    return util.IsEmojiTag(@bitCast(c));
 }
 
 /// Lower case, with the Turkish-style dotless i handling.

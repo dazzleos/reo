@@ -163,29 +163,8 @@ inline fn u(c: i32) u32 {
     return @intCast(c);
 }
 
-/// iswalnum(): alphabetic (see util.iswalpha) or a decimal digit 0-9.
-/// Gap: other-script decimal digits (e.g. Arabic-Indic) are not alphanumeric here.
-pub fn iswalnum(c: u32) bool {
-    return util.iswalpha(c) or util.iswdigit(c);
-}
-
-/// iswpunct(): graphic, non-alphanumeric characters.  Exact for ASCII and
-/// Latin-1; for higher code points only the General Punctuation, currency,
-/// arrows/math/technical/box/dingbat symbols, CJK punctuation, small-form and
-/// full-width punctuation blocks are recognised.  Only used when the
-/// "speak punctuation" option is set.
-pub fn iswpunct(c: u32) bool {
-    if (c < 0x80) return c > 0x20 and c < 0x7f and !util.isAlphaAscii(@intCast(c)) and !(c >= '0' and c <= '9');
-    if (c < 0xa1) return false;
-    if (c < 0x100) return !util.iswalpha(c);
-    if (util.iswalpha(c)) return false;
-    return (c >= 0x2010 and c <= 0x2027) or (c >= 0x2030 and c <= 0x205e) or
-        (c >= 0x20a0 and c <= 0x20bf) or (c >= 0x2190 and c <= 0x23ff) or
-        (c >= 0x2500 and c <= 0x27bf) or (c >= 0x3001 and c <= 0x303f) or
-        (c >= 0xfe30 and c <= 0xfe6f) or (c >= 0xff01 and c <= 0xff0f) or
-        (c >= 0xff1a and c <= 0xff20) or (c >= 0xff3b and c <= 0xff40) or
-        (c >= 0xff5b and c <= 0xff65);
-}
+pub const iswalnum = util.iswalnum;
+pub const iswpunct = util.iswpunct;
 
 fn IsRomanU(c: i32) bool {
     return c == 'I' or c == 'V' or c == 'X' or c == 'L';
