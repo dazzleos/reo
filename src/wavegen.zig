@@ -65,7 +65,7 @@ const WgenData = struct {
 
 // ---- the queue of operations passed to wavegen from synthesize ----
 
-pub var wcmdq: [N_WCMDQ][4]isize = @splat(@splat(0));
+pub var wcmdq: [N_WCMDQ]t.Command = @splat(.{ .pause = 0 });
 pub var wcmdq_head: i32 = 0;
 pub var wcmdq_tail: i32 = 0;
 
@@ -871,13 +871,14 @@ fn setSynth(length: i32, modn: i32, fr1: *const Frame, fr2: *const Frame) void {
         if (qix >= N_WCMDQ) qix = 0;
         if (qix == wcmdq_tail) break;
 
-        const cmd = wcmdq[@intCast(qix)][0];
-        if (cmd == t.WCMD_SPECT) {
-            g.end_wave = 0; // next wave generation is from another spectrum
-            break;
+        switch (wcmdq[@intCast(qix)]) {
+            .spect => |s| if (!s.stop_wave) {
+                g.end_wave = 0; // next wave generation is from another spectrum
+                break;
+            },
+            .wave, .pause => break, // next is not from spectrum, so continue until end of wave cycle
+            else => {},
         }
-        if (cmd == t.WCMD_WAVE or cmd == t.WCMD_PAUSE)
-            break; // next is not from spectrum, so continue until end of wave cycle
     }
 
     // round the length to a multiple of the stepsize
@@ -944,52 +945,46 @@ fn wavegenFill2() i32 {
         }
 
         var result: i32 = 0;
-        const q = &wcmdq[@intCast(wcmdq_head)];
-        const length: i32 = @truncate(q[1]);
-
-        switch (q[0] & 0xff) {
-            t.WCMD_PITCH => setPitch(length, if (q[2] == 0) null else t.qToPtr([*]const u8, q[2]), @intCast(q[3] >> 16), @intCast(q[3] & 0xffff)),
-            t.WCMD_PHONEME_ALIGNMENT => {},
-            t.WCMD_PAUSE => {
+        switch (wcmdq[@intCast(wcmdq_head)]) {
+            .pitch => |p| setPitch(p.length, p.env, p.pitch1, p.pitch2),
+            .pause => |length| {
                 if (!g.wf_resume) g.echo_complete -= length;
                 g.wdata.n_mix_wavefile = 0;
                 g.wdata.amplitude_fmt = 100;
                 result = playSilence(length, g.wf_resume);
             },
-            t.WCMD_WAVE => {
+            .wave => |w| {
                 g.echo_complete = g.echo_length;
                 g.wdata.n_mix_wavefile = 0;
-                result = playWave(length, g.wf_resume, @intCast(q[2]), @intCast(q[3] & 0xff), @intCast(q[3] >> 8));
+                result = playWave(w.length, g.wf_resume, w.index, w.scale, w.amp);
             },
-            t.WCMD_WAVE2 => {
+            .wave2 => |w| {
                 // wave file to be played at the same time as synthesis
-                g.wdata.mix_wave_amp = @intCast(q[3] >> 8);
-                g.wdata.mix_wave_scale = @intCast(q[3] & 0xff);
-                g.wdata.n_mix_wavefile = length & 0xffff;
-                g.wdata.mix_wavefile_max = (length >> 16) & 0xffff;
+                g.wdata.mix_wave_amp = w.amp;
+                g.wdata.mix_wave_scale = w.scale;
+                g.wdata.n_mix_wavefile = w.n_samples;
+                g.wdata.mix_wavefile_max = w.max_samples;
                 if (g.wdata.mix_wave_scale == 0) {
                     g.wdata.n_mix_wavefile *= 2;
                     g.wdata.mix_wavefile_max *= 2;
                 }
                 g.wdata.mix_wavefile_ix = 0;
                 g.wdata.mix_wavefile_offset = 0;
-                g.wdata.mix_wavefile = @intCast(q[2]);
+                g.wdata.mix_wavefile = w.index;
             },
-            t.WCMD_SPECT2, t.WCMD_SPECT => {
-                // as WCMD_SPECT but stop any concurrent wave file
-                if ((q[0] & 0xff) == t.WCMD_SPECT2) g.wdata.n_mix_wavefile = 0;
+            .spect => |s| {
+                if (s.stop_wave) g.wdata.n_mix_wavefile = 0;
                 g.echo_complete = g.echo_length;
-                result = wavegen(length & 0xffff, @intCast(q[1] >> 16), g.wf_resume, t.qToPtr(*const Frame, q[2]), t.qToPtr(*const Frame, q[3]));
+                result = wavegen(s.length, s.modulation, g.wf_resume, s.fr1, s.fr2);
             },
-            t.WCMD_MARKER => {},
-            t.WCMD_AMPLITUDE => setAmplitude(length, if (q[2] == 0) null else t.qToPtr([*]const u8, q[2]), @intCast(q[3])),
-            t.WCMD_VOICE => wavegenSetVoice(&t.voice),
-            t.WCMD_EMBEDDED => setEmbedded(@intCast(q[1]), @intCast(q[2])),
-            t.WCMD_FMT_AMPLITUDE => {
-                g.wdata.amplitude_fmt = @intCast(q[1]);
+            .marker => {},
+            .amplitude => |a| setAmplitude(a.length, a.env, a.value),
+            .voice => wavegenSetVoice(&t.voice),
+            .embedded => |e| setEmbedded(e.cmd, e.value),
+            .fmt_amplitude => |amp| {
+                g.wdata.amplitude_fmt = amp;
                 if (g.wdata.amplitude_fmt == 0) g.wdata.amplitude_fmt = 100; // percentage, but value=0 means 100%
             },
-            else => @panic("wavegen command not supported"),
         }
 
         if (result == 0) {

@@ -1,6 +1,5 @@
-//! Phoneme list -> wavegen command queue.  Pointers stored in the queue
-//! (frames, envelopes) are stored as `usize` machine addresses (`ptrToQ`);
-//! wave data is referenced by its byte offset in phondata.
+//! Phoneme list -> wavegen command queue (`t.Command`).  Wave data is
+//! referenced by its byte offset in phondata.
 
 const std = @import("std");
 const phonemes = @import("phonemes.zig");
@@ -58,18 +57,31 @@ pub fn synthesizeInit() void {
     g.syllable_centre = -1;
 }
 
-fn q(ix: i32) *[4]isize {
+fn at(ix: i32) *t.Command {
     return &wg.wcmdq[@intCast(ix)];
 }
 
-fn tail() *[4]isize {
-    return &wg.wcmdq[@intCast(wg.wcmdq_tail)];
+fn push(cmd: t.Command) void {
+    wg.wcmdq[@intCast(wg.wcmdq_tail)] = cmd;
+    wg.wcmdqInc();
+}
+
+/// The last spect command ends at `frame` instead.
+fn setLastFrame(frame: *Frame) void {
+    switch (at(g.last_wcmdq).*) {
+        .spect => |*s| s.fr2 = frame,
+        else => {}, // a wave command followed the last frame
+    }
 }
 
 fn endAmplitude() void {
     if (g.amp_length > 0) {
-        const c = q(g.last_amp_cmd);
-        if (c[1] == 0) c[1] = g.amp_length;
+        switch (at(g.last_amp_cmd).*) {
+            .amplitude => |*a| if (a.length == 0) {
+                a.length = g.amp_length;
+            },
+            else => {}, // the slot has been reused
+        }
         g.amp_length = 0;
     }
 }
@@ -77,8 +89,12 @@ fn endAmplitude() void {
 fn endPitch(voice_break: bool) void {
     // possible end of pitch envelope, fill in the length
     if (g.pitch_length > 0 and g.last_pitch_cmd >= 0) {
-        const c = q(g.last_pitch_cmd);
-        if (c[1] == 0) c[1] = g.pitch_length;
+        switch (at(g.last_pitch_cmd).*) {
+            .pitch => |*p| if (p.length == 0) {
+                p.length = g.pitch_length;
+            },
+            else => {}, // the slot has been reused
+        }
         g.pitch_length = 0;
     }
 
@@ -95,12 +111,7 @@ fn doAmplitude(amp: i32, amp_env: ?[*]const u8) void {
     g.last_amp_cmd = wg.wcmdq_tail;
     g.amp_length = 0; // total length of vowel with this amplitude envelope
 
-    const c = tail();
-    c[0] = t.WCMD_AMPLITUDE;
-    c[1] = 0; // fill in later from g.amp_length
-    c[2] = if (amp_env) |e| t.ptrToQ(e) else 0;
-    c[3] = amp;
-    wg.wcmdqInc();
+    push(.{ .amplitude = .{ .length = 0, .env = amp_env, .value = amp } }); // length filled in later from amp_length
 }
 
 fn doPitch(env: [*]const u8, pitch1_in: i32, pitch2_in: i32) void {
@@ -121,12 +132,8 @@ fn doPitch(env: [*]const u8, pitch1_in: i32, pitch2_in: i32) void {
 
     if (pitch2 < 0) pitch2 = 0;
 
-    const c = tail();
-    c[0] = t.WCMD_PITCH;
-    c[1] = 0; // length, fill in later from g.pitch_length
-    c[2] = t.ptrToQ(e);
-    c[3] = (pitch1 << 16) + pitch2;
-    wg.wcmdqInc();
+    const pitches = (pitch1 << 16) + pitch2;
+    push(.{ .pitch = .{ .length = 0, .env = e, .pitch1 = pitches >> 16, .pitch2 = pitches & 0xffff } }); // length filled in later from pitch_length
 }
 
 pub fn pauseLength(pause: i32, control: i32) i32 {
@@ -166,18 +173,12 @@ pub fn doPause(length: i32, control: i32) void {
     }
 
     endPitch(true);
-    const c = tail();
-    c[0] = t.WCMD_PAUSE;
-    c[1] = len;
-    wg.wcmdqInc();
+    push(.{ .pause = @bitCast(len) });
     g.last_frame = null;
 
     if (g.fmt_amplitude != 0) {
-        const c2 = tail();
-        c2[0] = t.WCMD_FMT_AMPLITUDE;
         g.fmt_amplitude = 0;
-        c2[1] = 0;
-        wg.wcmdqInc();
+        push(.{ .fmt_amplitude = 0 });
     }
 }
 
@@ -230,18 +231,22 @@ fn doSample2(index_in: i32, which: i32, std_length_in: i32, control: i32, length
     if (amp < 0) return length;
 
     const len4 = @divTrunc(wav_length, 4);
+    const scale_amp = wav_scale + (amp << 8);
+    const wave = .{ .scale = scale_amp & 0xff, .amp = scale_amp >> 8 };
 
     index += 4;
 
     if ((which & 0x100) != 0) {
         // mix this with synthesised wave
         g.last_wcmdq = wg.wcmdq_tail;
-        const c = tail();
-        c[0] = t.WCMD_WAVE2;
-        c[1] = length | (wav_length << 16); // length in samples
-        c[2] = @intCast(index);
-        c[3] = wav_scale + (amp << 8);
-        wg.wcmdqInc();
+        const lengths: i32 = @truncate(@as(isize, length) | (@as(isize, wav_length) << 16)); // in samples
+        push(.{ .wave2 = .{
+            .n_samples = lengths & 0xffff,
+            .max_samples = (lengths >> 16) & 0xffff,
+            .index = index,
+            .scale = wave.scale,
+            .amp = wave.amp,
+        } });
         return length;
     }
 
@@ -255,24 +260,14 @@ fn doSample2(index_in: i32, which: i32, std_length_in: i32, control: i32, length
     }
 
     g.last_wcmdq = wg.wcmdq_tail;
-    var c = tail();
-    c[0] = t.WCMD_WAVE;
-    c[1] = x; // length in samples
-    c[2] = @intCast(index);
-    c[3] = wav_scale + (amp << 8);
-    wg.wcmdqInc();
+    push(.{ .wave = .{ .length = x, .index = index, .scale = wave.scale, .amp = wave.amp } });
 
     while (length > len4 * 3) {
         x = len4;
         if (wav_scale == 0) x *= 2;
 
         g.last_wcmdq = wg.wcmdq_tail;
-        c = tail();
-        c[0] = t.WCMD_WAVE;
-        c[1] = len4 * 2; // length in samples
-        c[2] = @intCast(index + @as(usize, @intCast(x)));
-        c[3] = wav_scale + (amp << 8);
-        wg.wcmdqInc();
+        push(.{ .wave = .{ .length = len4 * 2, .index = index + @as(usize, @intCast(x)), .scale = wave.scale, .amp = wave.amp } });
 
         length -= len4 * 2;
     }
@@ -281,12 +276,7 @@ fn doSample2(index_in: i32, which: i32, std_length_in: i32, control: i32, length
         x = wav_length - length;
         if (wav_scale == 0) x *= 2;
         g.last_wcmdq = wg.wcmdq_tail;
-        c = tail();
-        c[0] = t.WCMD_WAVE;
-        c[1] = length; // length in samples
-        c[2] = @intCast(index + @as(usize, @intCast(x)));
-        c[3] = wav_scale + (amp << 8);
-        wg.wcmdqInc();
+        push(.{ .wave = .{ .length = length, .index = index + @as(usize, @intCast(x)), .scale = wave.scale, .amp = wave.amp } });
     }
 
     return length;
@@ -557,8 +547,7 @@ fn smoothSpect() void {
         return;
     }
 
-    var cq = q(g.syllable_centre);
-    const frame_centre = t.qToPtr(*Frame, cq[2]);
+    const frame_centre = at(g.syllable_centre).spect.fr1;
 
     var frame2: *Frame = frame_centre;
     var modified: bool = false;
@@ -569,20 +558,20 @@ fn smoothSpect() void {
     frame2 = frame_centre;
     while (true) {
         if (ix < 0) ix = t.N_WCMDQ - 1;
-        cq = q(ix);
+        const cmd = at(ix);
+        if (cmd.* == .pause or cmd.* == .wave) break;
 
-        if (cq[0] == t.WCMD_PAUSE or cq[0] == t.WCMD_WAVE) break;
+        if (cmd.* == .spect) {
+            const cq = &cmd.spect;
+            var len: i32 = cq.length;
 
-        if (cq[0] <= t.WCMD_SPECT2) {
-            var len: i32 = @intCast(cq[1] & 0xffff);
-
-            var frame1 = t.qToPtr(*Frame, cq[3]);
+            var frame1 = cq.fr2;
             if (frame1 == frame) {
-                cq[3] = t.ptrToQ(frame2);
+                cq.fr2 = frame2;
                 frame1 = frame2;
             } else break; // doesn't follow on from previous frame
 
-            frame = t.qToPtr(*Frame, cq[2]);
+            frame = cq.fr1;
             frame2 = frame;
             modified = false;
 
@@ -617,14 +606,14 @@ fn smoothSpect() void {
                         modified = true;
                     }
                     frame2.ffreq[pk] = t.s16(@as(i32, frame1.ffreq[pk]) + allowed);
-                    cq[2] = t.ptrToQ(frame2);
+                    cq.fr1 = frame2;
                 } else if (diff < -allowed) {
                     if (!modified) {
                         frame2 = copyFrame(frame, false);
                         modified = true;
                     }
                     frame2.ffreq[pk] = t.s16(@as(i32, frame1.ffreq[pk]) - allowed);
-                    cq[2] = t.ptrToQ(frame2);
+                    cq.fr1 = frame2;
                 }
             }
         }
@@ -638,22 +627,22 @@ fn smoothSpect() void {
 
     var fwd: ?*Frame = null;
     while (true) {
-        cq = q(ix);
+        const cmd = at(ix);
+        if (cmd.* == .pause or cmd.* == .wave) break;
 
-        if (cq[0] == t.WCMD_PAUSE or cq[0] == t.WCMD_WAVE) break;
+        if (cmd.* == .spect) {
+            const cq = &cmd.spect;
+            var len: i32 = cq.length;
 
-        if (cq[0] <= t.WCMD_SPECT2) {
-            var len: i32 = @intCast(cq[1] & 0xffff);
-
-            var frame1 = t.qToPtr(*Frame, cq[2]);
+            var frame1 = cq.fr1;
             if (fwd != null) {
                 if (frame1 == fwd.?) {
-                    cq[2] = t.ptrToQ(frame2);
+                    cq.fr1 = frame2;
                     frame1 = frame2;
                 } else break; // doesn't follow on from previous frame
             }
 
-            fwd = t.qToPtr(*Frame, cq[3]);
+            fwd = cq.fr2;
             const fr = fwd.?;
             frame2 = fr;
             modified = false;
@@ -684,14 +673,14 @@ fn smoothSpect() void {
                         modified = true;
                     }
                     frame2.ffreq[pk] = t.s16(@as(i32, frame1.ffreq[pk]) + allowed);
-                    cq[3] = t.ptrToQ(frame2);
+                    cq.fr2 = frame2;
                 } else if (diff < -allowed) {
                     if (!modified) {
                         frame2 = copyFrame(fr, false);
                         modified = true;
                     }
                     frame2.ffreq[pk] = t.s16(@as(i32, frame1.ffreq[pk]) - allowed);
-                    cq[3] = t.ptrToQ(frame2);
+                    cq.fr2 = frame2;
                 }
             }
         }
@@ -823,7 +812,7 @@ pub fn doSpect2(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, 
     var modulation = modulation_in;
     var n_frames: i32 = 0;
     var total_len: i32 = 0;
-    var wcmd_spect: isize = t.WCMD_SPECT;
+    var stop_wave = false;
     var frame_lengths: [t.N_SEQ_FRAMES + 40]i32 = @splat(0);
     const plist = &list[ix];
 
@@ -853,32 +842,23 @@ pub fn doSpect2(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, 
 
     if (fmt_params.fmt_amp != g.fmt_amplitude) {
         // an amplitude adjustment is specified for this sequence
-        const c = tail();
-        c[0] = t.WCMD_FMT_AMPLITUDE;
         g.fmt_amplitude = fmt_params.fmt_amp;
-        c[1] = g.fmt_amplitude;
-        wg.wcmdqInc();
+        push(.{ .fmt_amplitude = g.fmt_amplitude });
     }
 
     var frame1: *Frame = frames[0].frame.?;
-    if (t.voice.klattv[0] != 0) wcmd_spect = t.WCMD_KLATT;
+    if (t.voice.klattv[0] != 0) @panic("Klatt voices are not supported");
 
-    if (fmt_params.wav_addr == 0) {
-        if (g.wave_flag != 0) {
-            // cancel any wavefile that was playing previously
-            wcmd_spect = t.WCMD_SPECT2;
-            if (t.voice.klattv[0] != 0) wcmd_spect = t.WCMD_KLATT2;
-            g.wave_flag = 0;
-        } else {
-            wcmd_spect = t.WCMD_SPECT;
-            if (t.voice.klattv[0] != 0) wcmd_spect = t.WCMD_KLATT;
-        }
+    if (fmt_params.wav_addr == 0 and g.wave_flag != 0) {
+        // cancel any wavefile that was playing previously
+        stop_wave = true;
+        g.wave_flag = 0;
     }
 
     if (g.last_frame) |lf| {
         if ((lf.length < 2 or (lf.frflags & t.FRFLAG_VOWEL_CENTRE) != 0) and (lf.frflags & t.FRFLAG_BREAK) == 0) {
             // last frame of previous sequence was zero-length, replace with first of this sequence
-            q(g.last_wcmdq)[3] = t.ptrToQ(frame1);
+            setLastFrame(frame1);
 
             if ((lf.frflags & t.FRFLAG_BREAK_LF) != 0) {
                 // but flag indicates keep HF peaks in last segment
@@ -887,7 +867,7 @@ pub fn doSpect2(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, 
                     if (k < 7) fr.ffreq[k] = lf.ffreq[k];
                     fr.fheight[k] = lf.fheight[k];
                 }
-                q(g.last_wcmdq)[3] = t.ptrToQ(fr);
+                setLastFrame(fr);
             }
         }
     }
@@ -961,13 +941,14 @@ pub fn doSpect2(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, 
             g.last_wcmdq = wg.wcmdq_tail;
 
             if (modulation >= 0) {
-                const c = tail();
-                c[0] = wcmd_spect;
-                c[1] = len + (modulation << 16);
-                c[2] = t.ptrToQ(frame1);
-                c[3] = t.ptrToQ(frame2);
-
-                wg.wcmdqInc();
+                const len_modulation = len + (modulation << 16);
+                push(.{ .spect = .{
+                    .length = len_modulation & 0xffff,
+                    .modulation = len_modulation >> 16,
+                    .fr1 = frame1,
+                    .fr2 = frame2,
+                    .stop_wave = stop_wave,
+                } });
             }
             frame1 = frame2;
             g.last_frame = frame1;
@@ -976,11 +957,8 @@ pub fn doSpect2(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, 
     }
 
     if (which != 1 and g.fmt_amplitude != 0) {
-        const c = tail();
-        c[0] = t.WCMD_FMT_AMPLITUDE;
         g.fmt_amplitude = 0;
-        c[1] = 0;
-        wg.wcmdqInc();
+        push(.{ .fmt_amplitude = 0 });
     }
 
     return total_len;
@@ -990,11 +968,7 @@ pub fn doMarker(typ: i32, char_posn: i32, length: i32, value: i32) void {
     // This could be used to return an index to the word currently being spoken
     // Type 1=word, 2=sentence, 3=named marker, 4=play audio, 5=end
     if (wg.wcmdqFree() > 5) {
-        const c = tail();
-        c[0] = t.WCMD_MARKER + (@as(isize, typ) << 8);
-        c[1] = (char_posn & 0xffffff) | (length << 24);
-        c[2] = value;
-        wg.wcmdqInc();
+        push(.{ .marker = .{ .type = typ, .char_posn = char_posn & 0xffffff, .length = length, .value = value } });
     }
 }
 

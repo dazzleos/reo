@@ -32,23 +32,69 @@ pub const FRFLAG_DEFER_WAV: u16 = 0x80;
 pub const FRFLAG_LEN_MOD2: u16 = 0x4000;
 pub const FRFLAG_COPIED: u16 = 0x8000;
 
-// wavegen commands
-pub const WCMD_KLATT = 1;
-pub const WCMD_KLATT2 = 2;
-pub const WCMD_SPECT = 3;
-pub const WCMD_SPECT2 = 4;
-pub const WCMD_PAUSE = 5;
-pub const WCMD_WAVE = 6;
-pub const WCMD_WAVE2 = 7;
-pub const WCMD_AMPLITUDE = 8;
-pub const WCMD_PITCH = 9;
-pub const WCMD_MARKER = 10;
-pub const WCMD_VOICE = 11;
-pub const WCMD_EMBEDDED = 12;
-pub const WCMD_MBROLA_DATA = 13;
-pub const WCMD_FMT_AMPLITUDE = 14;
-pub const WCMD_SONIC_SPEED = 15;
-pub const WCMD_PHONEME_ALIGNMENT = 16;
+/// A command passed from synthesize to wavegen through the queue.
+pub const Command = union(enum) {
+    /// formant synthesis between two frames
+    spect: Spect,
+    /// silence, length in samples
+    pause: i32,
+    /// play part of a wave sample from phondata
+    wave: Wave,
+    /// start a wave sample that plays along with the next spect commands
+    wave2: Wave2,
+    amplitude: Envelope,
+    pitch: Pitch,
+    marker: Marker,
+    /// apply the current voice
+    voice,
+    embedded: Embedded,
+    /// amplitude adjustment for the following frames, percent (0 = 100)
+    fmt_amplitude: i32,
+};
+
+pub const Spect = struct {
+    length: i32,
+    modulation: i32,
+    fr1: *Frame,
+    fr2: *Frame,
+    /// also stop a wave sample started by wave2
+    stop_wave: bool,
+};
+
+pub const Wave = struct {
+    length: i32,
+    /// byte offset in phondata
+    index: usize,
+    scale: i32,
+    amp: i32,
+};
+
+pub const Wave2 = struct {
+    n_samples: i32,
+    max_samples: i32,
+    index: usize,
+    scale: i32,
+    amp: i32,
+};
+
+pub const Envelope = struct {
+    /// filled in when the envelope's extent is known
+    length: i32,
+    env: ?[*]const u8,
+    value: i32,
+};
+
+pub const Pitch = struct {
+    /// filled in when the envelope's extent is known
+    length: i32,
+    env: ?[*]const u8,
+    pitch1: i32,
+    pitch2: i32,
+};
+
+pub const Marker = struct { type: i32, char_posn: i32, length: i32, value: i32 };
+
+pub const Embedded = struct { cmd: i32, value: i32 };
 
 // embedded command numbers
 pub const EMBED_P = 1; // pitch
@@ -210,12 +256,4 @@ pub inline fn s16(x: i32) i16 {
 pub inline fn u8t(x: i32) u8 {
     const u: u32 = @bitCast(x);
     return @truncate(u);
-}
-
-pub inline fn ptrToQ(p: anytype) isize {
-    return @bitCast(@intFromPtr(p));
-}
-
-pub inline fn qToPtr(comptime T: type, v: isize) T {
-    return @ptrFromInt(@as(usize, @bitCast(v)));
 }

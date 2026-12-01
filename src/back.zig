@@ -166,7 +166,7 @@ pub fn init() void {
     wg.wavegenInit(22050, 0);
     synthesize.synthesizeInit();
     // the voice change queued by SetVoiceByName(), consumed by the first fill
-    wg.wcmdq[0][0] = t.WCMD_VOICE;
+    wg.wcmdq[0] = .voice;
     wg.wcmdq_head = 0;
     wg.wcmdq_tail = 1;
 }
