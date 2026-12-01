@@ -307,7 +307,7 @@ pub const CHAR_EMPHASIS = 0x0530;
 pub const CHAR_COMMA_BREAK = 0x0557;
 
 // used to mark words with the source[] buffer
-pub const WordTab = struct {
+pub const Word = struct {
     flags: WordFlags = .{},
     start: u16 = 0,
     pre_pause: u8 = 0,
@@ -538,7 +538,7 @@ pub const N_PHONEME_TABS = 150;
 pub const N_PHONEME_TAB = 256;
 pub const N_PHONEME_TAB_NAME = 32;
 
-pub const PhonemeTab = @import("../phonemes/table.zig").PhonemeTab;
+pub const PhonemeDef = @import("../phonemes/table.zig").PhonemeDef;
 
 pub const STRESS_IS_DIMINISHED = 0;
 pub const STRESS_IS_UNSTRESSED = 1;
@@ -566,15 +566,15 @@ pub const N_PHONEME_LIST = 1000;
 /// One entry of the clause's phoneme list (PHONEME_LIST in synthesize.h).
 /// `ph` is the phoneme code's table entry; `tone_ph_data` is resolved by the
 /// front end while the word's phoneme table is active.
-pub const PhonemeList = struct {
+pub const Phoneme = struct {
     synthflags: u16 = 0,
     phcode: u8 = 0,
     stresslevel: u8 = 0,
     sourceix: u16 = 0,
     wordstress: u8 = 0,
     tone_ph: u8 = 0,
-    ph: ?*const PhonemeTab = null,
-    tone_ph_data: ?*const PhonemeTab = null,
+    ph: ?*const PhonemeDef = null,
+    tone_ph_data: ?*const PhonemeDef = null,
     length: u32 = 0,
     env: u8 = 0,
     type: u8 = 0,

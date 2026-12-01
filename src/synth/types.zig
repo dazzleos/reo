@@ -7,8 +7,8 @@ const std = @import("std");
 const phonemes = @import("../phonemes/table.zig");
 pub const defs = @import("../text/types.zig");
 
-pub const PhonemeList = defs.PhonemeList;
-pub const PhonemeTab = phonemes.PhonemeTab;
+pub const Phoneme = defs.Phoneme;
+pub const PhonemeDef = phonemes.PhonemeDef;
 
 pub const STEPSIZE = 64; // 2.9mS at 22 kHz sample rate
 pub const N_SEQ_FRAMES = 25;
@@ -35,13 +35,13 @@ pub const FRFLAG_COPIED: u16 = 0x8000;
 /// A command passed from synthesize to wavegen through the queue.
 pub const Command = union(enum) {
     /// formant synthesis between two frames
-    spect: Spect,
+    spectrum: Spectrum,
     /// silence, length in samples
     pause: i32,
     /// play part of a wave sample from phondata
     wave: Wave,
     /// start a wave sample that plays along with the next spect commands
-    wave2: Wave2,
+    mixed_wave: MixedWave,
     amplitude: Envelope,
     pitch: Pitch,
     marker: Marker,
@@ -52,7 +52,7 @@ pub const Command = union(enum) {
     fmt_amplitude: i32,
 };
 
-pub const Spect = struct {
+pub const Spectrum = struct {
     length: i32,
     modulation: i32,
     fr1: *Frame,
@@ -69,7 +69,7 @@ pub const Wave = struct {
     amp: i32,
 };
 
-pub const Wave2 = struct {
+pub const MixedWave = struct {
     n_samples: i32,
     max_samples: i32,
     index: usize,
@@ -142,7 +142,7 @@ pub const FrameRef = struct {
     frame: ?*Frame = null,
 };
 
-pub const FmtParams = struct {
+pub const SoundParams = struct {
     fmt_control: i32 = 0,
     use_vowelin: i32 = 0,
     fmt_addr: i32 = 0,

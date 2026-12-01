@@ -253,13 +253,13 @@ fn lengthOf(x: i32) u32 {
     return @bitCast(x);
 }
 
-fn phflags(p: *const defs.PhonemeList) u32 {
+fn phflags(p: *const defs.Phoneme) u32 {
     return p.ph.?.phflags;
 }
 
 /// CalcLengths(): `list` is the front end's phoneme list, `n` the number of
 /// phonemes (entries n.. n+3 must be readable).
-pub fn calcLengths(tr: *st.Translator, list: []defs.PhonemeList, n: usize) void {
+pub fn calcLengths(tr: *st.Translator, list: []defs.Phoneme, n: usize) void {
     const lo = &tr.langopts;
     var pre_sonorant = false;
     var pre_voiced = false;

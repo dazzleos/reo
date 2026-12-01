@@ -871,7 +871,7 @@ fn setSynth(length: i32, modn: i32, fr1: *const Frame, fr2: *const Frame) void {
         if (qix == wcmdq_tail) break;
 
         switch (wcmdq[@intCast(qix)]) {
-            .spect => |s| if (!s.stop_wave) {
+            .spectrum => |s| if (!s.stop_wave) {
                 g.end_wave = 0; // next wave generation is from another spectrum
                 break;
             },
@@ -957,7 +957,7 @@ fn wavegenFill2() i32 {
                 g.wdata.n_mix_wavefile = 0;
                 result = playWave(w.length, g.wf_resume, w.index, w.scale, w.amp);
             },
-            .wave2 => |w| {
+            .mixed_wave => |w| {
                 // wave file to be played at the same time as synthesis
                 g.wdata.mix_wave_amp = w.amp;
                 g.wdata.mix_wave_scale = w.scale;
@@ -971,7 +971,7 @@ fn wavegenFill2() i32 {
                 g.wdata.mix_wavefile_offset = 0;
                 g.wdata.mix_wavefile = w.index;
             },
-            .spect => |s| {
+            .spectrum => |s| {
                 if (s.stop_wave) g.wdata.n_mix_wavefile = 0;
                 g.echo_complete = g.echo_length;
                 result = wavegen(s.length, s.modulation, g.wf_resume, s.fr1, s.fr2);

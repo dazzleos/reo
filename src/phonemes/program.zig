@@ -2,7 +2,7 @@
 //! Only the front-end relevant parts are ported (no formant/sound lookups).
 //!
 //! A phoneme list pointer `plist` of the C code is represented as
-//! `list: []PhonemeList` plus an index `ix`; `plist_start` is always
+//! `list: []Phoneme` plus an index `ix`; `plist_start` is always
 //! `list[0]`, so the list can be indexed forwards and backwards.
 
 const std = @import("std");
@@ -10,8 +10,8 @@ const defs = @import("../text/types.zig");
 const st = @import("../text/translator.zig");
 const phonemes = @import("table.zig");
 
-const PhonemeList = defs.PhonemeList;
-const PhonemeTab = phonemes.PhonemeTab;
+const Phoneme = defs.Phoneme;
+const PhonemeDef = phonemes.PhonemeDef;
 
 pub const pd_FMT = 0;
 pub const pd_WAV = 1;
@@ -40,8 +40,8 @@ pub const PhonemeData = struct {
     ipa_string: [18]u8 = @splat(0),
 };
 
-pub const WordPhData = struct {
-    prev_vowel: PhonemeList = .{},
+pub const WordPhonemeData = struct {
+    prev_vowel: Phoneme = .{},
 };
 
 // instructions
@@ -99,16 +99,16 @@ pub const isBreak = 17; // pause phoneme or (stop/vstop/vfric not followed by vo
 pub const isWordStart = 18;
 pub const isWordEnd = 19;
 
-const zero_entry: PhonemeList = .{};
+const zero_entry: Phoneme = .{};
 
 /// list[i], or an all-zero entry if i is beyond the end of the list.
-fn at(list: []const PhonemeList, i: usize) *const PhonemeList {
+fn at(list: []const Phoneme, i: usize) *const Phoneme {
     return if (i < list.len) &list[i] else &zero_entry;
 }
 
-fn stressCondition(tr: ?*const st.Translator, cur: *const PhonemeList, next: ?*const PhonemeList, condition: u32, control: u32) bool {
+fn stressCondition(tr: ?*const st.Translator, cur: *const Phoneme, next: ?*const Phoneme, condition: u32, control: u32) bool {
     const condition_level = [4]i32{ 1, 2, 4, 15 };
-    var pl: *const PhonemeList = undefined;
+    var pl: *const Phoneme = undefined;
 
     const ph0 = phonemes.phoneme_tab[cur.phcode];
     if (ph0 != null and ph0.?.type == defs.phVOWEL) {
@@ -152,7 +152,7 @@ fn stressCondition(tr: ?*const st.Translator, cur: *const PhonemeList, next: ?*c
     return false;
 }
 
-fn countVowelPosition(list: []const PhonemeList, ix_in: usize) i32 {
+fn countVowelPosition(list: []const Phoneme, ix_in: usize) i32 {
     var count: i32 = 0;
     var ix = ix_in;
     while (true) {
@@ -166,7 +166,7 @@ fn countVowelPosition(list: []const PhonemeList, ix_in: usize) i32 {
     return count;
 }
 
-fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []PhonemeList, ix_in: usize, p_prog_in: usize, worddata: ?*WordPhData) bool {
+fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []Phoneme, ix_in: usize, p_prog_in: usize, worddata: ?*WordPhonemeData) bool {
     // instruction: 2xxx, 3xxx
 
     // bits 8-10 = 0 to 5,  which phoneme, =6 the 'which' information is in the next instruction.
@@ -273,7 +273,7 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []PhonemeLi
             }
         }
 
-        const cur: *PhonemeList = if (pv) &worddata.?.prev_vowel else &list[ix];
+        const cur: *Phoneme = if (pv) &worddata.?.prev_vowel else &list[ix];
 
         if ((control & 0x100) != 0) {
             // "change phonemes" pass
@@ -303,7 +303,7 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []PhonemeLi
 
         data = instn & 0x1f;
 
-        const next_ptr: ?*const PhonemeList = if (pv) null else at(list, ix + 1);
+        const next_ptr: ?*const Phoneme = if (pv) null else at(list, ix + 1);
 
         switch (instn & 0xe0) {
             CONDITION_IS_PHONEME_TYPE => return ph.type == data,
@@ -374,7 +374,7 @@ fn interpretCondition(tr: ?*const st.Translator, control: u32, list: []PhonemeLi
     return false;
 }
 
-fn switchOnVowelType(list: []const PhonemeList, ix: usize, phdata: *PhonemeData, p_prog: *usize, instn_type: usize) void {
+fn switchOnVowelType(list: []const Phoneme, ix: usize, phdata: *PhonemeData, p_prog: *usize, instn_type: usize) void {
     var voweltype: i32 = undefined;
 
     if (instn_type == 2) {
@@ -447,7 +447,7 @@ fn numInstnWords(prog: usize) usize {
 /// Interpret the program of the phoneme `list[ix]`; `list[0]` is plist_start.
 /// control: bit 0: PreVoicing, bit 8: change phonemes.
 /// list[ix].ph must be non-null.
-pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []PhonemeList, ix: usize, phdata: *PhonemeData, worddata: ?*WordPhData) void {
+pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme, ix: usize, phdata: *PhonemeData, worddata: ?*WordPhonemeData) void {
     const N_RETURN = 10;
     var n_return: usize = 0;
     var return_addr: [N_RETURN]usize = undefined; // return address stack
@@ -513,7 +513,7 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
                 } else if (instn2 < N_PHONEME_DATA_PARAM) {
                     phdata.pd_param[instn2] = data;
                     if (instn2 == i_CHANGE_PHONEME and (control & 0x100) != 0) {
-                        // found ChangePhoneme() in PhonemeList mode, exit
+                        // found ChangePhoneme() in Phoneme mode, exit
                         end_flag = 1;
                     }
                 }
@@ -655,8 +655,8 @@ pub fn interpretPhoneme(tr: ?*const st.Translator, control: u32, list: []Phoneme
 /// Examine the program of a single isolated phoneme. The caller may pass
 /// a resolved phoneme from an alternate table; the numeric code alone is
 /// table-local and is unsafe after the base table has been restored.
-pub fn interpretPhoneme2WithData(phcode: u8, ph: ?*const PhonemeTab, phdata: *PhonemeData) void {
-    var plist: [6]PhonemeList = @splat(.{});
+pub fn interpretPhoneme2WithData(phcode: u8, ph: ?*const PhonemeDef, phdata: *PhonemeData) void {
+    var plist: [6]Phoneme = @splat(.{});
     const p = ph orelse {
         phdata.* = .{};
         return;
@@ -675,7 +675,7 @@ pub fn interpretPhoneme2WithData(phcode: u8, ph: ?*const PhonemeTab, phdata: *Ph
 }
 
 /// Prefer the phoneme resolved while the word's own table was current.
-pub fn tonePhoneme(plist: *const PhonemeList) ?*const PhonemeTab {
+pub fn tonePhoneme(plist: *const Phoneme) ?*const PhonemeDef {
     if (plist.tone_ph_data != null)
         return plist.tone_ph_data;
     return phonemes.phoneme_tab[plist.tone_ph];

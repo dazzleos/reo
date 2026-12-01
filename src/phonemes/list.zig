@@ -7,8 +7,8 @@ const st = @import("../text/translator.zig");
 const phonemes = @import("table.zig");
 const interp = @import("program.zig");
 
-const PhonemeList = defs.PhonemeList;
-const PhonemeTab = phonemes.PhonemeTab;
+const Phoneme = defs.Phoneme;
+const PhonemeDef = phonemes.PhonemeDef;
 
 const PITCHfall = 0; // standard pitch envelope
 
@@ -51,13 +51,13 @@ pub fn initReplacePhonemes() void {
 }
 
 /// third stage list (ph_list3 in MakePhonemeList)
-var ph_list3: [defs.N_PHONEME_LIST]PhonemeList = @splat(.{});
+var ph_list3: [defs.N_PHONEME_LIST]Phoneme = @splat(.{});
 
-fn substitutePhonemes(plist_out: []PhonemeList) usize {
+fn substitutePhonemes(plist_out: []Phoneme) usize {
     // Copy the phonemes list and perform any substitutions that are required for the
     // current voice
     var n_plist_out: usize = 0;
-    var next: ?*const PhonemeTab = null;
+    var next: ?*const PhonemeDef = null;
     var deleted_sourceix: i32 = -1;
     const n_ph_list2 = st.n_ph_list2;
     const ph_list2 = &st.ph_list2;
@@ -139,7 +139,7 @@ fn substitutePhonemes(plist_out: []PhonemeList) usize {
     return n_plist_out;
 }
 
-fn reInterpretPhoneme(ph: *const PhonemeTab, ph2: *const PhonemeTab, ix: usize, tr: *const st.Translator, phdata: *interp.PhonemeData, worddata: *interp.WordPhData) void {
+fn reInterpretPhoneme(ph: *const PhonemeDef, ph2: *const PhonemeDef, ix: usize, tr: *const st.Translator, phdata: *interp.PhonemeData, worddata: *interp.WordPhonemeData) void {
     const plist3 = &ph_list3[ix];
     if (ph.type == defs.phVOWEL) {
         plist3.synthflags |= defs.SFLAG_SYLLABLE;
@@ -241,9 +241,9 @@ pub fn makePhonemeList(tr: *const st.Translator, post_pause: i32, start_sentence
     var word_stress: u8 = 0;
     var start_of_clause = true;
     var phdata: interp.PhonemeData = .{};
-    var worddata: interp.WordPhData = .{};
+    var worddata: interp.WordPhonemeData = .{};
     var plist3_inserted: ?usize = null;
-    var next: ?*const PhonemeTab = null;
+    var next: ?*const PhonemeDef = null;
 
     const plist2 = &st.ph_list2;
     const phlist = &st.phoneme_list;
@@ -358,7 +358,7 @@ pub fn makePhonemeList(tr: *const st.Translator, post_pause: i32, start_sentence
     j = 0;
     while (insert_ph != 0 or (j < n_ph_list3 and ix < defs.N_PHONEME_LIST - 3)) : (j += 1) {
         var p3: usize = @intCast(j);
-        var ph: ?*const PhonemeTab = null;
+        var ph: ?*const PhonemeDef = null;
 
         var inserted = false;
         var deleted = false;
@@ -403,7 +403,7 @@ pub fn makePhonemeList(tr: *const st.Translator, post_pause: i32, start_sentence
             ph_list3[p3 + 1].ph = next;
         }
 
-        var phv: *const PhonemeTab = ph orelse continue;
+        var phv: *const PhonemeDef = ph orelse continue;
 
         interp.interpretPhoneme(tr, 0x100, &ph_list3, p3, &phdata, &worddata);
 
@@ -624,6 +624,6 @@ pub fn makePhonemeList(tr: *const st.Translator, post_pause: i32, start_sentence
     phonemes.selectPhonemeTable(@intCast(tr.phoneme_tab_ix));
 }
 
-fn at2(i: usize) *const PhonemeList {
+fn at2(i: usize) *const Phoneme {
     return if (i < st.ph_list2.len) &st.ph_list2[i] else &st.ph_list2[st.ph_list2.len - 1];
 }

@@ -60,7 +60,7 @@ inline fn prevByte(p: [*]u8) *u8 {
     return &(p - 1)[0];
 }
 
-fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) bool {
+fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.Word, wtab_remaining: i32) bool {
     var cp: CP = wp.*;
     const r = dict.lookupDictList(tr, &cp, ph_out, flags, end_flags, wtab, wtab_remaining);
     wp.* = @constCast(cp);
@@ -71,7 +71,7 @@ fn lookupList(tr: *Translator, wp: *[*]u8, ph_out: []u8, flags: *defs.DictFlags,
 
 var replacement: [N_WORD_BYTES]u8 = @splat(0);
 
-fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAttributes, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) bool {
+fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAttributes, wtab: ?[*]const defs.Word, wtab_remaining: i32) bool {
     // An emoji sequence carrying skin tone modifiers (U+1F3FB..toUsize+1F3FF) or tag
     // characters (U+E0020..toUsize+E007F) often has no dictionary entry of its own.
     // Retry the lookup with those removed, and speak the modifier names after
@@ -168,7 +168,7 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *[*]u8, flags: *defs.DictAt
 ///
 /// Returns the dictionary attributes (plus was_unpronouncable etc.) of the word.
 /// `any_stressed_words` is only tested for being non-null (as in C).
-pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.WordTab, wtab_remaining_in: i32, word_out: ?[*]u8, any_stressed_words: ?*const bool, word_phonemes: []u8) defs.DictAttributes {
+pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word, wtab_remaining_in: i32, word_out: ?[*]u8, any_stressed_words: ?*const bool, word_phonemes: []u8) defs.DictAttributes {
     var ix: usize = 0;
     var end_type: i32 = 0;
     var end_type1: i32 = 0;
@@ -193,11 +193,11 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]defs.Word
     var emphasize_allcaps: defs.WordFlags = .{};
     var was_unpronouncable = false;
     var add_suffix_phonemes: i32 = 0;
-    var wtab_null: [8]defs.WordTab = @splat(.{});
+    var wtab_null: [8]defs.Word = @splat(.{});
     var dictionary_flags: defs.DictFlags = .{};
     var dictionary_flags2: defs.DictFlags = .{};
 
-    var wtab: [*]defs.WordTab = undefined;
+    var wtab: [*]defs.Word = undefined;
     var wtab_remaining: i32 = wtab_remaining_in;
     if (wtab_in) |w| {
         wtab = w;

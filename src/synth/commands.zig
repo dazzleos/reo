@@ -11,9 +11,9 @@ const intonation = @import("../phonemes/intonation.zig");
 const defs = t.defs;
 const Frame = t.Frame;
 const FrameRef = t.FrameRef;
-const FmtParams = t.FmtParams;
-const PhonemeList = t.PhonemeList;
-const PhonemeTab = t.PhonemeTab;
+const SoundParams = t.SoundParams;
+const Phoneme = t.Phoneme;
+const PhonemeDef = t.PhonemeDef;
 const PhonemeData = interp.PhonemeData;
 
 const wcmdq = &wg.wcmdq;
@@ -42,7 +42,7 @@ const State = struct {
     ix: usize = 0,
     embedded_ix: usize = 0,
     word_count: i32 = 0,
-    worddata: interp.WordPhData = .{},
+    worddata: interp.WordPhonemeData = .{},
     frame_pool: [t.N_WCMDQ]Frame = @splat(.{}),
     frame_pool_ix: usize = 0,
     frames_buf: [64]FrameRef = @splat(.{}),
@@ -69,7 +69,7 @@ fn push(cmd: t.Command) void {
 /// The last spect command ends at `frame` instead.
 fn setLastFrame(frame: *Frame) void {
     switch (at(g.last_wcmdq).*) {
-        .spect => |*s| s.fr2 = frame,
+        .spectrum => |*s| s.fr2 = frame,
         else => {}, // a wave command followed the last frame
     }
 }
@@ -240,7 +240,7 @@ fn doSample2(index_in: i32, which: i32, std_length_in: i32, control: i32, length
         // mix this with synthesised wave
         g.last_wcmdq = wg.wcmdq_tail;
         const lengths: i32 = @truncate(@as(isize, length) | (@as(isize, wav_length) << 16)); // in samples
-        push(.{ .wave2 = .{
+        push(.{ .mixed_wave = .{
             .n_samples = lengths & 0xffff,
             .max_samples = (lengths >> 16) & 0xffff,
             .index = index,
@@ -437,7 +437,7 @@ const vcolouring = [2][5]i32{
     .{ 256, 256, 240, 240, 240 }, // retroflex
 };
 
-pub fn formantTransition2(seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u32, other_ph: ?*const PhonemeTab, which: i32) i32 {
+pub fn formantTransition2(seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u32, other_ph: ?*const PhonemeDef, which: i32) i32 {
     const N_VCOLOUR = 2;
     var fr: ?*Frame = null;
 
@@ -547,7 +547,7 @@ fn smoothSpect() void {
         return;
     }
 
-    const frame_centre = at(g.syllable_centre).spect.fr1;
+    const frame_centre = at(g.syllable_centre).spectrum.fr1;
 
     var frame2: *Frame = frame_centre;
     var modified: bool = false;
@@ -561,8 +561,8 @@ fn smoothSpect() void {
         const cmd = at(ix);
         if (cmd.* == .pause or cmd.* == .wave) break;
 
-        if (cmd.* == .spect) {
-            const cq = &cmd.spect;
+        if (cmd.* == .spectrum) {
+            const cq = &cmd.spectrum;
             var len: i32 = cq.length;
 
             var frame1 = cq.fr2;
@@ -630,8 +630,8 @@ fn smoothSpect() void {
         const cmd = at(ix);
         if (cmd.* == .pause or cmd.* == .wave) break;
 
-        if (cmd.* == .spect) {
-            const cq = &cmd.spect;
+        if (cmd.* == .spectrum) {
+            const cq = &cmd.spectrum;
             var len: i32 = cq.length;
 
             var frame1 = cq.fr1;
@@ -700,7 +700,7 @@ fn startSyllable() void {
 
 // ---- LookupSpect (synthdata.c) ----
 
-fn lookupSpect(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, n_frames: *i32, plist: *const PhonemeList) [*]FrameRef {
+fn lookupSpect(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams, n_frames: *i32, plist: *const Phoneme) [*]FrameRef {
     const pd = phonemes.phondata;
     const base: usize = @intCast(fmt_params.fmt_addr);
 
@@ -808,7 +808,7 @@ pub fn getEnvelope(index: i32) [*]const u8 {
 
 /// which:  0 not a vowel, 1  start of vowel,   2 body and end of vowel
 /// modulation: -1 = don't write to wcmdq
-pub fn doSpect2(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, list: []PhonemeList, ix: usize, modulation_in: i32) i32 {
+pub fn doSpect2(this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams, list: []Phoneme, ix: usize, modulation_in: i32) i32 {
     var modulation = modulation_in;
     var n_frames: i32 = 0;
     var total_len: i32 = 0;
@@ -942,7 +942,7 @@ pub fn doSpect2(this_ph: *const PhonemeTab, which: i32, fmt_params: *FmtParams, 
 
             if (modulation >= 0) {
                 const len_modulation = len + (modulation << 16);
-                push(.{ .spect = .{
+                push(.{ .spectrum = .{
                     .length = len_modulation & 0xffff,
                     .modulation = len_modulation >> 16,
                     .fr1 = frame1,
@@ -998,12 +998,12 @@ pub fn doEmbedded(embix: *usize, sourceix: i32) void {
 /// (`list` holds at least n_ph + 3 entries and must not change until done).
 /// Returns 1 if it must wait for the queue to drain (call again with
 /// resume = true), 0 when the phoneme list is finished.
-pub fn generate(list: []PhonemeList, n_ph: *usize, resume_: bool) i32 {
+pub fn generate(list: []Phoneme, n_ph: *usize, resume_: bool) i32 {
     var phdata: PhonemeData = .{};
     var phdata_prev: PhonemeData = .{};
     var phdata_next: PhonemeData = .{};
     var phdata_tone: PhonemeData = .{};
-    var fmtp: FmtParams = .{};
+    var fmtp: SoundParams = .{};
 
     if (!resume_) {
         g.ix = 1;

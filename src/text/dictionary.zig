@@ -12,7 +12,7 @@ const numbers = @import("numbers.zig");
 const translate = @import("clause.zig");
 
 const Translator = st.Translator;
-const PhonemeTab = phon.PhonemeTab;
+const PhonemeDef = phon.PhonemeDef;
 const CP = util.CP;
 const langCode = defs.langCode;
 
@@ -51,13 +51,13 @@ const remove_accent = [N_REMOVE_ACCENT - 0xc0]u8{
     'a', 'a', 'a', 'b', 'o', 'c', 'd', 'd', 'e', 'e', 'e', 'e', 'e', 'e',
 };
 
-pub fn phtab(code: usize) ?*const PhonemeTab {
+pub fn phtab(code: usize) ?*const PhonemeDef {
     if (code >= phon.N_PHONEME_TAB) return null;
     return phon.phoneme_tab[code];
 }
 
 /// phoneme table entry which must exist
-fn pt(code: usize) *const PhonemeTab {
+fn pt(code: usize) *const PhonemeDef {
     return phon.phoneme_tab[code].?;
 }
 
@@ -319,7 +319,7 @@ fn decodePut(out: []u8, pos: *usize, c: u8) void {
 
 /// Write the mnemonic of a phoneme (non-IPA) to `out` at `*pos`.
 /// (WritePhMnemonic with use_ipa = 0.)
-pub fn writePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeTab, plist: ?*const defs.PhonemeList) void {
+pub fn writePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeDef, plist: ?*const defs.Phoneme) void {
     if (ph.code == defs.phonEND_WORD) return; // ignore
     if (ph.code == defs.phonSWITCH) {
         // the tone_ph field contains a phoneme table number
@@ -346,7 +346,7 @@ pub fn writePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeTab, plist: ?*c
 /// Called after a clause has been translated into phonemes, in order
 /// to display the clause in phoneme mnemonic form (phoneme_mode 0).
 /// `list` is phoneme_list[0..n_phoneme_list]. Returns the string length in `out`.
-pub fn getTranslatedPhonemeString(list: []const defs.PhonemeList, out: []u8) usize {
+pub fn getTranslatedPhonemeString(list: []const defs.Phoneme, out: []u8) usize {
     const stress_chars = "==,,''";
     var phon_out_ix: usize = 0;
     if (list.len < 3) return 0;
@@ -1123,7 +1123,7 @@ pub fn appendPhonemes(tr: *Translator, string: []u8, ph: CP) void {
 const empty_str = [1]u8{0};
 const empty_cp: CP = &empty_str;
 
-pub const MatchRecord = struct {
+pub const RuleMatch = struct {
     points: i32 = 0,
     phonemes: CP = empty_cp,
     end_type: i32 = 0,
@@ -1161,7 +1161,7 @@ fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usi
 /// Checks a specified word against dictionary rules.
 /// `word` points to the current character group within the input word; it is
 /// advanced as characters are consumed.  `match_out` returns the best match.
-fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *MatchRecord, word_flags: defs.WordFlags, dict_flags: defs.DictAttributes) void {
+fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *RuleMatch, word_flags: defs.WordFlags, dict_flags: defs.DictAttributes) void {
     var rule: CP = rule_in orelse {
         match_out.points = 0;
         word.* += 1;
@@ -1170,7 +1170,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
 
     var total_consumed: usize = 0;
     var common_phonemes: ?CP = null;
-    var best = MatchRecord{};
+    var best = RuleMatch{};
 
     // search through dictionary rules
     while (rule[0] != defs.RULE_GROUP_END) {
@@ -1186,7 +1186,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
         var letter_xbytes: isize = 0;
         var letter: u8 = 0;
 
-        var match = MatchRecord{ .points = 1 };
+        var match = RuleMatch{ .points = 1 };
 
         var pre_ptr: CP = word.*;
         var post_ptr: CP = @as(CP, word.*) + group_length;
@@ -1654,8 +1654,8 @@ fn lookupwchar(list: []const u16, c: i32) i32 {
 pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: []u8, end_phonemes: ?*[defs.N_WORD_PHONEMES]u8, word_flags: defs.WordFlags, dict_flags: ?*defs.DictFlags) i32 {
     var any_alpha: i32 = 0;
     var digit_count: u32 = 0;
-    var match1 = MatchRecord{};
-    var match2 = MatchRecord{};
+    var match1 = RuleMatch{};
+    var match2 = RuleMatch{};
     var ph_buf: [defs.N_PHONEME_BYTES]u8 = @splat(0);
     var word_copy: [defs.N_WORD_BYTES]u8 = @splat(0);
     const str_pause = [2]u8{ defs.phonPAUSE_NOLINK, 0 };
@@ -1965,7 +1965,7 @@ pub fn transposeAlphabet(tr: *Translator, text: [*]u8) usize {
     return util.strlen(text);
 }
 
-fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) ?CP {
+fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.Word, wtab_remaining: i32) ?CP {
     var condition_failed = false;
     var wflags: defs.WordFlags = .{};
 
@@ -2180,7 +2180,7 @@ var word_replacement: [defs.N_WORD_BYTES]u8 = @splat(0);
 /// Returns phonetic data in 'phonetic' and bits in 'flags'
 ///
 /// end_flags:  indicates if a suffix has been removed
-pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.WordTab, wtab_remaining: i32) i32 {
+pub fn lookupDictList(tr: *Translator, wordptr: *CP, ph_out: []u8, flags: *defs.DictFlags, end_flags: u32, wtab: ?[*]const defs.Word, wtab_remaining: i32) i32 {
     var length: usize = 0;
     var word: [defs.N_WORD_BYTES]u8 = @splat(0);
     var word1: CP = wordptr.*;

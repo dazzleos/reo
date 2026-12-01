@@ -72,7 +72,7 @@ const st = translator;
 pub const sample_rate = 22050;
 
 /// One phoneme of a clause, with its length, pitch and stress.
-pub const Phoneme = internal.types.PhonemeList;
+pub const Phoneme = internal.types.Phoneme;
 
 pub const Error = error{InitFailed};
 

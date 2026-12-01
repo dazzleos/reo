@@ -108,10 +108,10 @@ pub var dictionary_skipwords: i32 = 0;
 pub var pre_pause: i32 = 0;
 
 // first stage of text->phonemes (ph_list2 in translate.c): uses the synthflags,
-// phcode, stresslevel, sourceix, wordstress and tone_ph fields of PhonemeList
+// phcode, stresslevel, sourceix, wordstress and tone_ph fields of Phoneme
 pub var n_ph_list2: usize = 0;
-pub var ph_list2: [defs.N_PHONEME_LIST]defs.PhonemeList = @splat(.{});
+pub var ph_list2: [defs.N_PHONEME_LIST]defs.Phoneme = @splat(.{});
 
 // the phonemes of the current clause (phoneme_list in synthesize.c)
 pub var n_phoneme_list: usize = 0;
-pub var phoneme_list: [defs.N_PHONEME_LIST + 4]defs.PhonemeList = @splat(.{});
+pub var phoneme_list: [defs.N_PHONEME_LIST + 4]defs.Phoneme = @splat(.{});

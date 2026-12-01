@@ -14,7 +14,7 @@ const phonemes = @import("table.zig");
 const interpret = @import("program.zig");
 
 const Translator = state.Translator;
-const PhonemeList = defs.PhonemeList;
+const Phoneme = defs.Phoneme;
 
 pub const intonations_bytes: []const u8 = @embedFile("intonations");
 
@@ -848,7 +848,7 @@ fn calcGroupPitches(syllable_tab: []Syllable, control: i32, start: i32, end: i32
 /// Calculate the pitch (pitch1, pitch2, env) and final stresslevel of the
 /// vowels of the clause.  `list` is phoneme_list[0..n_phoneme_list].
 /// clause_type: 0=. 1=, 2=? 3=! 4=none
-pub fn calcPitches(tr: *Translator, clause_type: i32, list: []PhonemeList) void {
+pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
     const n_phoneme_list: i32 = @intCast(list.len);
     var n_st: i32 = 0;
     var n_primary: i32 = 0;

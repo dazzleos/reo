@@ -20,7 +20,7 @@ pub const Clause = struct {
     embedded_list: [64]u32 = @splat(0),
     n_ph: usize = 0,
     /// phoneme_list[0 .. n_ph+3]
-    ph: []t.PhonemeList = &.{},
+    ph: []t.Phoneme = &.{},
 };
 
 pub const Phl = struct {
@@ -60,7 +60,7 @@ pub fn parse(arena: std.mem.Allocator, text: []const u8) !Phl {
         } else if (std.mem.eql(u8, key, "nph")) {
             const c = cur.?;
             c.n_ph = @intCast(try num(it.next().?));
-            c.ph = try arena.alloc(t.PhonemeList, c.n_ph + 3);
+            c.ph = try arena.alloc(t.Phoneme, c.n_ph + 3);
             @memset(c.ph, .{});
         } else if (std.mem.eql(u8, key, "ph")) {
             const c = cur.?;
@@ -188,7 +188,7 @@ fn loadClause(c: *const Clause) void {
     n_phoneme_list = c.n_ph;
 }
 
-var phoneme_list: [t.N_PHONEME_LIST + 4]t.PhonemeList = @splat(.{});
+var phoneme_list: [t.N_PHONEME_LIST + 4]t.Phoneme = @splat(.{});
 var n_phoneme_list: usize = 0;
 
 /// One espeak_Synth() call (speech.c Synthesize()): all clauses of the

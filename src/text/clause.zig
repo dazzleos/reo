@@ -21,7 +21,7 @@ const tw = @import("word.zig");
 const phonemelist = @import("../phonemes/list.zig");
 
 const Translator = st.Translator;
-const WordTab = defs.WordTab;
+const Word = defs.Word;
 const CP = util.CP;
 
 inline fn toUsize(x: i32) usize {
@@ -61,8 +61,8 @@ const State = struct {
     sbuf: [defs.N_TR_SOURCE + 16]u8 = @splat(0),
     charix: [defs.N_TR_SOURCE + 4]i16 = @splat(0),
     /// words[] has one spare entry in front (wtab[-1] may be read for words[0])
-    words_store: [defs.N_CLAUSE_WORDS + 3]WordTab = @splat(.{}),
-    num_wtab_store: [defs.N_CLAUSE_WORDS + 3]WordTab = @splat(.{}),
+    words_store: [defs.N_CLAUSE_WORDS + 3]Word = @splat(.{}),
+    num_wtab_store: [defs.N_CLAUSE_WORDS + 3]Word = @splat(.{}),
     ignore_next_n: i32 = 0,
 };
 
@@ -117,7 +117,7 @@ fn segmentReplacement(tr: *Translator, text: CP, out: []u8) void {
     out[out_ix] = 0;
 }
 
-fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab, wtab_remaining: i32, word_out_in: ?[*]u8, depth: i32) defs.DictAttributes {
+fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, wtab_remaining: i32, word_out_in: ?[*]u8, depth: i32) defs.DictAttributes {
     var words_phonemes: [defs.N_WORD_PHONEMES]u8 = @splat(0);
     var out = cstr.Builder{ .buf = &words_phonemes }; // snprintf into words_phonemes
 
@@ -178,11 +178,11 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab
     return flags;
 }
 
-pub fn translateWord(tr: *Translator, word_start: [*]u8, wtab: ?[*]WordTab, word_out: ?[*]u8) defs.DictAttributes {
+pub fn translateWord(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, word_out: ?[*]u8) defs.DictAttributes {
     return translateWordWithBounds(tr, word_start, wtab, 0, word_out, 0);
 }
 
-fn setPlist2(p: *defs.PhonemeList, phcode: u8) void {
+fn setPlist2(p: *defs.Phoneme, phcode: u8) void {
     p.phcode = phcode;
     p.stresslevel = 0;
     p.tone_ph = 0;
@@ -200,7 +200,7 @@ fn countSyllables(p_in: [*]const u8) i32 {
 }
 
 /// combine a preposition with the following word
-fn combineFlag(tr: *Translator, wtab: [*]WordTab, wtab_remaining: i32, word: [*]u8, flags: *defs.DictAttributes, p: [*]u8, word_phonemes: [*]u8) void {
+fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: [*]u8, flags: *defs.DictAttributes, p: [*]u8, word_phonemes: [*]u8) void {
     const sylimit = tr.langopts.param[defs.LOPT_COMBINE_WORDS];
 
     var p2 = word;
@@ -273,7 +273,7 @@ fn switchLanguage(word_in: [*]const u8, word_phonemes: [*]u8) void {
     }
 }
 
-fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]WordTab, wtab_remaining: i32, pre_pause_in: i32) defs.DictAttributes {
+fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i32, pre_pause_in: i32) defs.DictAttributes {
     var pre_pause = pre_pause_in;
     var flags: defs.DictAttributes = .{};
     var stress: i32 = 0;
@@ -734,7 +734,7 @@ fn translateChar(tr: *Translator, ptr: CP, c_in: u21, next_in: u21, insert: *u21
     return substituteChar(tr, c, next_in, ptr, insert, wordflags);
 }
 
-fn calcWordLength(source_index: i32, charix_top: i32, words: []WordTab, word_count: usize) u8 {
+fn calcWordLength(source_index: i32, charix_top: i32, words: []Word, word_count: usize) u8 {
     var j: i32 = source_index;
     while (j < charix_top and g.charix[toUsize(j)] <= 0) j += 1; // skip blanks
     words[word_count].sourceix = @bitCast(g.charix[toUsize(j)]);

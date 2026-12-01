@@ -32,7 +32,7 @@ pub const phDELETED = 14;
 pub const phINVALID = 15;
 
 /// One entry of a phoneme table (PHONEME_TAB, 16 bytes in phontab).
-pub const PhonemeTab = struct {
+pub const PhonemeDef = struct {
     mnemonic: u32,
     phflags: u32,
     program: u16,
@@ -47,21 +47,21 @@ pub const PhonemeTab = struct {
 const PHONEME_TAB_SIZE = 16;
 const MAX_PHONEMES_TOTAL = 8192;
 
-pub const PhonemeTabList = struct {
+pub const PhonemeTable = struct {
     n_phonemes: u8 = 0,
     includes: u8 = 0,
     name: [N_PHONEME_TAB_NAME]u8 = @splat(0),
     first: u32 = 0, // index into phoneme_storage
 };
 
-var storage: [MAX_PHONEMES_TOTAL]PhonemeTab = undefined;
-pub var phoneme_tab_list: [N_PHONEME_TABS]PhonemeTabList = @splat(.{});
+var storage: [MAX_PHONEMES_TOTAL]PhonemeDef = undefined;
+pub var phoneme_tab_list: [N_PHONEME_TABS]PhonemeTable = @splat(.{});
 pub var n_phoneme_tables: usize = 0;
 pub var samplerate_phdata: u32 = 0;
 var loaded = false;
 
 /// The current phoneme table (phoneme_tab[] in C): indexed by phoneme code.
-pub var phoneme_tab: [N_PHONEME_TAB]?*const PhonemeTab = @splat(null);
+pub var phoneme_tab: [N_PHONEME_TAB]?*const PhonemeDef = @splat(null);
 pub var n_phoneme_tab: usize = 0;
 var current_phoneme_table: i32 = -1;
 pub var phoneme_tab_number: usize = 0;

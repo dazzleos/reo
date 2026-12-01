@@ -27,7 +27,7 @@ pub const Clause = struct {
     /// clause terminator bits (CLAUSE_*)
     terminator: i32,
     /// phoneme_list[0..n_phoneme_list] (same storage as state.phoneme_list)
-    list: []defs.PhonemeList,
+    list: []defs.Phoneme,
 };
 
 /// Start reading a new text.  The slice must stay valid until all clauses are read.
