@@ -64,6 +64,27 @@ pub const State = struct {
 // ---------------------------------------------------------------------------
 // text/clause helpers
 
+/// Is there a word break between ideographs `prev` and `c`?  (Each is a
+/// word in languages written with them, and in a language which reads them
+/// with another translator, as Arabic does with Mandarin's.)
+/// Is `c` in an alphabet foreign to the language?
+fn isForeign(tr: *Translator, c: u21) bool {
+    const a = chars.alphabetFromChar(c) orelse return false;
+    return a.offset != tr.letter_bits_offset;
+}
+
+fn shouldSplitIdeographs(tr: *Translator, c: u21, prev: u21) bool {
+    if (tr.langopts.ideographs != 0 and (c > 0x3040 or prev > 0x3040)) return true;
+    if (tr.langopts.alt_alphabet != 0) {
+        for ([_]u21{ c, prev }) |ch| {
+            if (chars.alphabetFromChar(ch)) |a| {
+                if (a.offset == tr.langopts.alt_alphabet and (a.flags & chars.al_ideographs) != 0) return true;
+            }
+        }
+    }
+    return false;
+}
+
 /// Apply the word-splitting rules of the clause tokenizer to dictionary
 /// replacement text (SegmentReplacement).
 fn segmentReplacement(tr: *Translator, text: []const u8, out: []u8) void {
@@ -78,7 +99,7 @@ fn segmentReplacement(tr: *Translator, text: []const u8, out: []u8) void {
 
         if (chars.isAlpha(prev)) {
             if (chars.isAlpha(c)) {
-                // (ideograph splitting does not apply to English)
+                if (shouldSplitIdeographs(tr, c, prev)) insert_space = true; // each ideograph is a separate word
             } else if (c == '-') {
                 var next: u21 = 0;
                 _ = chars.utf8In(&next, text[ix + nbytes ..]);
@@ -1047,13 +1068,13 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     }
                 }
                 // Start a new word where an adjacent letter's script is foreign to
-                // English, so each run is translated on its own.
-                const c_foreign = chars.isForeignAlphabet(c);
-                const prev_foreign = chars.isForeignAlphabet(prev_out);
+                // the language, so each run is translated on its own.
+                const c_foreign = isForeign(tr, c);
+                const prev_foreign = isForeign(tr, prev_out);
 
                 if (emoji_join) {
                     // continuation of a ZWJ emoji sequence: not a word boundary
-                } else if (emoji_break or !chars.isAlpha(prev_out) or chars.isEmoji(c) != chars.isEmoji(prev_out) or c_foreign != prev_foreign) {
+                } else if (emoji_break or !chars.isAlpha(prev_out) or shouldSplitIdeographs(tr, c, prev_out) or chars.isEmoji(c) != chars.isEmoji(prev_out) or c_foreign != prev_foreign) {
                     if (!inWList(tr.punct_within_word, prev_out)) letter_count = 0; // don't reset count for an apostrophy within a word
 
                     if (prev_out != ' ' and !inWList(tr.punct_within_word, prev_out)) {
@@ -1077,7 +1098,20 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
                 if (c != ' ') {
                     letter_count += 1;
-                    // (letter_bits_offset is 0 for English)
+
+                    if (tr.letter_bits_offset > 0) {
+                        const offset: u21 = @intCast(tr.letter_bits_offset);
+                        if ((c < 0x250 and prev_out >= offset) or (c >= offset and letter_count > 1 and prev_out < 0x250)) {
+                            // Don't mix native and Latin characters in the same word
+                            // Break into separate words
+                            if (chars.isAlpha(prev_out)) {
+                                c = ' ';
+                                space_inserted = true;
+                                word_flags.hyphen_after = true;
+                                next_word_flags.hyphen = true;
+                            }
+                        }
+                    }
                 }
 
                 if (chars.iswupper(c)) {

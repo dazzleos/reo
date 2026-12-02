@@ -1737,6 +1737,14 @@ pub fn translateRules(tr: *Translator, p_start: Cursor, phonemes: *types.Phoneme
                         var letter: u21 = 0;
                         var nx: usize = p.minus(1).char(&letter) - 1;
 
+                        if (tr.letter_bits_offset > 0) {
+                            // not a Latin alphabet, switch to the default Latin alphabet language
+                            if (letter <= 0x241 and chars.iswalpha(letter)) {
+                                switchTo(phonemes, @bitCast(types.langCode('e', 'n')));
+                                return .{};
+                            }
+                        }
+
                         // is it a bracket ?
                         if (letter == 0xe000 + '(') {
                             if (tr.shared.pre_pause < tr.langopts.param[types.lopt_bracket_pause_announced])
@@ -1780,18 +1788,20 @@ pub fn translateRules(tr: *Translator, p_start: Cursor, phonemes: *types.Phoneme
                             }
                         }
                         if (chars.alphabetFromChar(@bitCast(letter))) |alphabet| {
-                            if ((alphabet.flags & chars.al_words) != 0) {
-                                // switch to the nominated language for this alphabet
-                                // (only English is available to switch to: otherwise the
-                                // caller spells the word)
-                                phonemes.set(&.{types.phon_switch});
-                                var shift: u5 = 24;
-                                while (true) : (shift -= 8) {
-                                    const b: u8 = @truncate(alphabet.language >> shift);
-                                    if (b != 0) phonemes.appendByte(b);
-                                    if (shift == 0) break;
+                            if (alphabet.offset != tr.letter_bits_offset) {
+                                // switch to the alternate language for this alphabet, or
+                                // the one it nominates (only English is available: for
+                                // the others, the caller spells the word)
+                                var language: u32 = 0;
+                                if (tr.langopts.alt_alphabet == alphabet.offset) {
+                                    language = @bitCast(tr.langopts.alt_alphabet_lang);
+                                } else if ((alphabet.flags & chars.al_words) != 0) {
+                                    language = alphabet.language;
                                 }
-                                return .{};
+                                if (language != 0) {
+                                    switchTo(phonemes, language);
+                                    return .{};
+                                }
                             }
                         }
                     }
@@ -1862,6 +1872,17 @@ pub fn translateRules(tr: *Translator, p_start: Cursor, phonemes: *types.Phoneme
 // dictionary lookup
 
 /// Returns the number of bytes for the first UTF-8 character in buf
+/// Phonemes which switch to `language` (a language code, "en").
+fn switchTo(phonemes: *types.Phonemes, language: u32) void {
+    phonemes.set(&.{types.phon_switch});
+    var shift: u5 = 24;
+    while (true) : (shift -= 8) {
+        const b: u8 = @truncate(language >> shift);
+        if (b != 0) phonemes.appendByte(b);
+        if (shift == 0) break;
+    }
+}
+
 /// The length of the UTF-8 character which starts with byte `c`.
 fn utf8Nbytes(c: u8) usize {
     if (c < 0x80) return 1;

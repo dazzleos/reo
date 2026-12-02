@@ -226,11 +226,6 @@ pub fn alphabetFromChar(c: u21) ?*const Alphabet {
     return null;
 }
 
-/// Is `c` in an alphabet that is foreign to English?  (letter_bits_offset is 0)
-pub fn isForeignAlphabet(c: u21) bool {
-    return alphabetFromChar(c) != null;
-}
-
 /// Replacement for iswalpha() which also checks for some in-word symbols.
 pub fn isAlpha(c: u21) bool {
     if (iswalpha(c)) return true;

@@ -2,6 +2,7 @@
 //! language setup and voice files).
 const std = @import("std");
 const types = @import("types.zig");
+const chars = @import("characters.zig");
 const translator = @import("translator.zig");
 const dictionary = @import("dictionary.zig");
 const lengths = @import("../phonemes/lengths.zig");
@@ -24,6 +25,8 @@ pub const Language = enum {
     pt_br,
     /// Portuguese (Portugal), eSpeak NG's "pt" voice
     pt_pt,
+    /// Arabic, eSpeak NG's "ar" voice
+    ar,
 
     /// The name of the language's phoneme table.
     pub fn phonemeTable(l: Language) []const u8 {
@@ -34,6 +37,7 @@ pub const Language = enum {
             .de => "de",
             .pt_br => "pt",
             .pt_pt => "pt-pt",
+            .ar => "ar",
         };
     }
 
@@ -46,6 +50,7 @@ pub const Language = enum {
             .fr => "fr",
             .de => "de",
             .pt_br, .pt_pt => "pt",
+            .ar => "ar",
         };
     }
 };
@@ -98,6 +103,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
         .fr => french(tr),
         .de => german(tr),
         .pt_br, .pt_pt => portuguese(tr),
+        .ar => arabic(tr),
     }
     tr.translator_name = types.langCode(name[0], name[1]);
     processLanguageOptions(&tr.langopts);
@@ -129,6 +135,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.dict_condition = 1 << 1; // dictrules 1
             setIntonation(tr, 2);
         },
+        .ar => tr.langopts.stress_rule = .antepenultimate, // stressRule 4
     }
 
     dictionary.loadDictionary(tr, name, dictionary_data) catch return error.BadDictionary;
@@ -181,6 +188,17 @@ fn setLetterBits(tr: *Translator, group: u3, string: []const u8) void {
 /// Clear letter groups `groups` (a bit for each).
 fn resetLetterBits(tr: *Translator, groups: u8) void {
     for (&tr.letter_bits) |*b| b.* &= ~groups;
+}
+
+/// Add the letters of the UTF-8 string `letters` (those above a space) to
+/// letter group `group`; their codes are offset by `offset`.
+fn setLetterBitsUtf8(tr: *Translator, group: u3, letters: []const u8, offset: u21) void {
+    var p: usize = 0;
+    while (p < letters.len) {
+        var code: u21 = 0;
+        p += chars.utf8In(&code, letters[p..]);
+        if (code > 0x20) tr.letter_bits[code - offset] |= @as(u8, 1) << group;
+    }
 }
 
 /// Make `c` a vowel in letter groups A and the vowels (keeping group Y).
@@ -355,4 +373,30 @@ fn portuguese(tr: *Translator) void {
     setLetterBits(tr, 1, "bcdfgjkmnpqstvxz"); // B  hard consonants, excluding h,l,r,w,y
     tr.langopts.param[types.lopt_alt] = 2; // applySpecialAttribute2() for words with $alt or $alt2
     tr.langopts.accents = 2; // 'capital' after letter name
+}
+
+/// Arabic letters are offset by this (as eSpeak NG's dictionary has them).
+const offset_arabic = 0x600;
+/// The start of the CJK letters.
+const offset_cjk = 0x3100;
+
+fn arabic(tr: *Translator) void {
+    tr.transpose_min = offset_arabic; // for ar_list, use 6-bit character codes
+    tr.transpose_max = 0x65f;
+    tr.transpose_map = null;
+    tr.letter_bits_offset = offset_arabic;
+    tr.langopts.numbers = types.num_swap_tens | types.num_and_units | types.num_hundred_and |
+        types.num_omit_1_hundred | types.num_and_hundred | types.num_thousand_and | types.num_omit_1_thousand;
+    tr.langopts.param[types.lopt_unpronouncable] = 1; // disable check for unpronouncable words
+    // Han ideographs would be read in Mandarin
+    tr.langopts.alt_alphabet = offset_cjk;
+    tr.langopts.alt_alphabet_lang = ('c' << 16) | ('m' << 8) | 'n';
+
+    setLetterBitsUtf8(tr, 0, "َ  ُ  ِ", offset_arabic); // A  vowels
+    setLetterBitsUtf8(tr, 1, "ا و ي", offset_arabic); // B  consonants which are also vowels
+    setLetterBitsUtf8(tr, 2, "ب پ ت ة ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ئ ؤ ء أ آ إ ه", offset_arabic); // C  consonants
+    setLetterBitsUtf8(tr, 4, "ص ض ط ظ", offset_arabic); // F  thick letters
+    setLetterBitsUtf8(tr, 5, " ّ ", offset_arabic); // G  shadda
+    setLetterBitsUtf8(tr, 3, " ّ ", offset_arabic); // H  hamza (as eSpeak NG has it: the shadda)
+    setLetterBitsUtf8(tr, 6, " ّ ", offset_arabic); // Y  sukun (as eSpeak NG has it: the shadda)
 }
