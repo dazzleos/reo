@@ -174,7 +174,6 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
     var spell_word: i32 = 0;
     var emphasize_allcaps: types.WordFlags = .{};
     var was_unpronouncable = false;
-    var add_suffix_phonemes: i32 = 0;
     var wtab_null: [8]types.Word = @splat(.{});
     var dictionary_flags: types.DictFlags = .{};
     var dictionary_flags2: types.DictFlags = .{};
@@ -379,7 +378,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
             if (posn > 0)
                 non_initial = true;
 
-            wordx.pos += translateLetter(tr, wordx, &unpron_phonemes, @intFromBool(non_initial));
+            wordx.pos += translateLetter(tr, wordx, &unpron_phonemes, .{ .non_initial = non_initial });
             posn += 1;
             if (unpron_phonemes.first() == types.phon_switch) {
                 // change to another language in order to translate this word
@@ -632,9 +631,8 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
 
     // determine stress pattern for this word
 
-    add_suffix_phonemes = 0;
-    if (end_phonemes.first() != 0)
-        add_suffix_phonemes = 2;
+    // suffix phonemes still to be added after the stress pattern is set
+    const suffix_to_come = end_phonemes.first() != 0;
 
     prefix_stress = 0;
     for (prefix_phonemes.items()) |pc| {
@@ -644,7 +642,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
     if (prefix_flags or prefix_stress != 0) {
         if (tr.langopts.param[types.lopt_prefixes] != 0 or prefix_type.t) {
             // German, keep a secondary stress on the stem
-            dictionary.setWordStress(tr, &phonemes, &dictionary_flags.attrs, 3, 0);
+            dictionary.setWordStress(tr, &phonemes, &dictionary_flags.attrs, 3, .{});
 
             // reduce all but the first primary stress
             var seen_primary = false;
@@ -658,14 +656,14 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
             }
             word_phonemes.join(&.{ unpron_phonemes.items(), prefix_phonemes.items(), phonemes.items() });
 
-            dictionary.setWordStress(tr, word_phonemes, &dictionary_flags.attrs, -1, 0);
+            dictionary.setWordStress(tr, word_phonemes, &dictionary_flags.attrs, -1, .{});
         } else {
             // stress position affects the whole word, including prefix
             word_phonemes.join(&.{ unpron_phonemes.items(), prefix_phonemes.items(), phonemes.items() });
-            dictionary.setWordStress(tr, word_phonemes, &dictionary_flags.attrs, -1, 0);
+            dictionary.setWordStress(tr, word_phonemes, &dictionary_flags.attrs, -1, .{});
         }
     } else {
-        dictionary.setWordStress(tr, &phonemes, &dictionary_flags.attrs, -1, add_suffix_phonemes);
+        dictionary.setWordStress(tr, &phonemes, &dictionary_flags.attrs, -1, .{ .suffix_to_come = suffix_to_come });
         word_phonemes.join(&.{ unpron_phonemes.items(), prefix_phonemes.items(), phonemes.items() });
     }
 
@@ -791,7 +789,7 @@ pub fn changeWordStress(tr: *Translator, word: *types.Phonemes, new_stress: i32)
     var stressed_syllable: i32 = 0; // position of stressed syllable
 
     phonetic.set(word.items());
-    const max_stress = dictionary.getVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, 0);
+    const max_stress = dictionary.getVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, false);
 
     const vc: usize = @intCast(vowel_count);
     if (new_stress >= types.stress_is_primary) {
@@ -833,18 +831,15 @@ pub fn changeWordStress(tr: *Translator, word: *types.Phonemes, new_stress: i32)
 fn speakIndividualLetters(tr: *Translator, word_in: Cursor, phonemes: *types.Phonemes, spell_word: i32, word_phonemes: *types.Phonemes) ?Cursor {
     var word = word_in;
     var posn: usize = 0;
-    var capitals: i32 = 0;
-    var non_initial = false;
-
-    if (spell_word > 2)
-        capitals = 2; // speak 'capital'
-    if (spell_word > 1)
-        capitals |= 4; // speak character code for unknown letters
+    var opts: LetterOptions = .{
+        .say_capital = spell_word > 2,
+        .say_code = spell_word > 1, // the character code of unknown letters
+    };
 
     while (word.get() != ' ' and word.get() != 0) {
-        word.pos += translateLetter(tr, word, phonemes, capitals | @as(i32, @intFromBool(non_initial)));
+        word.pos += translateLetter(tr, word, phonemes, opts);
         posn += 1;
-        non_initial = true;
+        opts.non_initial = true;
         if (phonemes.first() == types.phon_switch) {
             // change to another language in order to translate this word
             word_phonemes.set(phonemes.items());
@@ -862,7 +857,7 @@ pub fn spellForeignWord(tr: *Translator, word_in: Cursor, phonemes: *types.Phone
     var posn: usize = 0;
     phonemes.clear();
     while (word.get() != ' ' and word.get() != 0) {
-        word.pos += translateLetter(tr, word, phonemes, 8 | @as(i32, @intFromBool(posn > 0)));
+        word.pos += translateLetter(tr, word, phonemes, .{ .non_initial = posn > 0, .foreign_is_unknown = true });
         posn += 1;
     }
     numbers.setSpellingStress(tr, phonemes, 0, posn);
@@ -877,16 +872,21 @@ const number_ranges = [_]u21{
     0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0,
 };
 
-/// get pronunciation for an isolated letter
-/// return number of bytes used by the letter
-/// control bit 0:  a non-initial letter in a word
-///         bit 1:  say 'capital'
-///         bit 2:  say character code for unknown letters
-/// control bit 0: a non-initial letter in a word
-///         bit 1: say 'capital'
-///         bit 2: say character code for unknown letters
-///         bit 3: a letter of another language is an unknown letter
-pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes, control: i32) usize {
+/// How translateLetter says a letter.
+pub const LetterOptions = struct {
+    /// not the first letter of a word
+    non_initial: bool = false,
+    /// say 'capital'
+    say_capital: bool = false,
+    /// say the character code of an unknown letter
+    say_code: bool = false,
+    /// treat a letter of another language as an unknown letter
+    foreign_is_unknown: bool = false,
+};
+
+/// Append the pronunciation of the letter at `word` (on its own) to
+/// `phonemes`; returns the number of bytes of the letter.
+pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes, opts: LetterOptions) usize {
     var letter: u21 = 0;
     var capital: types.Phonemes = .{};
     var ph_buf: types.Phonemes = .{};
@@ -902,13 +902,13 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
     if ((letter & 0xfff00) == 0x0e000)
         letter &= 0xff; // uncode private usage area
 
-    if ((control & 2) != 0) {
+    if (opts.say_capital) {
         // include accent_capital information
         if (chars.iswupper(letter))
             _ = dictionary.lookup(tr, "_cap", &capital);
     }
     letter = towlower2(letter, tr);
-    numbers.lookupLetter(tr, letter, next_byte, &ph_buf, control & 1);
+    numbers.lookupLetter(tr, letter, next_byte, &ph_buf, opts.non_initial);
 
     if (ph_buf.first() == 0) {
         // is this a subscript or superscript letter ?
@@ -916,7 +916,7 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
         if (c != 0) {
             letter = c & 0x3fff;
 
-            if ((control & 4) != 0) {
+            if (opts.say_code) {
                 if (letter_modifiers[@intCast(c >> 14)]) |modifier| {
                     // don't say "superscript" during normal text reading
                     _ = dictionary.lookup(tr, modifier, &capital);
@@ -924,11 +924,11 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
                 }
             }
         }
-        numbers.lookupLetter(tr, letter, next_byte, &ph_buf, control & 1);
+        numbers.lookupLetter(tr, letter, next_byte, &ph_buf, opts.non_initial);
     }
 
     if (ph_buf.first() == types.phon_switch) {
-        if ((control & 8) == 0) {
+        if (!opts.foreign_is_unknown) {
             phonemes.set(ph_buf.items());
             return 0;
         }
@@ -938,7 +938,7 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
     if (ph_buf.first() == 0) {
         if (nonAsciiNumber(letter)) |number| {
             // convert a non-ascii number to 0-9
-            numbers.lookupLetter(tr, number, 0, &ph_buf, control & 1);
+            numbers.lookupLetter(tr, number, 0, &ph_buf, opts.non_initial);
         }
     }
 
@@ -975,7 +975,7 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
                 _ = dictionary.encodePhonemes("l'et@", &ph_buf, null);
         }
 
-        if ((control & 4) == 0 and (al_flags & chars.al_not_code) != 0) {
+        if (!opts.say_code and (al_flags & chars.al_not_code) != 0) {
             // don't speak the character code number, unless we want full details of this character
             speak_letter_number = false;
         }
@@ -999,7 +999,7 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
             for (hex) |hc| {
                 ph_buf.appendByte(types.phon_pause_vshort);
                 var out: types.Phonemes = .{};
-                numbers.lookupLetter(tr, hc, 0, &out, 1);
+                numbers.lookupLetter(tr, hc, 0, &out, true);
                 if ((out.first() == 0 or out.first() == types.phon_switch) and hc >= 'a') {
                     // This language has no translation for 'a' to 'f', speak English names using base phonemes
                     out.clear();

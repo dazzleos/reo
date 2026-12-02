@@ -491,8 +491,8 @@ pub fn lookupAccentedLetter(tr: *Translator, letter: u21, ph_buf: *types.Phoneme
     }
 }
 
-/// control, bit 0:  not the first letter of a word
-pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: *types.Phonemes, control: i32) void {
+/// `non_initial`: not the first letter of a word
+pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: *types.Phonemes, non_initial: bool) void {
     var next_byte = next_byte_in;
     var single_letter: [10]u8 = @splat(0);
     var dict_flags: types.DictFlags = .{};
@@ -540,7 +540,7 @@ pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: *t
 
     dict_flags.attrs = .{};
     dict_flags.conds = .{};
-    dictionary.setWordStress(tr, ph_buf1, &dict_flags.attrs, -1, control & 1);
+    dictionary.setWordStress(tr, ph_buf1, &dict_flags.attrs, -1, .{ .symbol = non_initial });
 }
 
 const l_sub: u16 = 0x4000; // subscript

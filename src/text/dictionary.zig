@@ -464,8 +464,9 @@ pub fn isVowel(tr: *Translator, letter: u21) bool {
 
 const nv = types.max_word_phonemes / 2;
 
-/// control = 1, set stress to 1 for forced unstressed vowels
-pub fn getVowelStress(tr: *Translator, phonemes: *types.Phonemes, vowel_stress: *[nv]i32, vowel_count: *i32, stressed_syllable: *i32, control: i32) i32 {
+/// `unstress_weak`: give the vowels which must be unstressed (and syllabic
+/// consonants) stress 1.
+pub fn getVowelStress(tr: *Translator, phonemes: *types.Phonemes, vowel_stress: *[nv]i32, vowel_count: *i32, stressed_syllable: *i32, unstress_weak: bool) i32 {
     var i: usize = 0; // read position
     var o: usize = 0; // write position (phonemes are removed in place)
     var count: i32 = 1;
@@ -520,7 +521,7 @@ pub fn getVowelStress(tr: *Translator, phonemes: *types.Phonemes, vowel_stress: 
                 max_stress = stress;
             }
 
-            if (stress < 0 and (control & 1) != 0 and ph.phflags.unstressed)
+            if (stress < 0 and unstress_weak and ph.phflags.unstressed)
                 vowel_stress[@intCast(count)] = types.stress_is_unstressed; // weak vowel, must be unstressed
 
             count += 1;
@@ -528,7 +529,7 @@ pub fn getVowelStress(tr: *Translator, phonemes: *types.Phonemes, vowel_stress: 
         } else if (phcode == types.phon_syllabic) {
             // previous consonant phoneme is syllablic
             vowel_stress[@intCast(count)] = stress;
-            if (stress < 0 and (control & 1) != 0)
+            if (stress < 0 and unstress_weak)
                 vowel_stress[@intCast(count)] = types.stress_is_unstressed; // syllabic consonant, usually unstressed
             count += 1;
         }
@@ -587,9 +588,15 @@ pub const stress_phonemes = [7]u8{
 ///
 /// If 'tonic' is set (>= 0), replace highest stress by this value.
 ///
-/// control:  bit 0   This is an individual symbol, not a word
-///           bit 1   Suffix phonemes are still to be added
-pub fn setWordStress(tr: *Translator, output: *types.Phonemes, dictionary_flags: ?*const types.DictAttributes, tonic_in: i32, control: i32) void {
+/// How setWordStress treats the phonemes.
+pub const StressOptions = struct {
+    /// an individual symbol, not a word
+    symbol: bool = false,
+    /// suffix phonemes are still to be added
+    suffix_to_come: bool = false,
+};
+
+pub fn setWordStress(tr: *Translator, output: *types.Phonemes, dictionary_flags: ?*const types.DictAttributes, tonic_in: i32, opts: StressOptions) void {
     var tonic = tonic_in;
     var dflags: u32 = 0;
     var vowel_stress: [nv]i32 = @splat(0);
@@ -626,7 +633,7 @@ pub fn setWordStress(tr: *Translator, output: *types.Phonemes, dictionary_flags:
     }
 
     var vowel_count: i32 = 0;
-    var max_stress = getVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, 1);
+    var max_stress = getVowelStress(tr, &phonetic, &vowel_stress, &vowel_count, &stressed_syllable, true);
     const max_stress_input = max_stress;
     if (max_stress < 0 and dictionary_flags != null) max_stress = types.stress_is_diminished;
 
@@ -869,7 +876,7 @@ pub fn setWordStress(tr: *Translator, output: *types.Phonemes, dictionary_flags:
         else => {},
     }
 
-    if ((stressflags & types.s_final_vowel_unstressed) != 0 and (control & 2) == 0 and vowel_count > 2 and
+    if ((stressflags & types.s_final_vowel_unstressed) != 0 and !opts.suffix_to_come and vowel_count > 2 and
         max_stress_input < types.stress_is_secondary and vowel_stress[vc - 1] == types.stress_is_primary)
     {
         // Don't allow stress on a word-final vowel
@@ -985,7 +992,7 @@ pub fn setWordStress(tr: *Translator, output: *types.Phonemes, dictionary_flags:
     var p: usize = 0;
     v = 1;
 
-    if ((control & 1) == 0) {
+    if (!opts.symbol) {
         if (phtab(phonetic.get(p))) |ph0| {
             var ph = ph0;
             while (ph.type == .stress or phonetic.get(p) == types.phon_end_word) {
@@ -1800,7 +1807,7 @@ pub fn translateRules(tr: *Translator, p_start: Cursor, phonemes: *types.Phoneme
                             break;
                         }
                     } else {
-                        numbers.lookupLetter(tr, wc, -1, &ph_buf, 0);
+                        numbers.lookupLetter(tr, wc, -1, &ph_buf, false);
                         if (!ph_buf.isEmpty()) {
                             match1.phonemes = ph_buf.items();
                             match1.points = 1;

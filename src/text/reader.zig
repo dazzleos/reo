@@ -225,7 +225,7 @@ fn terminateBufWithSpaceAndZero(tr: *Translator, buf: []u8, index: usize, unget:
 
 /// Write "[\002<phoneme mnemonics>]]" to `buf`.
 fn decodeWithPhonemeMode(buf: []u8, phonemes: *types.Phonemes, tr: *Translator, flags: *types.DictFlags) void {
-    dictionary.setWordStress(tr, phonemes, &flags.attrs, -1, 0);
+    dictionary.setWordStress(tr, phonemes, &flags.attrs, -1, .{});
     var decoded_buf: [max_decoded_phonemes]u8 = undefined;
     const decoded = dictionary.decodePhonemes(phonemes.items(), &decoded_buf);
     var n: usize = 0;
