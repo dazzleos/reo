@@ -3,7 +3,7 @@
 //! state carries over), to <outdir>/<basename>.pcm, to check the synthesiser
 //! on its own.
 const std = @import("std");
-const phl = @import("speak").internal.phl;
+const phl = @import("reo").internal.phl;
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;

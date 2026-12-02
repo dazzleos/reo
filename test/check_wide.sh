@@ -29,7 +29,7 @@ fi
 ref-c/out/golden $B/espeak-ng-data "$C" $O/ref "$VOICE" >/dev/null 2>&1
 zig build install tools >/dev/null
 zig-out/bin/phonemes "${LANG_ARGS[@]}" "$C" | awk -v d=$O/zig '/^=== /{f=sprintf("%s/%s.ph",d,$2);printf "" > f;next}{print >> f}'
-zig-out/bin/speak "${LANG_ARGS[@]}" --corpus "$C" $O/zig
+zig-out/bin/reo "${LANG_ARGS[@]}" --corpus "$C" $O/zig
 k=0; ok=0; bad=0; shown=0
 while IFS= read -r line || [ -n "$line" ]; do
     n=$(printf %03d $k)

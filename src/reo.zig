@@ -5,13 +5,13 @@
 //! Output is 16 bit mono samples at `sample_rate`.  A `Speaker` holds the
 //! whole engine for one language; speakers are independent of each other.
 //!
-//!     const speaker = try speak.Speaker.create(gpa, .{});  // English
+//!     const speaker = try reo.Speaker.create(gpa, .{});  // English
 //!     defer speaker.destroy(gpa);
 //!
 //! Other languages need their compiled eSpeak NG dictionary (es_dict, ...),
 //! which must stay valid while the speaker is used:
 //!
-//!     const spanish = try speak.Speaker.create(gpa, .{ .language = .es, .dictionary = es_dict });
+//!     const spanish = try reo.Speaker.create(gpa, .{ .language = .es, .dictionary = es_dict });
 //!
 //! All at once:
 //!

@@ -1,8 +1,8 @@
 //! Reo, a speech synthesiser derived from eSpeak NG.
 //!
-//! zig build                  the speak command line (zig-out/bin/speak)
+//! zig build                  the reo command line (zig-out/bin/reo)
 //! zig build test             the tests (against eSpeak NG's output in gold/)
-//! zig build tools            phonemes, phl and speak-bench, for checking
+//! zig build tools            phonemes, phl and reo-bench, for checking
 //!                            against the C reference (see test/)
 const std = @import("std");
 
@@ -11,36 +11,36 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     // the library, with eSpeak NG's en-us data built in
-    const speak = b.addModule("speak", .{
-        .root_source_file = b.path("src/speak.zig"),
+    const reo = b.addModule("reo", .{
+        .root_source_file = b.path("src/reo.zig"),
         .target = target,
         .optimize = optimize,
     });
     for ([_][]const u8{ "en_dict", "intonations", "phontab", "phonindex", "phondata" }) |name|
-        speak.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("data/{s}", .{name})) });
+        reo.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("data/{s}", .{name})) });
 
-    const cli = addTool(b, "speak", "tools/speak.zig", speak, target, optimize);
+    const cli = addTool(b, "reo", "tools/reo.zig", reo, target, optimize);
     b.getInstallStep().dependOn(&b.addInstallArtifact(cli, .{}).step);
 
     const tools = b.step("tools", "Build the checking tools (zig-out/bin)");
     for ([_][2][]const u8{
         .{ "phonemes", "tools/phonemes.zig" },
         .{ "phl", "tools/phl.zig" },
-        .{ "speak-bench", "tools/bench.zig" },
+        .{ "reo-bench", "tools/bench.zig" },
     }) |t| {
-        const exe = addTool(b, t[0], t[1], speak, target, optimize);
-        if (std.mem.eql(u8, t[0], "speak-bench"))
+        const exe = addTool(b, t[0], t[1], reo, target, optimize);
+        if (std.mem.eql(u8, t[0], "reo-bench"))
             exe.root_module.addAnonymousImport("corpus", .{ .root_source_file = b.path("test/corpus.txt") });
         tools.dependOn(&b.addInstallArtifact(exe, .{}).step);
     }
 
     const test_step = b.step("test", "Run the tests against eSpeak NG's output (gold/)");
-    for ([_][]const u8{ "test/text_test.zig", "test/synth_test.zig", "test/speak_test.zig" }) |path| {
+    for ([_][]const u8{ "test/text_test.zig", "test/synth_test.zig", "test/reo_test.zig" }) |path| {
         const t = b.addTest(.{ .root_module = b.createModule(.{
             .root_source_file = b.path(path),
             .target = target,
             .optimize = optimize,
-            .imports = &.{.{ .name = "speak", .module = speak }},
+            .imports = &.{.{ .name = "reo", .module = reo }},
         }) });
         // other languages' dictionaries, for the tests (the library takes them
         // at run time)
@@ -50,11 +50,11 @@ pub fn build(b: *std.Build) void {
     }
 }
 
-fn addTool(b: *std.Build, name: []const u8, path: []const u8, speak: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+fn addTool(b: *std.Build, name: []const u8, path: []const u8, reo: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
     return b.addExecutable(.{ .name = name, .root_module = b.createModule(.{
         .root_source_file = b.path(path),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "speak", .module = speak }},
+        .imports = &.{.{ .name = "reo", .module = reo }},
     }) });
 }

@@ -1,8 +1,8 @@
 //! Synthesises test/phlist/NNN.phl (the C reference's phoneme lists for the
 //! corpus, in order, in one process) and compares with gold/NNN.pcm.
 const std = @import("std");
-const speak = @import("speak");
-const phl = speak.internal.phl;
+const reo = @import("reo");
+const phl = reo.internal.phl;
 
 test "the synthesiser matches gold/*.pcm" {
     const gpa = std.testing.allocator;
@@ -38,7 +38,7 @@ test "the synthesiser matches gold/*.pcm" {
 }
 
 test "the en-us voice is eSpeak NG's" {
-    const internal = speak.internal;
+    const internal = reo.internal;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     // test/voice_hdr: the voice and language lines of the C reference's .phl dumps
@@ -48,7 +48,7 @@ test "the en-us voice is eSpeak NG's" {
     _ = try replay.parse(arena_state.allocator(), text);
     try std.testing.expectEqualDeep(replay.synth.voice, internal.voice.default);
     try std.testing.expectEqual(80, internal.phoneme_table.lookupPhonemeTable("en-us"));
-    const speaker = try speak.Speaker.create(std.testing.allocator, .{});
+    const speaker = try reo.Speaker.create(std.testing.allocator, .{});
     defer speaker.destroy(std.testing.allocator);
     try std.testing.expectEqualSlices(i32, &replay.synth.lang_param, &speaker.translator.langopts.param);
 }

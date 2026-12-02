@@ -4,8 +4,8 @@
 //! phonemes --lookup word...: dictionary entries.
 //! Before these, `--language es --dictionary es_dict` uses another language.
 const std = @import("std");
-const speak = @import("speak");
-const internal = speak.internal;
+const reo = @import("reo");
+const internal = reo.internal;
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
@@ -17,19 +17,19 @@ pub fn main(init: std.process.Init) !void {
         try std.Io.File.stderr().writeStreamingAll(io, usage);
         std.process.exit(2);
     };
-    var options: speak.Options = .{};
+    var options: reo.Options = .{};
     var dictionary: ?[]u8 = null;
     defer if (dictionary) |d| gpa.free(d);
     while (true) {
         if (std.mem.eql(u8, path, "--language")) {
-            options.language = std.meta.stringToEnum(speak.Language, args.next() orelse std.process.exit(2)) orelse std.process.exit(2);
+            options.language = std.meta.stringToEnum(reo.Language, args.next() orelse std.process.exit(2)) orelse std.process.exit(2);
         } else if (std.mem.eql(u8, path, "--dictionary")) {
             dictionary = try std.Io.Dir.cwd().readFileAlloc(io, args.next() orelse std.process.exit(2), gpa, .unlimited);
             options.dictionary = dictionary;
         } else break;
         path = args.next() orelse std.process.exit(2);
     }
-    const speaker = try speak.Speaker.create(gpa, options);
+    const speaker = try reo.Speaker.create(gpa, options);
     defer speaker.destroy(gpa);
     speaker.activate();
     const tr = &speaker.translator;

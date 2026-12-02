@@ -2,7 +2,7 @@
 //! keeps state from one text to the next), and compares with the eSpeak NG
 //! output in gold/: samples with NNN.pcm, phoneme strings with NNN.ph.
 const std = @import("std");
-const speak = @import("speak");
+const reo = @import("reo");
 
 const testing = std.testing;
 
@@ -23,7 +23,7 @@ fn goldSamples(arena: std.mem.Allocator, bytes: []const u8) ![]i16 {
     return samples;
 }
 
-fn streamed(speaker: *speak.Speaker, gpa: std.mem.Allocator, text: []const u8) ![]i16 {
+fn streamed(speaker: *reo.Speaker, gpa: std.mem.Allocator, text: []const u8) ![]i16 {
     var samples: std.ArrayList(i16) = .empty;
     var speech = speaker.speech(text);
     var buf: [37]i16 = undefined;
@@ -38,7 +38,7 @@ fn streamed(speaker: *speak.Speaker, gpa: std.mem.Allocator, text: []const u8) !
 test "say() and Speech match eSpeak NG on the corpus" {
     const corpus = try readCorpus();
     defer testing.allocator.free(corpus);
-    const speaker = try speak.Speaker.create(testing.allocator, .{});
+    const speaker = try reo.Speaker.create(testing.allocator, .{});
     defer speaker.destroy(testing.allocator);
 
     var lines = std.mem.splitScalar(u8, corpus, '\n');
@@ -66,7 +66,7 @@ test "say() and Speech match eSpeak NG on the corpus" {
 test "Phonemizer gives eSpeak NG's phonemes" {
     const corpus = try readCorpus();
     defer testing.allocator.free(corpus);
-    const speaker = try speak.Speaker.create(testing.allocator, .{});
+    const speaker = try reo.Speaker.create(testing.allocator, .{});
     defer speaker.destroy(testing.allocator);
 
     var lines = std.mem.splitScalar(u8, corpus, '\n');
@@ -91,10 +91,10 @@ test "Phonemizer gives eSpeak NG's phonemes" {
     }
 }
 
-const spanish: speak.Options = .{ .language = .es, .dictionary = @embedFile("es_dict") };
+const spanish: reo.Options = .{ .language = .es, .dictionary = @embedFile("es_dict") };
 
 test "spanish" {
-    const s = try speak.Speaker.create(testing.allocator, spanish);
+    const s = try reo.Speaker.create(testing.allocator, spanish);
     defer s.destroy(testing.allocator);
     var phonemizer = s.phonemizer("Hola, ¿cómo estás?");
     var buf: [256]u8 = undefined;
@@ -111,7 +111,7 @@ test "spanish" {
 }
 
 test "french, with english words" {
-    const s = try speak.Speaker.create(testing.allocator, .{ .language = .fr, .dictionary = @embedFile("fr_dict") });
+    const s = try reo.Speaker.create(testing.allocator, .{ .language = .fr, .dictionary = @embedFile("fr_dict") });
     defer s.destroy(testing.allocator);
     var phonemizer = s.phonemizer("Facebook et Google.");
     var buf: [256]u8 = undefined;
@@ -120,7 +120,7 @@ test "french, with english words" {
 }
 
 test "mandarin, a tone language" {
-    const s = try speak.Speaker.create(testing.allocator, .{ .language = .cmn, .dictionary = @embedFile("cmn_dict") });
+    const s = try reo.Speaker.create(testing.allocator, .{ .language = .cmn, .dictionary = @embedFile("cmn_dict") });
     defer s.destroy(testing.allocator);
     var phonemizer = s.phonemizer("你好。");
     var buf: [256]u8 = undefined;
@@ -132,28 +132,28 @@ test "mandarin, a tone language" {
 }
 
 test "a language other than English needs its dictionary" {
-    try testing.expectError(error.NoDictionary, speak.Speaker.create(testing.allocator, .{ .language = .es }));
+    try testing.expectError(error.NoDictionary, reo.Speaker.create(testing.allocator, .{ .language = .es }));
 }
 
 test "speakers are independent" {
     const gpa = testing.allocator;
     const texts = [_][]const u8{ "Hello World. How are you today?", "El niño come una manzana en el jardín, ¿verdad?" };
-    const options = [_]speak.Options{ .{}, spanish };
+    const options = [_]reo.Options{ .{}, spanish };
 
     // each text alone, from a fresh speaker
     var alone: [2][]i16 = undefined;
     for (texts, options, &alone) |text, o, *out| {
-        const s = try speak.Speaker.create(gpa, o);
+        const s = try reo.Speaker.create(gpa, o);
         defer s.destroy(gpa);
         out.* = try s.say(gpa, text);
     }
     defer for (alone) |a| gpa.free(a);
 
     // both at once, a buffer from each in turn
-    var speakers: [2]*speak.Speaker = undefined;
-    for (&speakers, options) |*s, o| s.* = try speak.Speaker.create(gpa, o);
+    var speakers: [2]*reo.Speaker = undefined;
+    for (&speakers, options) |*s, o| s.* = try reo.Speaker.create(gpa, o);
     defer for (speakers) |s| s.destroy(gpa);
-    var speeches = [2]speak.Speech{ speakers[0].speech(texts[0]), speakers[1].speech(texts[1]) };
+    var speeches = [2]reo.Speech{ speakers[0].speech(texts[0]), speakers[1].speech(texts[1]) };
     var got = [2]std.ArrayList(i16){ .empty, .empty };
     defer for (&got) |*g| g.deinit(gpa);
     var buf: [500]i16 = undefined;
@@ -172,10 +172,10 @@ test "speakers are independent" {
 test "speakers on two threads at once" {
     const gpa = testing.allocator;
     const texts = [_][]const u8{ "There are seven new messages in your inbox.", "Cuesta 5,99 €, el 50 % de 200 personas." };
-    const options = [_]speak.Options{ .{}, spanish };
+    const options = [_]reo.Options{ .{}, spanish };
     var alone: [2][]i16 = undefined;
     for (texts, options, &alone) |text, o, *out| {
-        const s = try speak.Speaker.create(gpa, o);
+        const s = try reo.Speaker.create(gpa, o);
         defer s.destroy(gpa);
         out.* = try s.say(gpa, text);
     }
@@ -183,10 +183,10 @@ test "speakers on two threads at once" {
 
     const Job = struct {
         text: []const u8,
-        options: speak.Options,
+        options: reo.Options,
         result: ?[]i16 = null,
         fn run(job: *@This()) void {
-            const s = speak.Speaker.create(std.heap.page_allocator, job.options) catch return;
+            const s = reo.Speaker.create(std.heap.page_allocator, job.options) catch return;
             defer s.destroy(std.heap.page_allocator);
             // a few times over, so the threads overlap
             for (0..5) |_| {
@@ -204,7 +204,7 @@ test "speakers on two threads at once" {
     // the last of five runs carries state from the four before it, so it is
     // compared with five runs on one thread
     for (texts, options, jobs) |text, o, j| {
-        const s = try speak.Speaker.create(gpa, o);
+        const s = try reo.Speaker.create(gpa, o);
         defer s.destroy(gpa);
         var last: []i16 = &.{};
         for (0..5) |_| {

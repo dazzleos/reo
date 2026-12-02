@@ -1,8 +1,8 @@
-//! speak-bench [repeats]: times speaking test/corpus.txt (built in).
+//! reo-bench [repeats]: times speaking test/corpus.txt (built in).
 //! Prints how long synthesis took against how long the speech lasts, and
 //! the time to the first samples of a sentence (the latency a listener hears).
 const std = @import("std");
-const speak = @import("speak");
+const reo = @import("reo");
 
 const corpus = @embedFile("corpus");
 
@@ -23,7 +23,7 @@ pub fn main(init: std.process.Init) !void {
     var first_total: u64 = 0;
     var n_lines: usize = 0;
     var buf: [1024]i16 = undefined;
-    const speaker = try speak.Speaker.create(gpa, .{});
+    const speaker = try reo.Speaker.create(gpa, .{});
     defer speaker.destroy(gpa);
 
     const start = now();
@@ -48,7 +48,7 @@ pub fn main(init: std.process.Init) !void {
     }
     const elapsed = now() - start;
 
-    const audio_s = @as(f64, @floatFromInt(samples_total)) / speak.sample_rate;
+    const audio_s = @as(f64, @floatFromInt(samples_total)) / reo.sample_rate;
     const cpu_s = @as(f64, @floatFromInt(elapsed)) / std.time.ns_per_s;
     var out_buf: [512]u8 = undefined;
     const out = try std.fmt.bufPrint(&out_buf,
