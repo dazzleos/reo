@@ -66,13 +66,13 @@ const WgenData = struct {
 
 // ---- the queue of operations passed to wavegen from synthesize ----
 
-pub fn wcmdqFree(synth: *Synth) i32 {
-    var i = synth.generator.wcmdq_head - synth.generator.wcmdq_tail;
-    if (i <= 0) i += max_wcmdq;
-    return i;
+pub fn wcmdqFree(synth: *Synth) usize {
+    const head = synth.generator.wcmdq_head;
+    const tail = synth.generator.wcmdq_tail;
+    return if (head > tail) head - tail else head + max_wcmdq - tail;
 }
 
-pub fn wcmdqUsed(synth: *Synth) i32 {
+pub fn wcmdqUsed(synth: *Synth) usize {
     return max_wcmdq - wcmdqFree(synth);
 }
 
@@ -97,8 +97,8 @@ inline fn put16(synth: *Synth, v: i32) void {
 /// This module's state, in the Synth (`synth.generator`).
 pub const State = struct {
     wcmdq: [max_wcmdq]types.Command = @splat(.{ .pause = 0 }),
-    wcmdq_head: i32 = 0,
-    wcmdq_tail: i32 = 0,
+    wcmdq_head: usize = 0,
+    wcmdq_tail: usize = 0,
     /// Samples are written to out[0..out_n] by fill().
     out: []i16 = &.{},
     out_n: usize = 0,
@@ -863,12 +863,12 @@ fn setSynth(synth: *Synth, length: i32, modn: i32, fr1: *const Frame, fr2: *cons
         synth.generator.glottal_reduce = glottal_reduce_tab2[@intCast((modn >> 8) & 3)];
     }
 
-    var qix: i32 = synth.generator.wcmdq_head + 1;
+    var qix = synth.generator.wcmdq_head + 1;
     while (true) : (qix += 1) {
         if (qix >= max_wcmdq) qix = 0;
         if (qix == synth.generator.wcmdq_tail) break;
 
-        switch (synth.generator.wcmdq[@intCast(qix)]) {
+        switch (synth.generator.wcmdq[qix]) {
             .spectrum => |s| if (!s.stop_wave) {
                 synth.generator.end_wave = 0; // next wave generation is from another spectrum
                 break;
@@ -932,7 +932,7 @@ fn wavegenFill2(synth: *Synth) i32 {
     if (synth.generator.wdata.pitch < 102400) synth.generator.wdata.pitch = 102400; // min pitch, 25 Hz  (25 << 12)
 
     while (synth.generator.out_n < synth.generator.out.len) {
-        if (wcmdqUsed(synth) <= 0) {
+        if (wcmdqUsed(synth) == 0) {
             if (synth.generator.echo_complete > 0) {
                 // continue to play silence until echo is completed
                 synth.generator.wf_resume = playSilence(synth, synth.generator.echo_complete, synth.generator.wf_resume) != 0;
@@ -942,7 +942,7 @@ fn wavegenFill2(synth: *Synth) i32 {
         }
 
         var result: i32 = 0;
-        switch (synth.generator.wcmdq[@intCast(synth.generator.wcmdq_head)]) {
+        switch (synth.generator.wcmdq[synth.generator.wcmdq_head]) {
             .pitch => |p| setPitch(synth, p.length, p.env, p.pitch1, p.pitch2),
             .pause => |length| {
                 if (!synth.generator.wf_resume) synth.generator.echo_complete -= length;
