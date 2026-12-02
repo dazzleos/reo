@@ -13,7 +13,6 @@ const std = @import("std");
 const types = @import("types.zig");
 const translator = @import("translator.zig");
 const chars = @import("characters.zig");
-const cstr = @import("cstr.zig");
 const phoneme_table = @import("../phonemes/table.zig");
 const dictionary = @import("dictionary.zig");
 const reader = @import("reader.zig");
@@ -112,8 +111,7 @@ fn segmentReplacement(tr: *Translator, text: CP, out: []u8) void {
 }
 
 fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, wtab_remaining: i32, word_out_in: ?[*]u8, depth: i32) types.DictAttributes {
-    var words_phonemes: [types.max_word_phonemes]u8 = @splat(0);
-    var out = cstr.Builder{ .buf = &words_phonemes }; // snprintf into words_phonemes
+    var words_phonemes: types.Phonemes = .{};
 
     const flags = translate_word.translateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &tr.clause.any_stressed_words, &tr.word_phonemes);
     if (flags.textmode and word_out_in != null) {
@@ -125,7 +123,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, w
         var word_out: [*]u8 = word[2..].ptr;
 
         var first_word = true;
-        while (word_out[0] != 0 and out.n + 1 < out.buf.len) {
+        while (word_out[0] != 0 and words_phonemes.len + 1 < words_phonemes.buf.len) {
             var c: u21 = 0;
             const nbytes = chars.utf8In(&c, word_out);
             if (chars.iswupper(c)) {
@@ -149,10 +147,9 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, w
             if (first_word) {
                 first_word = false;
             } else {
-                out.chr(types.phon_end_word);
+                words_phonemes.appendByte(types.phon_end_word);
             }
-            out.str(cstr.span(&tr.word_phonemes));
-            out.end();
+            words_phonemes.append(tr.word_phonemes.items());
 
             // skip to the next word in a multi-word replacement. Always skip at least one word.
             tr.dictionary_skipwords += 1;
@@ -165,9 +162,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: [*]u8, wtab: ?[*]Word, w
 
         // If no phonemes have been written in this loop, the phonemes have
         // already been calculated by TranslateWord3, so don't override them.
-        if (out.n > 0) {
-            cstr.copy(&tr.word_phonemes, cstr.span(&words_phonemes));
-        }
+        if (!words_phonemes.isEmpty()) tr.word_phonemes.set(words_phonemes.items());
     }
     return flags;
 }
@@ -184,17 +179,16 @@ fn setPlist2(p: *types.Phoneme, phcode: u8) void {
     p.sourceix = 0;
 }
 
-fn countSyllables(p_in: [*]const u8) i32 {
+fn countSyllables(phonemes: []const u8) i32 {
     var count: i32 = 0;
-    var p = p_in;
-    while (p[0] != 0) : (p += 1) {
-        if (phoneme_table.phoneme_tab[p[0]].?.type == .vowel) count += 1;
+    for (phonemes) |code| {
+        if (phoneme_table.phoneme_tab[code].?.type == .vowel) count += 1;
     }
     return count;
 }
 
 /// combine a preposition with the following word
-fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: [*]u8, flags: *types.DictAttributes, p: [*]u8, word_phonemes: [*]u8) void {
+fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: [*]u8, flags: *types.DictAttributes, word_phonemes: *types.Phonemes) void {
     const sylimit = tr.langopts.param[types.lopt_combine_words];
 
     var p2 = word;
@@ -210,11 +204,10 @@ fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: [*]u8,
     var flags2: types.DictAttributes = .{};
 
     if (ok) {
-        var ph_buf: [types.max_word_phonemes]u8 = undefined;
-        cstr.copy(&ph_buf, cstr.span(word_phonemes));
+        const ph_buf = word_phonemes.*;
 
         flags2 = translateWordWithBounds(tr, p2 + 1, wtab + 1, wtab_remaining - 1, null, 0);
-        if (flags2.was_unpronouncable or word_phonemes[0] == types.phon_switch) ok = false;
+        if (flags2.was_unpronouncable or word_phonemes.first() == types.phon_switch) ok = false;
 
         if ((sylimit & 0x100) != 0 and !flags2.alt1) {
             // only if the second word has $alt attribute
@@ -224,14 +217,14 @@ fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: [*]u8,
             // not if the next word is end-of-sentence
             ok = false;
         }
-        if (!ok) cstr.copy(word_phonemes[0..types.max_word_phonemes], cstr.span(&ph_buf));
+        if (!ok) word_phonemes.* = ph_buf;
     }
 
     if (ok) {
         p2[0] = '-'; // replace next space by hyphen
         wtab[0].flags.all_upper = false; // prevent it being considered an abbreviation
         flags.* = translateWordWithBounds(tr, word, wtab, wtab_remaining, null, 0); // translate the combined word
-        if (sylimit > 0 and countSyllables(p) > (sylimit & 0x1f)) {
+        if (sylimit > 0 and countSyllables(word_phonemes.items()) > (sylimit & 0x1f)) {
             // revert to separate words
             p2[0] = ' ';
             flags.* = translateWordWithBounds(tr, word, wtab, wtab_remaining, null, 0);
@@ -244,7 +237,7 @@ fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: [*]u8,
 }
 
 /// "_^_xx" in phoneme input: switch phoneme table
-fn switchLanguage(word_in: [*]const u8, word_phonemes: [*]u8) void {
+fn switchLanguage(word_in: [*]const u8, word_phonemes: *types.Phonemes) void {
     var lang_name: [12]u8 = @splat(0);
     var word = word_in + 3;
     var ix: usize = 0;
@@ -260,9 +253,7 @@ fn switchLanguage(word_in: [*]const u8, word_phonemes: [*]u8) void {
     if (phoneme_table.lookupPhonemeTable(lang_name[0..ix])) |n| {
         if (n > 0) {
             phoneme_table.selectPhonemeTable(n);
-            word_phonemes[0] = types.phon_switch;
-            word_phonemes[1] = @intCast(n);
-            word_phonemes[2] = 0;
+            word_phonemes.set(&.{ types.phon_switch, @intCast(n) });
         }
     }
 }
@@ -296,7 +287,7 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
 
     if (word[0] == 0 or word_flags.delete_word) {
         // nothing to translate.
-        tr.word_phonemes[0] = 0;
+        tr.word_phonemes.clear();
         return .{};
     }
 
@@ -315,12 +306,12 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
         }
     }
 
-    var p: [*]u8 = &tr.word_phonemes;
     if (word_flags.phonemes) {
         // The input is in phoneme mnemonics, not language text
         if (word[0] == '_' and word[1] == '^' and word[2] == '_') {
             switchLanguage(word, &tr.word_phonemes);
         } else {
+            tr.word_phonemes.clear();
             _ = dictionary.encodePhonemes(word, &tr.word_phonemes, &bad_phoneme);
         }
         flags = types.DictAttributes{ .found = true };
@@ -344,10 +335,10 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
         }
 
         if (flags.combine and wtab_remaining > 1 and !(wtab + 1)[0].flags.phonemes) {
-            combineFlag(tr, wtab, wtab_remaining, word, &flags, p, &tr.word_phonemes);
+            combineFlag(tr, wtab, wtab_remaining, word, &flags, &tr.word_phonemes);
         }
 
-        if (p[0] == types.phon_switch) {
+        if (tr.word_phonemes.first() == types.phon_switch) {
             // This word uses a different language, which is not ported yet
             // (C translates it with translator2): name its letters instead.
             @memcpy(word[0..word_copy_len], word_copy[0..word_copy_len]);
@@ -414,13 +405,15 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
     }
 
     // remove initial pause from a word if it follows a hyphen
-    if (word_flags.hyphen and phoneme_table.phoneme_tab[p[0]].?.type == .pause) p += 1;
+    const word_phonemes = &tr.word_phonemes;
+    var p: usize = 0;
+    if (word_flags.hyphen and phoneme_table.phoneme_tab[word_phonemes.get(p)].?.type == .pause) p += 1;
 
     // Each iteration may require up to 1 phoneme
     // and after this loop we may require up to 3 phonemes
     // and our caller requires 2 phonemes
     while (true) {
-        const ph_code = p[0];
+        const ph_code = word_phonemes.get(p);
         p += 1;
         if (ph_code == 0 or tr.n_ph_list2 >= types.max_phoneme_list - 3 - 2) break;
 
@@ -438,9 +431,9 @@ fn translateWord2(tr: *Translator, word: [*]u8, wtab: [*]Word, wtab_remaining: i
             tr.ph_list2[n].stresslevel = 0;
             tr.ph_list2[n].sourceix = 0;
             tr.ph_list2[n].synthflags = .{};
-            tr.ph_list2[n].tone_ph = p[0];
+            tr.ph_list2[n].tone_ph = word_phonemes.get(p);
             tr.n_ph_list2 += 1;
-            phoneme_table.selectPhonemeTable(p[0]);
+            phoneme_table.selectPhonemeTable(word_phonemes.get(p));
             p += 1;
         } else if (ph.type == .stress) {
             // don't add stress phonemes codes to the list, but give their stress

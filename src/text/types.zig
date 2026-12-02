@@ -313,6 +313,65 @@ pub const lettergp_g = 5;
 pub const lettergp_y = 6;
 pub const lettergp_vowel2 = 7;
 
+/// A phoneme string: phoneme codes, one byte each (never 0).
+pub const Phonemes = struct {
+    buf: [max_word_phonemes]u8 = undefined,
+    len: usize = 0,
+    /// The size of eSpeak NG's buffer for these phonemes, including its
+    /// terminating 0: what does not fit is dropped.
+    capacity: usize = max_word_phonemes,
+
+    pub fn init(s: []const u8) Phonemes {
+        var p: Phonemes = .{};
+        p.append(s);
+        return p;
+    }
+
+    pub fn items(p: *const Phonemes) []const u8 {
+        return p.buf[0..p.len];
+    }
+
+    pub fn isEmpty(p: *const Phonemes) bool {
+        return p.len == 0;
+    }
+
+    pub fn first(p: *const Phonemes) u8 {
+        return p.get(0);
+    }
+
+    /// Phoneme `i`, or 0 past the end (for looking ahead).
+    pub fn get(p: *const Phonemes, i: usize) u8 {
+        return if (i < p.len) p.buf[i] else 0;
+    }
+
+    pub fn clear(p: *Phonemes) void {
+        p.len = 0;
+    }
+
+    pub fn set(p: *Phonemes, s: []const u8) void {
+        p.len = 0;
+        p.append(s);
+    }
+
+    /// Append `s`, dropping what does not fit (eSpeak NG's buffers keep the
+    /// last byte for their terminating 0).
+    pub fn append(p: *Phonemes, s: []const u8) void {
+        const n = @min(s.len, p.capacity - 1 -| p.len);
+        @memcpy(p.buf[p.len..][0..n], s[0..n]);
+        p.len += n;
+    }
+
+    pub fn appendByte(p: *Phonemes, b: u8) void {
+        p.append(&.{b});
+    }
+
+    /// Set to `parts` one after another.
+    pub fn join(p: *Phonemes, parts: []const []const u8) void {
+        p.len = 0;
+        for (parts) |s| p.append(s);
+    }
+};
+
 /// The intonation of a clause, by how it ends.
 pub const Intonation = enum(u3) { full_stop, comma, question, exclamation, none, _ };
 

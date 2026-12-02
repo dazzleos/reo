@@ -224,14 +224,14 @@ fn terminateBufWithSpaceAndZero(tr: *Translator, buf: []u8, index: usize, unget:
 // names of characters and symbols
 
 /// Write "[\002<phoneme mnemonics>]]" to `buf` (DecodeWithPhonemeMode, single translator).
-fn decodeWithPhonemeMode(buf: []u8, phonemes: []u8, tr: *Translator, flags: *types.DictFlags) void {
+fn decodeWithPhonemeMode(buf: []u8, phonemes: *types.Phonemes, tr: *Translator, flags: *types.DictFlags) void {
     dictionary.setWordStress(tr, phonemes, &flags.attrs, -1, 0);
-    var phonemes2: [max_decoded_phonemes]u8 = @splat(0);
-    dictionary.decodePhonemes(phonemes.ptr, &phonemes2);
+    var decoded_buf: [max_decoded_phonemes]u8 = undefined;
+    const decoded = dictionary.decodePhonemes(phonemes.items(), &decoded_buf);
     var n: usize = 0;
     const lim = buf[0 .. buf.len - 1];
     appendBytes(lim, &n, "[\x02");
-    appendBytes(lim, &n, std.mem.sliceTo(&phonemes2, 0));
+    appendBytes(lim, &n, decoded);
     appendBytes(lim, &n, "]]");
     buf[n] = 0;
 }
@@ -240,7 +240,7 @@ fn decodeWithPhonemeMode(buf: []u8, phonemes: []u8, tr: *Translator, flags: *typ
 /// pronunciation in the "[\002...]]" phoneme-mode form, or null.
 fn lookupSpecial(tr: *Translator, string: CP, text_out: []u8) ?[]const u8 {
     var flags: types.DictFlags = .{};
-    var phonemes: [types.max_phoneme_bytes]u8 = @splat(0);
+    var phonemes: types.Phonemes = .{ .capacity = types.max_phoneme_bytes };
     var string1: CP = string;
     if (dictionary.lookupDictList(tr, &string1, &phonemes, &flags, .{}, null, 0) != 0) {
         decodeWithPhonemeMode(text_out, &phonemes, tr, &flags);
@@ -254,7 +254,7 @@ fn lookupSpecial(tr: *Translator, string: CP, text_out: []u8) ?[]const u8 {
 fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
     var flags: types.DictFlags = .{};
     var single_letter: [24]u8 = @splat(0);
-    var phonemes: [types.max_phoneme_bytes]u8 = @splat(0);
+    var phonemes: types.Phonemes = .{ .capacity = types.max_phoneme_bytes };
 
     buf[0] = 0;
     single_letter[0] = 0;
@@ -278,7 +278,7 @@ fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
         }
     }
 
-    if (phonemes[0] != 0) {
+    if (!phonemes.isEmpty()) {
         decodeWithPhonemeMode(buf, &phonemes, tr, &flags);
     } else if (!only) {
         appendCString(buf, "[\x02(X1)(X1)(X1)]]");

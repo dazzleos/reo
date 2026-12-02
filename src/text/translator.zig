@@ -92,8 +92,8 @@ pub const Translator = struct {
     clause_end: usize = 0,
 
     /// C's `word_end < translator->clause_end`
-    /// a word translated into phoneme codes (word_phonemes in translate.c)
-    word_phonemes: [types.max_word_phonemes]u8 = @splat(0),
+    /// a word translated into phoneme codes
+    word_phonemes: types.Phonemes = .{},
 
     // options (see translate.c)
     option_tone_flags: i32 = 0,

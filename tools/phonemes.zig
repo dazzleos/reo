@@ -22,11 +22,11 @@ pub fn main(init: std.process.Init) !void {
         var o: std.ArrayList(u8) = .empty;
         defer o.deinit(gpa);
         while (args.next()) |w| {
-            var ph: [200]u8 = @splat(0);
-            var dec: [400]u8 = @splat(0);
-            const f = internal.dictionary.lookup(tr, w.ptr, &ph);
-            internal.dictionary.decodePhonemes(&ph, &dec);
-            const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, internal.dictionary.hashDictionary(w.ptr), f, std.mem.sliceTo(&dec, 0) });
+            var ph: internal.types.Phonemes = .{};
+            var dec: [400]u8 = undefined;
+            const f = internal.dictionary.lookup(tr, w, &ph);
+            const decoded = internal.dictionary.decodePhonemes(ph.items(), &dec);
+            const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, internal.dictionary.hashDictionary(w.ptr), f, decoded });
             defer gpa.free(s);
             try o.appendSlice(gpa, s);
         }
