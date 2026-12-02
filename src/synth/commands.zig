@@ -117,14 +117,14 @@ fn endPitch(synth: *Synth, voice_break: bool) void {
     }
 }
 
-fn doAmplitude(synth: *Synth, amp: i32, amp_env: ?[*]const u8) void {
+fn doAmplitude(synth: *Synth, amp: i32, amp_env: ?types.EnvelopeShape) void {
     synth.commands.last_amp_cmd = synth.generator.wcmdq_tail;
     synth.commands.amp_length = 0; // total length of vowel with this amplitude envelope
 
     push(synth, .{ .amplitude = .{ .length = 0, .env = amp_env, .value = amp } }); // length filled in later from amp_length
 }
 
-fn doPitch(synth: *Synth, env: [*]const u8, pitch1_in: i32, pitch2_in: i32) void {
+fn doPitch(synth: *Synth, env: types.EnvelopeShape, pitch1_in: i32, pitch2_in: i32) void {
     var pitch1 = pitch1_in;
     var pitch2 = pitch2_in;
     var e = env;
@@ -387,8 +387,8 @@ fn copyFrame(synth: *Synth, frame1: *Frame, copy: bool) *Frame {
     return frame2;
 }
 
-fn duplicateLastFrame(synth: *Synth, seq: [*]FrameRef, n_frames: i32, length: i32) *Frame {
-    const n: usize = @intCast(n_frames);
+/// Copy the last of the `n` frames of `seq` to after it.
+fn duplicateLastFrame(synth: *Synth, seq: []FrameRef, n: usize, length: i32) *Frame {
     seq[n - 1].length = types.s16(length);
     const fr = copyFrame(synth, seq[n - 1].frame.?, true);
     seq[n].frame = fr;
@@ -447,7 +447,7 @@ const vcolouring = [2][5]i32{
     .{ 256, 256, 240, 240, 240 }, // retroflex
 };
 
-pub fn formantTransition2(synth: *Synth, seq: [*]FrameRef, n_frames: *i32, data1: u32, data2: u32, other_ph: ?*const PhonemeDef, which: i32) i32 {
+fn formantTransition2(synth: *Synth, seq: []FrameRef, n_frames: *usize, data1: u32, data2: u32, other_ph: ?*const PhonemeDef, which: i32) i32 {
     const max_vcolour = 2;
     var fr: ?*Frame = null;
 
@@ -504,7 +504,7 @@ pub fn formantTransition2(synth: *Synth, seq: [*]FrameRef, n_frames: *i32, data1
         rms = rms * 2;
         if (f2 != 0 or flags != 0) {
             if ((flags & 8) != 0) {
-                const ix: usize = @intCast(n_frames.* - 1);
+                const ix = n_frames.* - 1;
                 fr = copyFrame(synth, seq[ix].frame.?, false);
                 seq[ix].frame = fr;
                 rms = rms_glottal1;
@@ -524,7 +524,7 @@ pub fn formantTransition2(synth: *Synth, seq: [*]FrameRef, n_frames: *i32, data1
             setFrameRms(synth, fr.?, rms);
 
             if (vcolour > 0 and vcolour <= max_vcolour) {
-                for (0..@as(usize, @intCast(n_frames.*))) |ix| {
+                for (0..n_frames.*) |ix| {
                     fr = copyFrame(synth, seq[ix].frame.?, false);
                     seq[ix].frame = fr;
 
@@ -710,18 +710,19 @@ fn startSyllable(synth: *Synth) void {
 
 // ---- LookupSpect (synthdata.c) ----
 
-fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams, n_frames: *i32, plist: *const Phoneme) [*]FrameRef {
+/// The frames of the phoneme's spectrum sequence (in frames_buf).
+fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams, plist: *const Phoneme) []FrameRef {
     const pd = phoneme_table.phondata;
     const base: usize = @intCast(fmt_params.fmt_addr);
 
-    var nf: i32 = pd[base + 2];
+    var nf: usize = pd[base + 2];
     if (nf >= types.max_seq_frames) nf = types.max_seq_frames - 1;
 
     synth.commands.seq_len_adjust = fmt_params.fmt2_lenadj + fmt_params.fmt_length;
     var seq_break: usize = 0;
 
     const stride: usize = if (@as(types.FrameFlags, @bitCast(phoneme_table.rd16(pd, base + 4))).klatt) 64 else 44;
-    for (0..@as(usize, @intCast(nf))) |ix| {
+    for (0..nf) |ix| {
         const fr = types.romFrame(synth, base + 4 + ix * stride);
         synth.commands.frames_buf[ix].frame = fr;
         synth.commands.frames_buf[ix].frflags = fr.frflags;
@@ -729,13 +730,14 @@ fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params
         if (fr.frflags.vowel_centre) seq_break = ix;
     }
 
-    var frames: [*]FrameRef = @ptrCast(&synth.commands.frames_buf[0]);
+    // the frames, and room for more
+    var frames: []FrameRef = &synth.commands.frames_buf;
     if (seq_break > 0) {
         if (which == 1) {
-            nf = @intCast(seq_break + 1);
+            nf = seq_break + 1;
         } else {
-            frames = @ptrCast(&synth.commands.frames_buf[seq_break]); // body of vowel, skip past initial frames
-            nf -= @intCast(seq_break);
+            frames = synth.commands.frames_buf[seq_break..]; // body of vowel, skip past initial frames
+            nf -= seq_break;
         }
     }
 
@@ -746,7 +748,7 @@ fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params
     }
 
     var length1: i32 = 0;
-    const nf1: usize = @intCast(nf - 1);
+    const nf1 = nf - 1;
     for (0..nf1) |ix| length1 += frames[ix].length;
 
     if (fmt_params.fmt2_addr != 0) {
@@ -760,11 +762,10 @@ fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params
         nf -= 1;
         for (0..n2) |ix| {
             const fr = types.romFrame(synth, base2 + 4 + ix * stride2);
-            const k: usize = @intCast(nf);
-            frames[k].length = fr.length;
+            frames[nf].length = fr.length;
             if (ix > 0) {
-                frames[k].frame = fr;
-                frames[k].frflags = fr.frflags;
+                frames[nf].frame = fr;
+                frames[nf].frflags = fr.frflags;
             }
             nf += 1;
         }
@@ -808,19 +809,18 @@ fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params
         }
     }
 
-    n_frames.* = nf;
-    return frames;
+    return frames[0..nf];
 }
 
-pub fn getEnvelope(index: i32) [*]const u8 {
-    return phoneme_table.phondata[@intCast(index)..].ptr;
+/// The envelope at `index` in the phoneme data.
+pub fn getEnvelope(index: i32) types.EnvelopeShape {
+    return phoneme_table.phondata[@intCast(index)..][0..types.env_len];
 }
 
 /// which:  0 not a vowel, 1  start of vowel,   2 body and end of vowel
 /// modulation: -1 = don't write to wcmdq
 pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams, list: []Phoneme, ix: usize, modulation_in: i32) i32 {
     var modulation = modulation_in;
-    var n_frames: i32 = 0;
     var total_len: i32 = 0;
     var stop_wave = false;
     var frame_lengths: [types.max_seq_frames + 40]i32 = @splat(0);
@@ -848,7 +848,7 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
     }
 
     synth.commands.modn_flags = 0;
-    const frames = lookupSpect(synth, this_ph, which, fmt_params, &n_frames, plist);
+    const frames = lookupSpect(synth, this_ph, which, fmt_params, plist);
 
     if (fmt_params.fmt_amp != synth.commands.fmt_amplitude) {
         // an amplitude adjustment is specified for this sequence
@@ -891,8 +891,7 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
 
     var length_sum: i32 = 0;
     var frameix: usize = 1;
-    const nfu: usize = @intCast(n_frames);
-    while (frameix < nfu) : (frameix += 1) {
+    while (frameix < frames.len) : (frameix += 1) {
         var length_factor = length_mod;
         const pf = frames[frameix - 1].frflags;
         if (pf.len_mod) // reduce effect of length mod
@@ -910,12 +909,12 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
     if (length_sum > 0 and length_sum < length_min) {
         // lengthen, so that the sequence is greater than one cycle at low pitch
         frameix = 1;
-        while (frameix < nfu) : (frameix += 1)
+        while (frameix < frames.len) : (frameix += 1)
             frame_lengths[frameix] = @divTrunc(frame_lengths[frameix] * length_min, length_sum);
     }
 
     frameix = 1;
-    while (frameix < nfu) : (frameix += 1) {
+    while (frameix < frames.len) : (frameix += 1) {
         const frame2: *Frame = frames[frameix].frame.?;
 
         if (fmt_params.wav_addr != 0 and !frame1.frflags.defer_wav) {
@@ -936,7 +935,7 @@ pub fn doSpect2(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_param
 
         if (modulation >= 0) {
             if (frame1.frflags.modulate) modulation = 6;
-            if (frameix == nfu - 1 and (synth.commands.modn_flags & 0xf00) != 0)
+            if (frameix == frames.len - 1 and (synth.commands.modn_flags & 0xf00) != 0)
                 modulation |= synth.commands.modn_flags; // before or after a glottal stop
         }
 
@@ -1277,8 +1276,8 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
 
                 fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
 
-                var pitch_env: [*]const u8 = env[p.env];
-                var amp_env: ?[*]const u8 = null;
+                var pitch_env: types.EnvelopeShape = env[p.env];
+                var amp_env: ?types.EnvelopeShape = null;
                 if (p.tone_ph != 0) {
                     program.interpretPhoneme2WithData(p.tone_ph, program.tonePhoneme(p), &phdata_tone);
                     pitch_env = getEnvelope(phdata_tone.pitch_env);

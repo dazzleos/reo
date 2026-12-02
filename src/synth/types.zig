@@ -94,17 +94,20 @@ pub const MixedWave = struct {
     amp: i32,
 };
 
+/// A pitch or amplitude envelope: its value at each of env_len steps.
+pub const EnvelopeShape = *const [env_len]u8;
+
 pub const Envelope = struct {
     /// filled in when the envelope's extent is known
     length: i32,
-    env: ?[*]const u8,
+    env: ?EnvelopeShape,
     value: i32,
 };
 
 pub const Pitch = struct {
     /// filled in when the envelope's extent is known
     length: i32,
-    env: ?[*]const u8,
+    env: EnvelopeShape,
     pitch1: i32,
     pitch2: i32,
 };

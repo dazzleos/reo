@@ -44,7 +44,7 @@ const Peak = struct {
 };
 
 const WgenData = struct {
-    pitch_env: ?[*]const u8 = null,
+    pitch_env: ?types.EnvelopeShape = null,
     pitch: i32 = 0, // pitch Hz*256
     pitch_ix: i32 = 0,
     pitch_inc: i32 = 0,
@@ -138,7 +138,7 @@ pub const State = struct {
 
     amp_ix: i32 = 0,
     amp_inc: i32 = 0,
-    amplitude_env: ?[*]const u8 = null,
+    amplitude_env: ?types.EnvelopeShape = null,
 
     samplecount: i32 = 0,
     samplecount_start: i32 = 0,
@@ -782,7 +782,7 @@ pub fn wavegenSetVoice(synth: *Synth, v: *const Voice) void {
     setPitchFormants(synth);
 }
 
-fn setAmplitude(synth: *Synth, length: i32, amp_env: ?[*]const u8, value: i32) void {
+fn setAmplitude(synth: *Synth, length: i32, amp_env: ?types.EnvelopeShape, value: i32) void {
     const wv = synth.generator.wvoice orelse return;
 
     synth.generator.amp_ix = 0;
@@ -821,12 +821,12 @@ fn setPitch2(synth: *Synth, voice: *const Voice, pitch1_in: i32, pitch2_in: i32,
     pitch_range.* = base +% @divTrunc(pitch2 *% range, 2) -% pitch_base.*;
 }
 
-fn setPitch(synth: *Synth, length: i32, env: ?[*]const u8, pitch1: i32, pitch2: i32) void {
+fn setPitch(synth: *Synth, length: i32, env: types.EnvelopeShape, pitch1: i32, pitch2: i32) void {
     const wv = synth.generator.wvoice orelse return;
 
     // length in samples
 
-    synth.generator.wdata.pitch_env = env orelse @ptrCast(&intonation.env_fall); // default
+    synth.generator.wdata.pitch_env = env;
 
     synth.generator.wdata.pitch_ix = 0;
     if (length == 0) {
