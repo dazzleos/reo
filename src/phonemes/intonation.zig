@@ -844,7 +844,6 @@ fn calcGroupPitches(tr: *Translator, syllable_tab: []Syllable, tunes: bool, star
 /// vowels of the clause.  `list` is phoneme_list[0..n_phoneme_list].
 /// clause_type: 0=. 1=, 2=? 3=! 4=none
 pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
-    const n_phoneme_list: i32 = @intCast(list.len);
     var n_st: usize = 0;
     var n_primary: i32 = 0;
 
@@ -853,7 +852,7 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
     var syllable_tab: [types.max_phoneme_list + 2]Syllable = @splat(Syllable{});
 
     var ix: usize = 0;
-    while (ix < (n_phoneme_list - 1)) : (ix += 1) {
+    while (ix + 1 < list.len) : (ix += 1) {
         const p = &list[ix];
         syllable_tab[ix].flags = 0;
         if (p.synthflags.syllable) {
@@ -978,7 +977,7 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
     // unpack pitch data
     st_ix = 0;
     ix = 0;
-    while (ix < n_phoneme_list) : (ix += 1) {
+    while (ix < list.len) : (ix += 1) {
         const p = &list[ix];
         p.stresslevel = syllable_tab[st_ix].stress;
 

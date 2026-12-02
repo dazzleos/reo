@@ -129,7 +129,7 @@ pub const State = struct {
     hswitch: usize = 0,
     hspect: [2 * max_harmonic + 1024]i32 = @splat(0), // 2 copies, we interpolate between them
 
-    nsamples: i32 = 0,
+    nsamples: usize = 0,
     modulation_type: i32 = 0,
     glottal_flag: i32 = 0,
     glottal_reduce: i32 = 0,
@@ -140,8 +140,8 @@ pub const State = struct {
     amp_inc: i32 = 0,
     amplitude_env: ?types.EnvelopeShape = null,
 
-    samplecount: i32 = 0,
-    samplecount_start: i32 = 0,
+    samplecount: usize = 0,
+    samplecount_start: usize = 0,
     end_wave: i32 = 0,
     wavephase: i32 = 0,
     phaseinc: i32 = 0,
@@ -884,7 +884,7 @@ fn setSynth(synth: *Synth, length: i32, modn: i32, fr1: *const Frame, fr2: *cons
 
     // add this length to any left over from the previous synth
     synth.generator.samplecount_start = synth.generator.samplecount;
-    synth.generator.nsamples += length2;
+    synth.generator.nsamples += @intCast(length2); // at least step_size
 
     const length4 = @divTrunc(length2, 4);
     const l2f: f64 = @floatFromInt(length2);
