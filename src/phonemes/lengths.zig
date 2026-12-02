@@ -119,9 +119,15 @@ pub const State = struct {
     length_mods0: *const [100]u8 = &length_mods_en,
 };
 
-/// Set the speed: control & 1 sets len_speeds, control & 2 the speed
-/// factors used by synthesis.
-pub fn setSpeed(synth: *Synth, tr: *Translator, control: i32) void {
+/// Which parts of the speed setSpeed sets.
+const SpeedParts = struct {
+    /// the phoneme length factors
+    lengths: bool = false,
+    /// the speed factors used by synthesis
+    synthesis: bool = false,
+};
+
+pub fn setSpeed(synth: *Synth, tr: *Translator, parts: SpeedParts) void {
     const speed = &synth.speed;
     const voice = &synth.voice;
     speed.min_sample_len = espeakRATE_MAXIMUM;
@@ -129,7 +135,7 @@ pub fn setSpeed(synth: *Synth, tr: *Translator, control: i32) void {
     speed.lenmod2_factor = 100;
 
     var wpm: i32 = synth.embedded_value[synth_types.embed_s];
-    if (control == 2) wpm = synth.embedded_value[synth_types.embed_s2];
+    if (parts.synthesis and !parts.lengths) wpm = synth.embedded_value[synth_types.embed_s2];
 
     speed.min_pause = 5;
 
@@ -138,8 +144,8 @@ pub fn setSpeed(synth: *Synth, tr: *Translator, control: i32) void {
     var x: i32 = 0;
     setSpeedMultiplier(&x, &wpm);
 
-    if ((control & 1) != 0) setSpeedFactors(synth, tr, x);
-    if ((control & 2) != 0) setSpeedMods(synth, @as(i32, voice.speedf1), wpm, x);
+    if (parts.lengths) setSpeedFactors(synth, tr, x);
+    if (parts.synthesis) setSpeedMods(synth, @as(i32, voice.speedf1), wpm, x);
 }
 
 fn setSpeedMultiplier(x: *i32, wpm: *i32) void {
@@ -227,7 +233,7 @@ pub fn initSpeed(synth: *Synth, tr: *Translator) void {
     synth.embedded_value[synth_types.embed_s2] = 175;
     synth.speed.fast_settings = espeakRATE_MAXIMUM;
     setLengthMods(tr, 201); // en: length_mods_en / length_mods_en0
-    setSpeed(synth, tr, 3);
+    setSpeed(synth, tr, .{ .lengths = true, .synthesis = true });
 }
 
 fn doEmbedded2(synth: *Synth, tr: *Translator, embix: *usize) void {
@@ -239,7 +245,7 @@ fn doEmbedded2(synth: *Synth, tr: *Translator, embix: *usize) void {
         if ((word & 0x1f) == synth_types.embed_s) {
             // speed
             generator.setEmbedded(synth, @intCast(word & 0x7f), @intCast(word >> 8)); // adjusts embedded_value[embed_s]
-            setSpeed(synth, tr, 1);
+            setSpeed(synth, tr, .{ .lengths = true });
         }
         if ((word & 0x80) != 0) break;
     }

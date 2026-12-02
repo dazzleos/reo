@@ -785,9 +785,10 @@ fn calcGroupPitches2(tr: *Translator, syllable_tab: []Syllable, start: usize, en
     return tr.intonation.tone_pitch_env;
 }
 
-// Calculate pitch values for the vowels in this tone group
-fn calcGroupPitches(tr: *Translator, syllable_tab: []Syllable, control: i32, start: usize, end: usize, tune_number: usize) i32 {
-    if (control == 0)
+/// Calculate pitch values for the vowels in this tone group, from the tunes
+/// file (`tunes`) or the built-in tone tables.
+fn calcGroupPitches(tr: *Translator, syllable_tab: []Syllable, tunes: bool, start: usize, end: usize, tune_number: usize) i32 {
+    if (tunes)
         return calcGroupPitches2(tr, syllable_tab, start, end, tune_number);
 
     const continuing = start > 0;
@@ -948,14 +949,14 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
 
             countPitchVowels(tr, &syllable_tab, st_start, ix, n_st);
             if ((ix < n_st) or (clause_type == 0)) {
-                _ = calcGroupPitches(tr, &syllable_tab, option, st_start, ix, group_tone); // split into > 1 tone groups
+                _ = calcGroupPitches(tr, &syllable_tab, option == 0, st_start, ix, group_tone); // split into > 1 tone groups
 
                 if ((clause_type == 1) or (clause_type == 2))
                     group_tone = tr.langopts.tunes[1] // , or ?  remainder has comma-tone
                 else
                     group_tone = tr.langopts.tunes[0]; // . or !  remainder has statement tone
             } else {
-                _ = calcGroupPitches(tr, &syllable_tab, option, st_start, ix, group_tone);
+                _ = calcGroupPitches(tr, &syllable_tab, option == 0, st_start, ix, group_tone);
             }
 
             st_start = ix;
@@ -964,14 +965,14 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
             // end of clause after this syllable, indicated by a phon_pause_clause phoneme
             const st_clause_end = st_ix + 1;
             countPitchVowels(tr, &syllable_tab, st_start, st_clause_end, st_clause_end);
-            _ = calcGroupPitches(tr, &syllable_tab, option, st_start, st_clause_end, group_tone_comma);
+            _ = calcGroupPitches(tr, &syllable_tab, option == 0, st_start, st_clause_end, group_tone_comma);
             st_start = st_clause_end;
         }
     }
 
     if (st_start < st_ix) {
         countPitchVowels(tr, &syllable_tab, st_start, st_ix, n_st);
-        _ = calcGroupPitches(tr, &syllable_tab, option, st_start, st_ix, group_tone);
+        _ = calcGroupPitches(tr, &syllable_tab, option == 0, st_start, st_ix, group_tone);
     }
 
     // unpack pitch data

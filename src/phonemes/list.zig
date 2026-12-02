@@ -155,7 +155,7 @@ fn reInterpretPhoneme(ph: *const PhonemeDef, ph2: *const PhonemeDef, ix: usize, 
 
     // re-interpret the changed phoneme
     // But it doesn't obey a second changePhoneme()
-    program.interpretPhoneme(tr, 0x100, &tr.list_builder.ph_list3, ix, phdata, worddata);
+    program.interpretPhoneme(tr, .{ .phoneme_mode = true }, &tr.list_builder.ph_list3, ix, phdata, worddata);
 }
 
 fn setRegressiveVoicing(regression: i32, tr: *translator.Translator) void {
@@ -409,7 +409,7 @@ pub fn makePhonemeList(tr: *translator.Translator, post_pause: i32, start_senten
 
         var phv: *const PhonemeDef = ph orelse continue;
 
-        program.interpretPhoneme(tr, 0x100, &tr.list_builder.ph_list3, p3, &phdata, &worddata);
+        program.interpretPhoneme(tr, .{ .phoneme_mode = true }, &tr.list_builder.ph_list3, p3, &phdata, &worddata);
 
         var alternative: i32 = phdata.pd_param[program.pd_change_nextphoneme];
         if (alternative > 0) {

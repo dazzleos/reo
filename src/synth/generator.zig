@@ -262,12 +262,12 @@ inline fn hs(synth: *Synth, base: usize, h: i32) *i32 {
     return &synth.generator.hspect[base + @as(usize, @intCast(h))];
 }
 
-fn peaksToHarmspect(synth: *Synth, pitch: i32, htab: usize, control: i32) i32 {
+/// `initial`: the first call for a frame (else the update every 64 cycles).
+fn peaksToHarmspect(synth: *Synth, pitch: i32, htab: usize, initial: bool) i32 {
     const wv = synth.generator.wvoice orelse return 1;
 
     // Calculate the amplitude of each  harmonics from the formants
     // Only for formants 0 to 5
-    // control 0=initial call, 1=every 64 cycles
     // pitch and freqs are Hz<<16
 
     const nh: usize = @intCast(wv.n_harmonic_peaks);
@@ -326,7 +326,7 @@ fn peaksToHarmspect(synth: *Synth, pitch: i32, htab: usize, control: i32) i32 {
         synth.generator.peak_height[pk] = @divTrunc(x *% x *% 5, 2);
 
         // find the nearest harmonic for HF peaks where we don't use shape
-        if (control == 0) {
+        if (initial) {
             // set this initially, but make changes only at the quiet point
             synth.generator.peak_harmonic[pk] = @divTrunc(synth.generator.peaks[pk].freq, pitch);
         }
@@ -356,7 +356,7 @@ fn peaksToHarmspect(synth: *Synth, pitch: i32, htab: usize, control: i32) i32 {
     hs(synth, htab, 1).* = @divTrunc(h1, 8);
 
     // calc intermediate increments of LF harmonics
-    if ((control & 1) != 0) {
+    if (!initial) {
         var k: i32 = 1;
         while (k < max_lowharm) : (k += 1) {
             synth.generator.harm_inc[@intCast(k)] = (hs(synth, htab, k).* -% hs(synth, synth.generator.harmspect, k).*) >> 3;
@@ -437,7 +437,7 @@ fn wavegen(synth: *Synth, length: i32, modulation: i32, resume_: bool, fr1: *con
             if (synth.generator.samplecount == 0) {
                 synth.generator.hswitch = 0;
                 synth.generator.harmspect = 0;
-                synth.generator.maxh2 = peaksToHarmspect(synth, shl(synth.generator.wdata.pitch, 4), 0, 0);
+                synth.generator.maxh2 = peaksToHarmspect(synth, shl(synth.generator.wdata.pitch, 4), 0, true);
 
                 // adjust amplitude to compensate for fewer harmonics at higher pitch
                 synth.generator.amplitude2 = @divTrunc((synth.generator.wdata.amplitude *% (synth.generator.wdata.pitch >> 8)) *% synth.generator.wdata.amplitude_fmt, shl(10000, 3));
@@ -454,7 +454,7 @@ fn wavegen(synth: *Synth, length: i32, modulation: i32, resume_: bool, fr1: *con
             synth.generator.maxh = synth.generator.maxh2;
             synth.generator.harmspect = synth.generator.hswitch * max_harmonic;
             synth.generator.hswitch ^= 1;
-            synth.generator.maxh2 = peaksToHarmspect(synth, shl(synth.generator.wdata.pitch, 4), synth.generator.hswitch * max_harmonic, 1);
+            synth.generator.maxh2 = peaksToHarmspect(synth, shl(synth.generator.wdata.pitch, 4), synth.generator.hswitch * max_harmonic, false);
 
             // (no breath: the en-us voice has no breath formants)
         } else if ((synth.generator.samplecount & 0x07) == 0) {

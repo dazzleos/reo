@@ -146,10 +146,12 @@ fn doPitch(synth: *Synth, env: types.EnvelopeShape, pitch1_in: i32, pitch2_in: i
     push(synth, .{ .pitch = .{ .length = 0, .env = e, .pitch1 = pitches >> 16, .pitch2 = pitches & 0xffff } }); // length filled in later from pitch_length
 }
 
-pub fn pauseLength(synth: *Synth, pause: i32, control: i32) i32 {
+/// The length of a pause of `pause` nominal ms at the current speed;
+/// `less_shortening` shortens it less at fast speeds.
+pub fn pauseLength(synth: *Synth, pause: i32, less_shortening: bool) i32 {
     var len: u32 = undefined;
 
-    if (control == 0) {
+    if (!less_shortening) {
         if (pause >= 200) {
             len = @intCast(@divTrunc(pause * synth.speed.clause_pause_factor, 256));
         } else {
@@ -163,16 +165,15 @@ pub fn pauseLength(synth: *Synth, pause: i32, control: i32) i32 {
     return @intCast(len);
 }
 
-pub fn doPause(synth: *Synth, length: i32, control: i32) void {
-    // length in nominal mS
-    // control = 1, less shortening at fast speeds
+/// Queue a pause of `length` nominal ms (see pauseLength).
+pub fn doPause(synth: *Synth, length: i32, less_shortening: bool) void {
     var len: u32 = undefined;
     const sr: u32 = @intCast(synth.samplerate);
 
     if (length == 0) {
         len = 0;
     } else {
-        len = @intCast(pauseLength(synth, length, control));
+        len = @intCast(pauseLength(synth, length, less_shortening));
 
         if (len < 90000) {
             len = (len *% sr) / 1000; // convert from mS to number of samples
@@ -542,7 +543,7 @@ fn formantTransition2(synth: *Synth, seq: []FrameRef, n_frames: *usize, data1: u
         if ((flags & 2) != 0) f.frflags.seq_break = true; // don't merge with next frame
     }
 
-    if ((flags & 0x40) != 0) doPause(synth, 20, 0); // add a short pause after the consonant
+    if ((flags & 0x40) != 0) doPause(synth, 20, false); // add a short pause after the consonant
 
     if ((flags & 16) != 0) return len;
     return 0;
@@ -1027,7 +1028,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
         synth.commands.syllable_centre = -1;
         synth.commands.last_pitch_cmd = -1;
         synth.commands.worddata = .{};
-        doPause(synth, 0, 0); // isolate from the previous clause
+        doPause(synth, 0, false); // isolate from the previous clause
     }
 
     const env = intonation.envelope_data;
@@ -1065,11 +1066,11 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
         endAmplitude(synth);
 
         if (p.prepause > 0 and !p.ph.?.phflags.prevoice)
-            doPause(synth, p.prepause, 1);
+            doPause(synth, p.prepause, true);
 
         switch (p.type) {
             .pause => {
-                doPause(synth, @intCast(p.length), 0);
+                doPause(synth, @intCast(p.length), false);
                 p.std_length = p.ph.?.std_length;
             },
             .stop => {
@@ -1085,7 +1086,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                 if (ph.phflags.prevoice) {
                     // a period of voicing before the release
                     fmtp = .{};
-                    program.interpretPhoneme(null, 0x01, list, ix, &phdata, &synth.commands.worddata);
+                    program.interpretPhoneme(null, .{ .pre_voicing = true }, list, ix, &phdata, &synth.commands.worddata);
                     fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
                     fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
 
@@ -1097,12 +1098,12 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                     _ = doSpect2(synth, ph, 0, &fmtp, list, ix, 0);
                 }
 
-                program.interpretPhoneme(null, 0, list, ix, &phdata, &synth.commands.worddata);
+                program.interpretPhoneme(null, .{}, list, ix, &phdata, &synth.commands.worddata);
                 phdata.pd_control |= program.pd_dontlengthen;
                 _ = doSample3(synth, &phdata, 0, 0);
             },
             .fricative => {
-                program.interpretPhoneme(null, 0, list, ix, &phdata, &synth.commands.worddata);
+                program.interpretPhoneme(null, .{}, list, ix, &phdata, &synth.commands.worddata);
 
                 if (p.synthflags.lengthen)
                     _ = doSample3(synth, &phdata, @intCast(p.length), 0); // play it twice for [s:] etc.
@@ -1131,25 +1132,25 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
 
                 if (prev.type == .vowel or ph.phflags.prevoice) {
                     // a period of voicing before the release
-                    program.interpretPhoneme(null, 0x01, list, ix, &phdata, &synth.commands.worddata);
+                    program.interpretPhoneme(null, .{ .pre_voicing = true }, list, ix, &phdata, &synth.commands.worddata);
                     fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
                     fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
 
                     _ = doSpect2(synth, ph, 0, &fmtp, list, ix, 0);
                     if (p.synthflags.lengthen) {
-                        doPause(synth, 25, 1);
+                        doPause(synth, 25, true);
                         _ = doSpect2(synth, ph, 0, &fmtp, list, ix, 0);
                     }
                 } else {
                     if (p.synthflags.lengthen)
-                        doPause(synth, 50, 0);
+                        doPause(synth, 50, false);
                 }
 
                 if (pre_voiced) {
                     // followed by a vowel, or liquid + vowel
                     startSyllable(synth);
                 } else p.synthflags.next_pause = true;
-                program.interpretPhoneme(null, 0, list, ix, &phdata, &synth.commands.worddata);
+                program.interpretPhoneme(null, .{}, list, ix, &phdata, &synth.commands.worddata);
                 fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
                 fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
                 fmtp.wav_addr = phdata.sound_addr[program.pd_addwav];
@@ -1157,8 +1158,8 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                 _ = doSpect2(synth, ph, 0, &fmtp, list, ix, 0);
 
                 if (p.newword == 0 and next2.newword == 0) {
-                    if (next.type == .vfricative) doPause(synth, 20, 0);
-                    if (next.type == .fricative) doPause(synth, 12, 0);
+                    if (next.type == .vfricative) doPause(synth, 20, false);
+                    if (next.type == .fricative) doPause(synth, 12, false);
                 }
             },
             .vfricative => {
@@ -1179,7 +1180,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                     startSyllable(synth)
                 else
                     p.synthflags.next_pause = true;
-                program.interpretPhoneme(null, 0, list, ix, &phdata, &synth.commands.worddata);
+                program.interpretPhoneme(null, .{}, list, ix, &phdata, &synth.commands.worddata);
                 fmtp = .{};
                 fmtp.std_length = phdata.pd_param[program.i_set_length] * 2;
                 fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
@@ -1200,7 +1201,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
 
                 if (prev.type == .nasal) synth.commands.last_frame = null;
 
-                program.interpretPhoneme(null, 0, list, ix, &phdata, &synth.commands.worddata);
+                program.interpretPhoneme(null, .{}, list, ix, &phdata, &synth.commands.worddata);
                 fmtp.std_length = phdata.pd_param[program.i_set_length] * 2;
                 fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
                 fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
@@ -1229,10 +1230,10 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                 if (prev.type == .nasal) synth.commands.last_frame = null;
 
                 if (next.type == .vowel) startSyllable(synth);
-                program.interpretPhoneme(null, 0, list, ix, &phdata, &synth.commands.worddata);
+                program.interpretPhoneme(null, .{}, list, ix, &phdata, &synth.commands.worddata);
 
                 const value = phdata.pd_param[program.i_pause_before] - @as(i32, p.prepause);
-                if (value > 0) doPause(synth, value, 1);
+                if (value > 0) doPause(synth, value, true);
                 fmtp.std_length = phdata.pd_param[program.i_set_length] * 2;
                 fmtp.fmt_addr = phdata.sound_addr[program.pd_fmt];
                 fmtp.fmt_amp = phdata.sound_param[program.pd_fmt];
@@ -1246,7 +1247,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
 
                 fmtp = .{};
 
-                program.interpretPhoneme(null, 0, list, ix, &phdata, &synth.commands.worddata);
+                program.interpretPhoneme(null, .{}, list, ix, &phdata, &synth.commands.worddata);
                 fmtp.std_length = phdata.pd_param[program.i_set_length] * 2;
                 var vowelstart_prev = false;
 
@@ -1256,7 +1257,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                     fmtp.fmt_length = phdata.sound_param[program.pd_vwlstart];
                 } else if (prev.type != .pause) {
                     // check the previous phoneme
-                    program.interpretPhoneme(null, 0, list, ix - 1, &phdata_prev, null);
+                    program.interpretPhoneme(null, .{}, list, ix - 1, &phdata_prev, null);
                     fmtp.fmt_addr = phdata_prev.sound_addr[program.pd_vwlstart];
                     if (fmtp.fmt_addr != 0 and (phdata_prev.pd_control & program.pd_fornextph) != 0) {
                         // a vowel start has been specified by the previous phoneme
@@ -1326,7 +1327,7 @@ pub fn generate(synth: *Synth, list: []Phoneme, n_ph: *usize, resume_: bool) i32
                     fmtp.fmt2_lenadj = phdata.sound_param[program.pd_vwlend];
                 } else if (next.type != .pause) {
                     fmtp.fmt2_lenadj = 0;
-                    program.interpretPhoneme(null, 0, list, ix + 1, &phdata_next, null);
+                    program.interpretPhoneme(null, .{}, list, ix + 1, &phdata_next, null);
 
                     fmtp.use_vowelin = 1;
                     fmtp.transition0 = phdata_next.vowel_transition[2]; // always do vowel_transition, even if ph_VWLEND ??  consider [N]
