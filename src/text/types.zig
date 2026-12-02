@@ -17,8 +17,6 @@ pub const max_letter_groups = 95;
 
 // dictionary flags, word 1
 /// Flags of accented letter data (numbers.zig): the accent is said first.
-pub const flag_accent_before = 0x1000;
-
 /// The first word of a dictionary entry's flags: how to say the word.
 pub const DictAttributes = packed struct(u32) {
     /// bits 0-2: the stressed syllable, if not 0; 8: a word with no primary stress
@@ -63,6 +61,11 @@ pub const DictAttributes = packed struct(u32) {
 
     pub fn with(f: DictAttributes, other: DictAttributes) DictAttributes {
         return @bitCast(f.bits() | other.bits());
+    }
+
+    /// $accent_before, on the names of accents (it shares $spellword's bit).
+    pub fn accentBefore(f: DictAttributes) bool {
+        return f.spellword;
     }
 
     /// $alt<n> (bit 14 + n, as eSpeak NG numbers them)

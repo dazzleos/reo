@@ -103,7 +103,7 @@ pub const Translator = struct {
     option_sayas: i32 = 0,
     option_wordgap: i32 = 0,
     option_linelength: i32 = 0,
-    dictionary_skipwords: i32 = 0,
+    dictionary_skipwords: usize = 0,
     pre_pause: i32 = 0,
 
     // first stage of text->phonemes (ph_list2 in translate.c): uses the synthflags,

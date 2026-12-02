@@ -24,7 +24,7 @@ pub fn main(init: std.process.Init) !void {
         while (args.next()) |w| {
             var ph: internal.types.Phonemes = .{};
             var dec: [400]u8 = undefined;
-            const f = internal.dictionary.lookup(tr, w, &ph);
+            const f: u32 = if (internal.dictionary.lookup(tr, w, &ph)) |a| a.bits() else 0;
             const decoded = internal.dictionary.decodePhonemes(ph.items(), &dec);
             const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, internal.dictionary.hashDictionary(w), f, decoded });
             defer gpa.free(s);

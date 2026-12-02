@@ -271,7 +271,7 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: [*]Word, wtab_remaining: 
     var max_stress_ix: usize = 0;
     var prev_vowel: ?usize = null;
     var first_phoneme = true;
-    var bad_phoneme: i32 = 0;
+    var bad_phoneme: u21 = 0;
     var word_copy: [types.max_word_bytes + 1]u8 = @splat(0);
     var word_replaced: [types.max_word_bytes + 32]u8 = @splat(0);
 
@@ -1386,7 +1386,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             }
 
             if (dict_flags.any(types.DictAttributes{ .allow_dot = true, .needs_dot = true }) and
-                @as(i32, @intCast(wix)) == @as(i32, @intCast(word_count)) - 1 - tr.dictionary_skipwords and
+                wix + 1 + tr.dictionary_skipwords == word_count and
                 terminator.dot_after_last_word)
             {
                 // probably an abbreviation such as Mr. or B. rather than end of sentence
@@ -1399,8 +1399,8 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             // dictionary indicates skip next word(s)
             while (tr.dictionary_skipwords > 0) {
                 // Mark only words that exist in this clause.
-                if (@as(i32, @intCast(wix)) + tr.dictionary_skipwords < @as(i32, @intCast(word_count))) {
-                    words[wix + @as(usize, @intCast(tr.dictionary_skipwords))].flags.delete_word = true;
+                if (wix + tr.dictionary_skipwords < word_count) {
+                    words[wix + tr.dictionary_skipwords].flags.delete_word = true;
                 }
                 tr.dictionary_skipwords -= 1;
             }
@@ -1576,7 +1576,7 @@ pub fn init(tr: *Translator) bool {
     tr.dictionary_name[0] = 'e';
     tr.dictionary_name[1] = 'n';
 
-    if (dictionary.loadDictionary(tr, "en", en_dict_bytes) != 0) return false;
+    dictionary.loadDictionary(tr, "en", en_dict_bytes) catch return false;
 
     // en-us voice file
     tr.dict_condition = (1 << 3) | (1 << 6); // dictrules 3 6
