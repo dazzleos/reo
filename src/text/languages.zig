@@ -18,6 +18,8 @@ pub const Language = enum {
     es,
     /// French (France), eSpeak NG's "fr" voice
     fr,
+    /// German, eSpeak NG's "de" voice
+    de,
 
     /// The name of the language's phoneme table.
     pub fn phonemeTable(l: Language) []const u8 {
@@ -25,6 +27,7 @@ pub const Language = enum {
             .en_us => "en-us",
             .es => "es",
             .fr => "fr",
+            .de => "de",
         };
     }
 
@@ -35,6 +38,7 @@ pub const Language = enum {
             .en_us => "en",
             .es => "es",
             .fr => "fr",
+            .de => "de",
         };
     }
 };
@@ -85,6 +89,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
         .en_us => english(tr),
         .es => spanish(tr),
         .fr => french(tr),
+        .de => german(tr),
     }
     tr.translator_name = types.langCode(name[0], name[1]);
     processLanguageOptions(&tr.langopts);
@@ -107,6 +112,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.dict_condition = 1 << 1; // dictrules 1
             try setTunes(tr, &.{ "s3", "c3", "q3", "e3" });
         },
+        .de => try setTunes(tr, &.{ "s4", "c1", "q4", "e1" }),
     }
 
     dictionary.loadDictionary(tr, name, dictionary_data) catch return error.BadDictionary;
@@ -288,4 +294,20 @@ fn french(tr: *Translator) void {
         types.num_omit_1_hundred | types.num_nopause | types.num_roman | types.num_roman_capitals |
         types.num_roman_after | types.num_vigesimal | types.num_dfraction_4;
     setLetterVowel(tr, 'y');
+}
+
+fn german(tr: *Translator) void {
+    tr.stress_lengths = .{ 150, 130, 200, 200, 0, 0, 270, 270 };
+    tr.stress_amps = .{ 20, 20, 20, 20, 20, 22, 22, 20 };
+    tr.langopts.stress_rule = .first;
+    tr.langopts.word_gap = 0x8; // don't use linking phonemes
+    tr.langopts.vowel_pause = 0x30;
+    tr.langopts.param[types.lopt_prefixes] = 1;
+    tr.langopts.param[types.lopt_regressive_voicing] = 0x100; // devoice at end of word
+    tr.langopts.param[types.lopt_long_vowel_threshold] = 175 / 2;
+
+    tr.langopts.numbers = types.num_decimal_comma | types.num_swap_tens | types.num_allow_space |
+        types.num_ordinal_dot | types.num_roman;
+    setLetterVowel(tr, 'y');
+    tr.langopts.param[types.lopt_unpronouncable] = 2; // use de_rules for unpronouncable rules
 }
