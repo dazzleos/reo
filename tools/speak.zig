@@ -30,7 +30,7 @@ pub fn main(init: std.process.Init) !void {
 
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
-    const speaker = try speak.Speaker.create(gpa);
+    const speaker = try speak.Speaker.create(gpa, .{});
     defer speaker.destroy(gpa);
 
     if (std.mem.eql(u8, first, "--phonemes")) {

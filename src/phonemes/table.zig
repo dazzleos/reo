@@ -110,8 +110,7 @@ pub var n_phoneme_tables: usize = 0;
 pub var samplerate_phdata: u32 = 0;
 var loaded = false;
 
-/// The tables are shared by every speaker: parsed once, and (with only
-/// English) always the same table selected.
+/// The tables are parsed once and shared by every speaker.
 var mutex: std.atomic.Mutex = .unlocked;
 
 fn lock() void {
@@ -122,11 +121,34 @@ fn unlock() void {
     mutex.unlock();
 }
 
-/// The current phoneme table, indexed by phoneme code.
-pub var phoneme_tab: [max_phoneme_tab]?*const PhonemeDef = @splat(null);
-pub var n_phoneme_tab: usize = 0;
-var current_phoneme_table: i32 = -1;
-pub var phoneme_tab_number: usize = 0;
+/// A selected phoneme table (with the tables it includes), indexed by
+/// phoneme code.  Each speaker has its own selection, and makes it the
+/// active one on its thread while it works (see `activate`).
+pub const Selection = struct {
+    tab: [max_phoneme_tab]?*const PhonemeDef = @splat(null),
+    /// one more than the highest phoneme code
+    n: usize = 0,
+    /// the selected table's number
+    current: ?usize = null,
+};
+
+var unused_selection: Selection = .{};
+threadlocal var active: *Selection = &unused_selection;
+
+/// Make `selection` the one the phoneme functions use on this thread.
+pub fn activate(selection: *Selection) void {
+    active = selection;
+}
+
+/// The active selection's phonemes, indexed by phoneme code.
+pub fn tab() *[max_phoneme_tab]?*const PhonemeDef {
+    return &active.tab;
+}
+
+/// One more than the highest phoneme code of the active selection.
+pub fn count() usize {
+    return active.n;
+}
 
 /// Little-endian readers for the eSpeak data files.
 pub fn rd16(b: []const u8, off: usize) u16 {
@@ -196,62 +218,45 @@ fn setUpPhonemeTable(number: usize) void {
     const l = &phoneme_tab_list[number];
     for (0..l.n_phonemes) |ix| {
         const ph = &storage[l.first + ix];
-        phoneme_tab[ph.code] = ph;
-        if (ph.code > n_phoneme_tab) {
-            for (n_phoneme_tab + 1..ph.code) |k| phoneme_tab[k] = null;
-            n_phoneme_tab = ph.code;
+        active.tab[ph.code] = ph;
+        if (ph.code > active.n) {
+            for (active.n + 1..ph.code) |k| active.tab[k] = null;
+            active.n = ph.code;
         }
     }
 }
 
+/// Select phoneme table `number` in the active selection.
 pub fn selectPhonemeTable(number: usize) void {
-    lock();
-    defer unlock();
-    selectLocked(number);
-}
-
-fn selectLocked(number: usize) void {
-    initLocked();
-    if (current_phoneme_table == @as(i32, @intCast(number))) return;
-    n_phoneme_tab = 0;
-    @memset(&phoneme_tab, null);
+    init();
+    if (active.current == number) return;
+    active.n = 0;
+    @memset(&active.tab, null);
     setUpPhonemeTable(number);
-    n_phoneme_tab += 1;
-    current_phoneme_table = @intCast(number);
+    active.n += 1;
+    active.current = number;
 }
 
-/// Returns the phoneme table number with this name (and makes it the current
-/// phoneme_tab_number), or null.
+/// The number of the phoneme table with this name, or null.
 pub fn lookupPhonemeTable(name: []const u8) ?usize {
-    lock();
-    defer unlock();
-    return lookupLocked(name);
-}
-
-fn lookupLocked(name: []const u8) ?usize {
-    initLocked();
+    init();
     for (0..n_phoneme_tables) |ix| {
         const nm = std.mem.sliceTo(&phoneme_tab_list[ix].name, 0);
-        if (std.mem.eql(u8, nm, name)) {
-            phoneme_tab_number = ix;
-            return ix;
-        }
+        if (std.mem.eql(u8, nm, name)) return ix;
     }
     return null;
 }
 
-/// Select a phoneme set by name; returns the table number or null.
+/// Select a phoneme table by name; returns its number or null.
 pub fn selectPhonemeTableName(name: []const u8) ?usize {
-    lock();
-    defer unlock();
-    const ix = lookupLocked(name) orelse return null;
-    selectLocked(ix);
+    const ix = lookupPhonemeTable(name) orelse return null;
+    selectPhonemeTable(ix);
     return ix;
 }
 
 pub fn phonemeCode(mnem: u32) u8 {
-    for (0..n_phoneme_tab) |ix| {
-        if (phoneme_tab[ix]) |ph| {
+    for (0..active.n) |ix| {
+        if (active.tab[ix]) |ph| {
             if (ph.mnemonic == mnem) return ph.code;
         }
     }
@@ -269,7 +274,9 @@ pub fn lookupPhonemeString(string: []const u8) u8 {
 }
 
 test "en-us phoneme table loads" {
+    var selection: Selection = .{};
+    activate(&selection);
     const ix = selectPhonemeTableName("en-us") orelse return error.NoTable;
     try std.testing.expect(ix < n_phoneme_tables);
-    try std.testing.expect(phoneme_tab[9] != null); // phon_pause
+    try std.testing.expect(tab()[9] != null); // phon_pause
 }

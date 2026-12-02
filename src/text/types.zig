@@ -518,6 +518,10 @@ pub const num_omit_1_hundred = 0x00000400;
 pub const num_1900 = 0x00000800;
 pub const num_allow_space = 0x00001000;
 pub const num_dfraction_bits = 0x0000e000;
+/// decimal fractions: leading zeros, then the rest as a number (up to 2 digits)
+pub const num_dfraction_2 = 0x00004000;
+/// as num_dfraction_2, up to 5 digits
+pub const num_dfraction_4 = 0x00008000;
 pub const num_ordinal_dot = 0x00010000;
 pub const num_nopause = 0x00020000;
 pub const num_and_hundred = 0x00040000;

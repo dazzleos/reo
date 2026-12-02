@@ -232,7 +232,6 @@ pub fn initSpeed(synth: *Synth, tr: *Translator) void {
     synth.embedded_value[synth_types.embed_r] = 50;
     synth.embedded_value[synth_types.embed_s2] = 175;
     synth.speed.fast_settings = espeakRATE_MAXIMUM;
-    setLengthMods(tr, 201); // en: length_mods_en / length_mods_en0
     setSpeed(synth, tr, .{ .lengths = true, .synthesis = true });
 }
 

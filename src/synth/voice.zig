@@ -1,13 +1,12 @@
-//! The voices: how the synthesiser shapes the sound (eSpeak NG's en-us voice).
+//! The voice: how the synthesiser shapes the sound.
 const types = @import("types.zig");
 const Synth = types.Synth;
 
 const Voice = types.Voice;
 const max_tone_adjust = types.max_tone_adjust;
 
-/// The en-us voice: eSpeak NG's defaults with its formant heights and
-/// widths, breath widths and consonant amplitude.
-pub const en_us: Voice = .{
+/// eSpeak NG's default voice (its en-us and es voices change none of it).
+pub const default: Voice = .{
     .pitch_base = 71 << 12,
     .pitch_range = 4104,
     .consonant_amp = 90,
@@ -17,9 +16,6 @@ pub const en_us: Voice = .{
     .breathw = .{ 0, 200, 200, 400, 400, 400, 600, 600, 600 },
     .tone_adjust = toneAdjust(.{ 600, 170, 1200, 135, 2000, 110, 3000, 110, -1, 0, 0, 0 }),
 };
-
-/// The voice's phoneme table.
-pub const en_us_phonemes = "en-us";
 
 /// The amplitude of each 8 Hz band of the voice, by straight lines between
 /// (frequency, amplitude) points; a frequency of -1 ends the points.

@@ -791,7 +791,7 @@ fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params
             var length_std = fmt_params.std_length + synth.commands.seq_len_adjust - 45;
             if (length_std < 10) length_std = 10;
             if (plist.synthflags.lengthen)
-                length_std += @as(i32, phoneme_table.phoneme_tab[defs.phon_lengthen].?.std_length) * 2; // phoneme was followed by an extra : symbol
+                length_std += @as(i32, phoneme_table.tab()[defs.phon_lengthen].?.std_length) * 2; // phoneme was followed by an extra : symbol
 
             // can adjust vowel length for stressed syllables here
             length_factor = @divTrunc(length_std * 256, length1);

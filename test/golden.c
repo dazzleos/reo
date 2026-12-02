@@ -1,6 +1,6 @@
 // Records what eSpeak NG says for each line of a corpus, as golden data for
 // the Zig port: NNN.pcm (16-bit mono 22050 Hz) and NNN.ph (phonemes).
-//   golden <espeak-ng-data> <corpus.txt> <out-dir>
+//   golden <espeak-ng-data> <corpus.txt> <out-dir> [voice, default en-us]
 #include <espeak-ng/speak_lib.h>
 #include <espeak-ng/espeak_ng.h>
 #include <stdio.h>
@@ -16,7 +16,7 @@ static int callback(short *wav, int n, espeak_EVENT *e) {
 int main(int argc, char **argv) {
     if (argc < 4) return 2;
     espeak_Initialize(AUDIO_OUTPUT_SYNCHRONOUS, 0, argv[1], 0);
-    espeak_SetVoiceByName("en-us");
+    espeak_SetVoiceByName(argc > 4 ? argv[4] : "en-us");
     espeak_SetSynthCallback(callback);
     FILE *in = fopen(argv[2], "r");
     char line[4096], path[4096];

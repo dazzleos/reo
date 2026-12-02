@@ -52,7 +52,7 @@ pub fn nextClause(tr: *Translator) Clause {
 }
 
 /// Append the phonemes of `text` (clause by clause, '\n' after each) to `out`.
-/// clause.init() must have been called.
+/// The translator must have been set up (languages.setUp).
 pub fn phonemize(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
     begin(tr, text);
     var buf: [4096]u8 = undefined;

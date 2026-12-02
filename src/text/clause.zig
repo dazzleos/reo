@@ -182,7 +182,7 @@ fn setPlist2(p: *types.Phoneme, phcode: u8) void {
 fn countSyllables(phonemes: []const u8) usize {
     var count: usize = 0;
     for (phonemes) |code| {
-        if (phoneme_table.phoneme_tab[code].?.type == .vowel) count += 1;
+        if (phoneme_table.tab()[code].?.type == .vowel) count += 1;
     }
     return count;
 }
@@ -405,7 +405,7 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
     // remove initial pause from a word if it follows a hyphen
     const word_phonemes = &tr.word_phonemes;
     var p: usize = 0;
-    if (word_flags.hyphen and phoneme_table.phoneme_tab[word_phonemes.get(p)].?.type == .pause) p += 1;
+    if (word_flags.hyphen and phoneme_table.tab()[word_phonemes.get(p)].?.type == .pause) p += 1;
 
     // Each iteration may require up to 1 phoneme
     // and after this loop we may require up to 3 phonemes
@@ -418,7 +418,7 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
         if (ph_code == 255) continue; // unknown phoneme
 
         // Add the phonemes to the first stage phoneme list (ph_list2)
-        const ph = phoneme_table.phoneme_tab[ph_code] orelse {
+        const ph = phoneme_table.tab()[ph_code] orelse {
             std.debug.print("Invalid phoneme code {d}\n", .{ph_code});
             continue;
         };
@@ -514,7 +514,7 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
     if (!word_flags.hyphen) tr.ph_list2[plist2_ix].sourceix = source_ix;
 
     tr.end_stressed_vowel = 0;
-    if (stress >= 4 and phoneme_table.phoneme_tab[tr.ph_list2[tr.n_ph_list2 - 1].phcode].?.type == .vowel) {
+    if (stress >= 4 and phoneme_table.tab()[tr.ph_list2[tr.n_ph_list2 - 1].phcode].?.type == .vowel) {
         tr.end_stressed_vowel = 1; // word ends with a stressed vowel
     }
 
@@ -1421,151 +1421,4 @@ pub fn initText(tr: *Translator) void {
     tr.clause.new_sentence = true;
     tr.option_sayas = 0;
     reader.initText2(tr);
-}
-
-// ---------------------------------------------------------------------------
-// English translator and "en-us" voice setup
-
-const transpose_map_latin = [_]u8{
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, // 0x60
-    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 0, 0, 0, 0, 0, // 0x70
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x80
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x90
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0xa0
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0xb0
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0xc0
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0xd0
-    27, 28, 29, 0, 0, 30, 31, 32, 33, 34, 35, 36, 0, 37, 38, 0, // 0xe0
-    0, 0, 0, 39, 0, 0, 40, 0, 41, 0, 42, 0, 43, 0, 0, 0, // 0xf0
-    0, 0, 0, 44, 0, 45, 0, 46, 0, 0, 0, 0, 0, 47, 0, 0, // 0x100
-    0, 48, 0, 0, 0, 0, 0, 0, 0, 49, 0, 0, 0, 0, 0, 0, // 0x110
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x120
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x130
-    0, 0, 50, 0, 51, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x140
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 52, 0, 0, 0, 0, // 0x150
-    0, 53, 0, 54, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x160
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 55, 0, 56, 0, 57, 0, // 0x170
-};
-
-fn setLetterBits(tr: *Translator, group: u3, string: []const u8) void {
-    const bits: u8 = @as(u8, 1) << group;
-    for (string) |c| tr.letter_bits[c] |= bits;
-}
-
-const empty_wstring = [_]u21{};
-const punct_in_word = [_]u21{'\''};
-
-/// Set up the English translator.
-fn newEnglishTranslator(tr: *Translator) void {
-    tr.* = .{};
-    tr.dictionary_name = @splat(0);
-    tr.phonemes_repeat[0] = 0;
-    tr.dict_condition = 0;
-    tr.dict_min_size = 0;
-
-    tr.transpose_min = 0x60;
-    tr.transpose_max = 0x17f;
-    tr.transpose_map = &transpose_map_latin;
-
-    tr.letter_bits_offset = 0;
-    tr.letter_bits = @splat(0);
-
-    // 0-6 sets of characters matched by A B C H F G Y  in pronunciation rules
-    setLetterBits(tr, 0, "aeiou"); // A  vowels, except y
-    setLetterBits(tr, 1, "bcdfgjklmnpqstvxz"); // B  hard consonants, excluding h,r,w
-    setLetterBits(tr, 2, "bcdfghjklmnpqrstvwxz"); // C  all consonants
-    setLetterBits(tr, 3, "hlmnr"); // H  'soft' consonants
-    setLetterBits(tr, 4, "cfhkpqstx"); // F  voiceless consonants
-    setLetterBits(tr, 5, "bdgjlmnrvwyz"); // G voiced
-    setLetterBits(tr, 6, "eiy"); // Letter group Y, front vowels
-    setLetterBits(tr, 7, "aeiouy"); // vowels, including y
-
-    tr.char_plus_apostrophe = &empty_wstring;
-    tr.punct_within_word = &punct_in_word;
-
-    tr.stress_amps = .{ 18, 18, 20, 20, 20, 22, 22, 20 };
-    tr.stress_lengths = .{ 182, 140, 220, 220, 220, 240, 260, 280 };
-    tr.langopts = .{};
-    tr.langopts.max_lengthmod = 500;
-    tr.langopts.lengthen_tonic = 20;
-
-    tr.langopts.stress_rule = .penultimate;
-    tr.langopts.unstressed_wd1 = 1;
-    tr.langopts.unstressed_wd2 = 3;
-    tr.langopts.param[types.lopt_sonorant_min] = 95;
-    tr.langopts.param[types.lopt_long_vowel_threshold] = 190 / 2;
-    tr.langopts.param[types.lopt_maxamp_eoc] = 19;
-    tr.langopts.param[types.lopt_unpronouncable] = 's'; // don't count this character at start of word
-    tr.langopts.param[types.lopt_bracket_pause] = 4; // pause at bracket
-    tr.langopts.param[types.lopt_bracket_pause_announced] = 2; // pauses when announcing bracket names
-    tr.langopts.spelling_stress = false;
-    tr.langopts.max_initial_consonants = 3;
-    tr.langopts.replace_chars = null;
-    tr.langopts.alt_alphabet_lang = types.langCode('e', 'n');
-    tr.langopts.lowercase_sentence = false;
-    tr.langopts.long_stop = 100;
-    tr.langopts.max_roman = 49;
-    tr.langopts.min_roman = 2;
-    tr.langopts.thousands_sep = ',';
-    tr.langopts.decimal_sep = '.';
-    tr.langopts.numbers = types.num_default;
-    tr.langopts.break_numbers = types.break_thousands;
-    tr.langopts.max_digits = 14;
-
-    // index by 0=. 1=, 2=?, 3=! 4=none, 5=emphasized
-    const punctuation_to_tone = [types.intonation_types][types.punct_intonations]u8{
-        .{ 0, 1, 2, 3, 0, 4 },
-        .{ 0, 1, 2, 3, 0, 4 },
-        .{ 5, 6, 2, 3, 0, 4 },
-        .{ 5, 7, 1, 3, 0, 4 },
-        .{ 8, 9, 10, 3, 0, 0 },
-        .{ 8, 8, 10, 3, 0, 0 },
-        .{ 11, 11, 11, 11, 0, 0 }, // 6 test
-        .{ 12, 12, 12, 12, 0, 0 },
-    };
-    tr.punct_to_tone = punctuation_to_tone;
-    tr.langopts.tunes = .{ 0, 1, 2, 3, 0, 0 };
-
-    // case langCode('e', 'n'):
-    tr.stress_lengths = .{ 182, 140, 220, 220, 0, 0, 248, 275 };
-    tr.langopts.stress_rule = .first;
-    tr.langopts.stress_flags = 0x08;
-    tr.langopts.numbers = types.num_hundred_and | types.num_roman | types.num_1900;
-    tr.langopts.max_digits = 33;
-    tr.langopts.param[types.lopt_combine_words] = 2; // allow "mc" to cmbine with the following word
-    tr.langopts.suffix_add_e = 'e';
-    tr.langopts.param[types.lopt_unpronouncable] = 2; // use en_rules for unpronouncable rules
-    setLetterBits(tr, 6, "aeiouy"); // Group Y: vowels, including y
-
-    tr.dictionary_name[0] = 'e';
-    tr.dictionary_name[1] = 'n';
-    tr.translator_name = types.langCode('e', 'n');
-    // (the decimal comma and space thousands separator options are not set for English)
-}
-
-const en_dict_bytes: []const u8 = @embedFile("en_dict");
-
-/// Set up the "en-us" voice: the phoneme table, the English translator with
-/// its dictionary, and the voice overrides (dictrules 3 6, stressLength,
-/// stressAmp, replace 03 I i, replace 03 I2 i) in `tr`.  Returns false on failure.
-pub fn init(tr: *Translator) bool {
-    phoneme_table.init();
-    const tab = phoneme_table.selectPhonemeTableName("en-us") orelse return false;
-
-    newEnglishTranslator(tr);
-    tr.phoneme_tab_ix = @intCast(tab);
-    @memset(&tr.dictionary_name, 0);
-    tr.dictionary_name[0] = 'e';
-    tr.dictionary_name[1] = 'n';
-
-    dictionary.loadDictionary(tr, "en", en_dict_bytes) catch return false;
-
-    // en-us voice file
-    tr.dict_condition = (1 << 3) | (1 << 6); // dictrules 3 6
-    tr.stress_lengths = .{ 140, 120, 190, 170, 0, 0, 255, 300 }; // stressLength
-    tr.stress_amps = .{ 17, 16, 19, 19, 19, 19, 21, 19 }; // stressAmp
-
-    phoneme_list.initReplacePhonemes(tr); // replace 03 I i, replace 03 I2 i
-    tr.option_wordgap = 0;
-    return true;
 }

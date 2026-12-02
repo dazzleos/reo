@@ -1,12 +1,6 @@
-//! Translator state and front-end globals shared by the translate*, dict,
-//! numbers, readclause and intonation modules.  This port supports a single
-//! language (English, "en-us"), so there is one translator and no
-//! translator2/translator3.
-//!
-//! Pointers into the compiled dictionary (`en_dict`, embedded in the binary)
-//! are represented as `u32` byte offsets into `Translator.data` (0 means
-//! "null": offset 0 is never a valid rule/list pointer as the file starts
-//! with a header).
+//! Translator state: the text to phonemes side of a speaker, for one
+//! language (see languages.zig).  Words of another language are spelled,
+//! as there is no second translator to switch to.
 
 const types = @import("types.zig");
 const Cursor = @import("cursor.zig").Cursor;
@@ -50,7 +44,7 @@ pub const Translator = struct {
     /// index1=option, index2 by 0=. 1=, 2=?, 3=! 4=none
     punct_to_tone: [types.intonation_types][types.punct_intonations]u8 = undefined,
 
-    /// the whole compiled dictionary file (en_dict)
+    /// the whole compiled dictionary file (en_dict, es_dict, ...)
     data: []const u8 = &[_]u8{},
     /// where each hash value's list of words starts in `data`
     dict_hashtab: [types.max_hash_dict]usize = @splat(0),

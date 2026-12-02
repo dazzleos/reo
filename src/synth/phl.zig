@@ -107,7 +107,7 @@ pub const Replay = struct {
                     .std_length = @truncate(@as(u64, @bitCast(a[15]))),
                 };
                 const code: usize = @intCast(a[16]);
-                c.ph[ix].ph = phoneme_table.phoneme_tab[code];
+                c.ph[ix].ph = phoneme_table.tab()[code];
             } else if (std.mem.eql(u8, key, "embedded_list")) {
                 var tmp: [64]i64 = undefined;
                 try nums(&it, i64, &tmp);
@@ -199,7 +199,7 @@ pub const Replay = struct {
         const synth = &self.synth;
         if (!self.started) {
             // the .phl header has set the voice
-            try commands.init(synth, @import("voice.zig").en_us_phonemes);
+            try commands.init(synth, "en-us");
             self.started = true;
         }
         var next: usize = 0;

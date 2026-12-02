@@ -23,7 +23,7 @@ pub fn main(init: std.process.Init) !void {
     var first_total: u64 = 0;
     var n_lines: usize = 0;
     var buf: [1024]i16 = undefined;
-    const speaker = try speak.Speaker.create(gpa);
+    const speaker = try speak.Speaker.create(gpa, .{});
     defer speaker.destroy(gpa);
 
     const start = now();

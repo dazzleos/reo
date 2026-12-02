@@ -8,7 +8,7 @@ const internal = speak.internal;
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
-    const speaker = try speak.Speaker.create(gpa);
+    const speaker = try speak.Speaker.create(gpa, .{});
     defer speaker.destroy(gpa);
     const tr = &speaker.translator;
     const io = init.io;

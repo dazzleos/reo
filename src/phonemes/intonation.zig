@@ -77,6 +77,16 @@ pub const Tune = struct {
 /// sizeof(TUNE) in the intonations file
 pub const tune_size = 68;
 
+/// The number of the tune called `name` in the intonations file, or null.
+pub fn lookupTune(name: []const u8) ?u8 {
+    var ix: usize = 0;
+    while ((ix + 1) * tune_size <= intonations_bytes.len) : (ix += 1) {
+        const tune_name = std.mem.sliceTo(intonations_bytes[ix * tune_size ..][0..12], 0);
+        if (std.mem.eql(u8, tune_name, name)) return @intCast(ix);
+    }
+    return null;
+}
+
 /// Decode tune number `ix` of the intonations file.
 pub fn getTune(ix: usize) Tune {
     const b = intonations_bytes[ix * tune_size ..][0..tune_size];

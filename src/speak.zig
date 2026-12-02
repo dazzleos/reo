@@ -1,10 +1,16 @@
-//! Text to speech for English (the eSpeak NG "en-us" voice).
+//! Text to speech: eSpeak NG's American English ("en-us") and Spanish ("es")
+//! voices.
 //!
 //! Output is 16 bit mono samples at `sample_rate`.  A `Speaker` holds the
-//! whole engine; speakers are independent of each other.
+//! whole engine for one language; speakers are independent of each other.
 //!
-//!     const speaker = try speak.Speaker.create(gpa);
+//!     const speaker = try speak.Speaker.create(gpa, .{});  // English
 //!     defer speaker.destroy(gpa);
+//!
+//! Other languages need their compiled eSpeak NG dictionary (es_dict, ...),
+//! which must stay valid while the speaker is used:
+//!
+//!     const spanish = try speak.Speaker.create(gpa, .{ .language = .es, .dictionary = es_dict });
 //!
 //! All at once:
 //!
@@ -51,6 +57,7 @@ pub const internal = struct {
     pub const translator = @import("text/translator.zig");
     pub const types = @import("text/types.zig");
     pub const phonemize = @import("text/phonemize.zig");
+    pub const languages = @import("text/languages.zig");
     // phonemes of a clause
     pub const phoneme_table = @import("phonemes/table.zig");
     pub const phoneme_list = @import("phonemes/list.zig");
@@ -79,7 +86,20 @@ pub const sample_rate = 22050;
 /// One phoneme of a clause, with its length, pitch and stress.
 pub const Phoneme = internal.types.Phoneme;
 
-pub const Error = error{InitFailed} || std.mem.Allocator.Error;
+pub const Language = internal.languages.Language;
+
+pub const Error = error{ NoDictionary, BadDictionary, InitFailed } || std.mem.Allocator.Error;
+
+/// English's dictionary (en_dict), built in.
+pub const english_dictionary: []const u8 = @embedFile("en_dict");
+
+pub const Options = struct {
+    language: Language = .en_us,
+    /// The language's compiled eSpeak NG dictionary (en_dict, es_dict, ...).
+    /// English's is built in; other languages need theirs.  It must stay
+    /// valid while the speaker is used.
+    dictionary: ?[]const u8 = null,
+};
 
 const Translator = translator.Translator;
 
@@ -88,19 +108,35 @@ const Translator = translator.Translator;
 pub const Speaker = struct {
     translator: Translator,
     synth: Synth,
+    /// the phoneme table in use, shared by the translator and the synthesiser
+    phonemes: internal.phoneme_table.Selection,
 
-    pub fn create(gpa: std.mem.Allocator) Error!*Speaker {
+    pub fn create(gpa: std.mem.Allocator, options: Options) Error!*Speaker {
+        const dict = options.dictionary orelse switch (options.language) {
+            .en_us => english_dictionary,
+            else => return error.NoDictionary,
+        };
         const self = try gpa.create(Speaker);
         errdefer gpa.destroy(self);
-        self.* = .{ .translator = .{}, .synth = .{} };
+        self.* = .{ .translator = .{}, .synth = .{}, .phonemes = .{} };
+        self.activate();
         const tr = &self.translator;
         const synth = &self.synth;
-        if (!internal.clause.init(tr)) return error.InitFailed;
-        synth.voice = internal.voice.en_us;
+        internal.languages.setUp(tr, options.language, dict) catch |err| return switch (err) {
+            error.BadDictionary => error.BadDictionary,
+            else => error.InitFailed,
+        };
+        synth.voice = internal.voice.default;
         synth.lang_param = tr.langopts.param;
-        commands.init(synth, internal.voice.en_us_phonemes) catch return error.InitFailed;
+        commands.init(synth, options.language.phonemeTable()) catch return error.InitFailed;
         lengths.initSpeed(synth, tr);
         return self;
+    }
+
+    /// Make this speaker's phoneme table the one in use on this thread (the
+    /// API calls do this; only needed when using `internal` directly).
+    pub fn activate(self: *Speaker) void {
+        internal.phoneme_table.activate(&self.phonemes);
     }
 
     pub fn destroy(self: *Speaker, gpa: std.mem.Allocator) void {
@@ -131,12 +167,14 @@ pub const Speaker = struct {
     /// Text -> phonemes, a clause at a time.  `text` must stay valid while
     /// the phonemizer is used.
     pub fn phonemizer(self: *Speaker, text: []const u8) Phonemizer {
+        self.activate();
         phonemize.begin(&self.translator, text);
         return .{ .speaker = self };
     }
 
     /// Phonemes -> waveform for one clause.
     pub fn waveform(self: *Speaker, clause: Clause) Waveform {
+        self.activate();
         var w: Waveform = .{
             .speaker = self,
             .list = clause.padded,
@@ -170,6 +208,7 @@ pub const Phonemizer = struct {
     /// valid until the next call.
     pub fn next(self: *Phonemizer) ?Clause {
         if (self.done) return null;
+        self.speaker.activate();
         const tr = &self.speaker.translator;
         const synth = &self.speaker.synth;
         const c = phonemize.nextClause(tr);
@@ -199,6 +238,7 @@ pub const Waveform = struct {
     /// Fill `buf` with the next samples; returns how many were written,
     /// 0 when the clause is finished.
     pub fn read(self: *Waveform, buf: []i16) usize {
+        self.speaker.activate();
         const synth = &self.speaker.synth;
         var n: usize = 0;
         while (n < buf.len) {

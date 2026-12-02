@@ -110,14 +110,14 @@ fn stressCondition(tr: ?*translator.Translator, cur: *const Phoneme, next: ?*con
     const condition_level = [4]i32{ 1, 2, 4, 15 };
     var pl: *const Phoneme = undefined;
 
-    const ph0 = phoneme_table.phoneme_tab[cur.phcode];
+    const ph0 = phoneme_table.tab()[cur.phcode];
     if (ph0 != null and ph0.?.type == .vowel) {
         pl = cur;
     } else {
         // consonant (or a phoneme from another table after a phoneme-table
         // switch), get stress from the following vowel
         const n = next orelse return false;
-        const ph1 = phoneme_table.phoneme_tab[n.phcode];
+        const ph1 = phoneme_table.tab()[n.phcode];
         if (ph1 != null and ph1.?.type == .vowel)
             pl = n
         else
@@ -225,7 +225,7 @@ fn interpretCondition(tr: ?*translator.Translator, opts: InterpretOptions, list:
                 while (true) : (w += 1) {
                     if (at(list, ix + w).sourceix != 0)
                         return false;
-                    const phw = phoneme_table.phoneme_tab[at(list, ix + w).phcode] orelse
+                    const phw = phoneme_table.tab()[at(list, ix + w).phcode] orelse
                         // phoneme from another table after a phoneme-table switch;
                         // treat it as a boundary, there is no next vowel in this word
                         return false;
@@ -277,7 +277,7 @@ fn interpretCondition(tr: ?*translator.Translator, opts: InterpretOptions, list:
 
         if (opts.phoneme_mode) {
             // "change phonemes" pass
-            cur.ph = phoneme_table.phoneme_tab[cur.phcode];
+            cur.ph = phoneme_table.tab()[cur.phcode];
         }
         const ph = cur.ph orelse
             // the neighbouring phoneme is not in the current phoneme table
@@ -290,7 +290,7 @@ fn interpretCondition(tr: ?*translator.Translator, opts: InterpretOptions, list:
             // it may not be in the current phoneme table either (same reason as
             // above), in which case no exact match is possible, but 'data' is
             // still meaningful as a vowel type below
-            const ph_data = phoneme_table.phoneme_tab[data];
+            const ph_data = phoneme_table.tab()[data];
 
             if (ph_data != null and ph_data.?.mnemonic == ph.mnemonic)
                 return true;
@@ -498,7 +498,7 @@ pub fn interpretPhoneme(tr: ?*translator.Translator, opts: InterpretOptions, lis
                     // the next phoneme may not be in the current phoneme table (e.g.
                     // a phoneme from another table after a mid-clause phoneme-table
                     // switch); it cannot be shown to be a vowel, so don't append
-                    const ph_next = phoneme_table.phoneme_tab[at(list, ix + 1).phcode];
+                    const ph_next = phoneme_table.tab()[at(list, ix + 1).phcode];
 
                     if (ph_next != null and ph_next.?.type == .vowel)
                         phdata.pd_param[i_append_phoneme] = data;
@@ -672,7 +672,7 @@ pub fn interpretPhoneme2WithData(phcode: u8, ph: ?*const PhonemeDef, phdata: *Ph
 
     for (&plist) |*e| {
         e.phcode = types.phon_pause;
-        e.ph = phoneme_table.phoneme_tab[types.phon_pause];
+        e.ph = phoneme_table.tab()[types.phon_pause];
     }
 
     plist[1].phcode = phcode;
@@ -686,5 +686,5 @@ pub fn interpretPhoneme2WithData(phcode: u8, ph: ?*const PhonemeDef, phdata: *Ph
 pub fn tonePhoneme(plist: *const Phoneme) ?*const PhonemeDef {
     if (plist.tone_ph_data != null)
         return plist.tone_ph_data;
-    return phoneme_table.phoneme_tab[plist.tone_ph];
+    return phoneme_table.tab()[plist.tone_ph];
 }

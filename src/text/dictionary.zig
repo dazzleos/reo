@@ -1,6 +1,6 @@
 //! The pronunciation dictionary: word lookup, spelling rules, phoneme
 //! strings and word stress.  Positions in the compiled dictionary are
-//! offsets into the embedded `en_dict` bytes (`Translator.data`).
+//! offsets into the dictionary bytes (`Translator.data`).
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -57,16 +57,16 @@ const remove_accent = [max_remove_accent - 0xc0]u8{
 
 pub fn phtab(code: usize) ?*const PhonemeDef {
     if (code >= phoneme_table.max_phoneme_tab) return null;
-    return phoneme_table.phoneme_tab[code];
+    return phoneme_table.tab()[code];
 }
 
 /// phoneme table entry which must exist
 fn pt(code: usize) *const PhonemeDef {
-    return phoneme_table.phoneme_tab[code].?;
+    return phoneme_table.tab()[code].?;
 }
 
 fn nPhonemeTab() usize {
-    return phoneme_table.n_phoneme_tab;
+    return phoneme_table.count();
 }
 
 // ---------------------------------------------------------------------------
@@ -92,7 +92,7 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
     if (p < end and data[p] != types.rule_group_end) {
         while (p < end and data[p] != 0) {
             if (data[p] != types.rule_group_start) {
-                std.debug.print("Bad rules data in 'en_dict' at 0x{x}\n", .{p - rules_off});
+                std.debug.print("Bad rules data in the dictionary at 0x{x}\n", .{p - rules_off});
                 return false;
             }
             p += 1;
@@ -156,7 +156,7 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
     return true;
 }
 
-/// Load the compiled dictionary (embedded `en_dict`) into the translator.
+/// Load a compiled dictionary (such as en_dict) into the translator.
 pub fn loadDictionary(tr: *Translator, name: []const u8, data: []const u8) error{BadDictionary}!void {
     @memset(&tr.dictionary_name, 0);
     @memcpy(tr.dictionary_name[0..name.len], name);
