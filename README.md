@@ -1,122 +1,59 @@
-# speak
+# Reo
 
-A Zig port of [eSpeak NG](https://github.com/espeak-ng/espeak-ng), for Dazzle.
-GPL-3.0-or-later (see LICENSE), like the original: this is a derivative
-work of eSpeak NG, Copyright (C) 2005 to 2015 Jonathan Duddington and
-Copyright (C) 2013-2017, 2020 Reece H. Dunn.
+Reo is a speech synthesiser: it turns text into speech. It is the voice of
+[Dazzle](https://github.com/dazzleos/dazzle)'s screen reader, and is small
+and fast enough for a Raspberry Pi Zero.
 
-Goal: the same sound as eSpeak NG (American English "en-us", Spanish "es",
-French "fr", German "de", Portuguese "pt-br" and "pt", Arabic "ar",
-Japanese "ja" and Mandarin Chinese "cmn"), bit for bit, with simpler code
-and nothing we don't need. `test/golden.c` records what the C library says
-for `test/corpus.txt` (`gold/NNN.pcm`, `gold/NNN.ph`); the Zig port is
-tested against that. Reference build: eSpeak NG at `ee9fa7c`
-(`~/git/dazzleos/espeak-ng-src/build`).
+Reo is derived from [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and
+designed to be compatible with it: it uses eSpeak NG's dictionaries and
+voice data, and says exactly what eSpeak NG says.
 
-## Use
+## Languages
+
+| Language | Name |
+|---|---|
+| English (American) | `en_us` |
+| Spanish | `es` |
+| French | `fr` |
+| German | `de` |
+| Portuguese (Brazil) | `pt_br` |
+| Portuguese (Portugal) | `pt_pt` |
+| Arabic | `ar` |
+| Japanese (kana) | `ja` |
+| Chinese (Mandarin) | `cmn` |
+
+English is built in. The other languages need their dictionary from eSpeak
+NG (`es_dict`, `fr_dict` and so on, in `data/`).
+
+## Using Reo
+
+Build it with [Zig](https://ziglang.org), then speak some text into a WAV
+file:
+
+    zig build
+    zig-out/bin/speak "Hello world." hello.wav
+    zig-out/bin/speak --language es --dictionary data/es_dict "Hola, mundo." hola.wav
+
+In a Zig program, use the `speak` module that `build.zig` provides:
 
 ```zig
 const speak = @import("speak");
 
-const speaker = try speak.Speaker.create(gpa, .{}); // English
+const speaker = try speak.Speaker.create(gpa, .{});
 defer speaker.destroy(gpa);
 
-// another language, with its compiled eSpeak NG dictionary (es_dict), which
-// must stay valid while the speaker is used
-const spanish = try speak.Speaker.create(gpa, .{ .language = .es, .dictionary = es_dict });
-defer spanish.destroy(gpa);
-
-// all at once: 16 bit mono samples at speak.sample_rate (22050 Hz)
+// 16 bit mono samples at speak.sample_rate (22050 Hz)
 const samples = try speaker.say(gpa, "Hello world.");
 defer gpa.free(samples);
-
-// streamed, a sound card buffer at a time
-var speech = speaker.speech("Hello world.");
-var buf: [1024]i16 = undefined;
-while (true) {
-    const n = speech.read(&buf);
-    if (n == 0) break;
-    play(buf[0..n]);
-}
-
-// step by step: text -> phonemes -> waveform
-var phonemizer = speaker.phonemizer("Hello world.");
-while (phonemizer.next()) |clause| {
-    var text: [512]u8 = undefined;
-    std.debug.print("{s}\n", .{clause.phonemeString(&text)}); // h@l'oU w'3:ld
-    var waveform = speaker.waveform(clause);
-    while (true) {
-        const n = waveform.read(&buf);
-        if (n == 0) break;
-        play(buf[0..n]);
-    }
-}
 ```
 
-Speakers are independent (each about 400 KB), so several, in any languages,
-can speak at once, on different threads. A speaker speaks one text at a time, a clause after
-the one before; like eSpeak NG, it carries a little state from one text to
-the next. From the command line: `speak "text" out.wav`,
-`speak --phonemes "text"`, and for Spanish
-`speak --language es --dictionary es_dict "texto" out.wav`.
+Speech can also be streamed a buffer at a time, or made step by step (text
+to phonemes, phonemes to sound); see `src/speak.zig`.
 
-English's dictionary is built in; other languages' are loaded at run time
-(`data/es_dict` and `data/fr_dict` are used by the tests). Like eSpeak NG,
-a speaker of another language reads the words and letters its dictionary
-leaves to English (brand names, many symbols) in English. The phoneme tables and
-intonations, shared by all languages, are built in.
+## Licence
 
-## Layout
+GPL-3.0-or-later (see LICENSE), like eSpeak NG, as Reo is derived from it:
+Copyright (C) 2005 to 2015 Jonathan Duddington and Copyright (C) 2013-2017,
+2020 Reece H. Dunn.
 
-- `src/speak.zig`: the API.
-- `src/text/`: text to phonemes. `reader` splits text into clauses,
-  `clause` and `word` translate them with `dictionary` (en_dict's words and
-  spelling rules) and `numbers`; `characters` classifies characters;
-  `translator` holds the language's settings and state, and `languages`
-  sets them up for each language.
-- `src/phonemes/`: a clause's phoneme list: `table` (the phoneme
-  definitions), `list` (building the list), `program` (phoneme programs),
-  `intonation` (pitch) and `lengths`.
-- `src/synth/`: phonemes to samples: `commands` turns the phoneme list into
-  commands for `generator`, the formant synthesiser, with the `voice`.
-- `tools/`: the `speak` command line, and tools for checking against eSpeak
-  NG: `phonemes`, `phl`, `speak-bench`.
-
-## Status
-
-`speak "text" out.wav` (en-us) is **byte-identical** to eSpeak NG on all
-109 sentences of `test/corpus.txt` (`zig build test`), on the 50 lines of
-`test/corpus_wide.txt` (numbers, symbols, accented and IPA letters, emoji,
-Greek/Cyrillic/CJK, braille) and on LICENSE's prose. The other languages
-are byte-identical on their corpora (`VOICE=es test/check_wide.sh
-test/corpus_es.txt`): Spanish ("es"), French ("fr"),
-German ("de"), both Portuguese voices ("pt-br" for Brazil, "pt" for
-Portugal), Arabic ("ar"), Japanese ("ja") and Mandarin Chinese ("cmn"),
-each on `test/corpus_<language>*.txt`. Like eSpeak NG, Japanese reads kana
-and names kanji in English.
-`test/check_all.sh` runs every check.
-
-`[VOICE=es] test/check_wide.sh [corpus]` compares phonemes and samples with the C
-reference (`ref-c/`, see `test/run_ref.sh`) on any corpus. eSpeak NG keeps
-state from one text to the next, so a line is only comparable after
-matching lines. `speak --phl "text"` dumps the phoneme lists for diffing
-with the reference's `.phl` dumps; `zig build tools` builds `phonemes`
-(text to phonemes alone) and `phl` (the synthesiser alone, from `.phl`
-dumps).
-
-Character classes come from glibc's C.UTF-8 locale, as eSpeak NG uses
-(`src/text/unicode_tables.zig`, generated by `test/gen_unicode_tables.c`).
-
-English, Spanish, French, German, Portuguese, Arabic, Japanese and
-Mandarin are ported. Adding a language means porting
-its settings (`src/text/languages.zig`) and any of its code paths not yet
-ported, then comparing with the C reference. Words and letters that eSpeak
-NG reads by switching to a language other than English (Greek and Russian
-letters in French text, Polish letters in German text, Chinese characters
-in Arabic text; Arabic, Hebrew, Korean, Armenian and Indic words in
-English text, see `test/corpus_foreign.txt`) need that language's
-dictionary, which a speaker doesn't have: their letters are named instead.
-
-Release-small binary 1.2 MB (including 830 KB of eSpeak data). On a Pi Zero
-class ARMv6 (`speak-bench`): 45 times faster than real time, the first
-samples of a sentence after 3 ms.
+To work on Reo, see [DEVELOPING.md](DEVELOPING.md).

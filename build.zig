@@ -1,3 +1,5 @@
+//! Reo, a speech synthesiser derived from eSpeak NG.
+//!
 //! zig build                  the speak command line (zig-out/bin/speak)
 //! zig build test             the tests (against eSpeak NG's output in gold/)
 //! zig build tools            phonemes, phl and speak-bench, for checking

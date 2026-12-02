@@ -1,3 +1,5 @@
+//! The Reo speech synthesiser from the command line.
+//!
 //! speak "text" out.wav                  16 bit mono WAV
 //! speak --raw "text" out.pcm            headerless samples
 //! speak --phonemes "text"               the phonemes of each clause

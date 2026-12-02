@@ -1,6 +1,6 @@
-//! Text to speech: eSpeak NG's voices for American English ("en-us"),
-//! Spanish ("es"), French ("fr"), German ("de"), Portuguese ("pt-br",
-//! "pt"), Arabic ("ar"), Japanese ("ja") and Mandarin Chinese ("cmn").
+//! Reo, a speech synthesiser derived from eSpeak NG, which says what eSpeak
+//! NG says: American English, Spanish, French, German, Portuguese (Brazil
+//! and Portugal), Arabic, Japanese and Mandarin Chinese.
 //!
 //! Output is 16 bit mono samples at `sample_rate`.  A `Speaker` holds the
 //! whole engine for one language; speakers are independent of each other.
