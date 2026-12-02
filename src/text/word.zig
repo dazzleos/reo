@@ -314,7 +314,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
                 return .{};
             }
 
-            found = numbers.translateNumber(tr, word1, &phonemes, &dictionary_flags, wtab, wtab_remaining, 0);
+            found = numbers.translateNumber(tr, word1, &phonemes, &dictionary_flags, wtab, wtab_remaining, false);
         }
 
         if (!found and !(wflags.first_upper and !wflags.all_upper)) {
