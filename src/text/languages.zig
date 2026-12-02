@@ -20,6 +20,10 @@ pub const Language = enum {
     fr,
     /// German, eSpeak NG's "de" voice
     de,
+    /// Portuguese (Brazil), eSpeak NG's "pt-br" voice
+    pt_br,
+    /// Portuguese (Portugal), eSpeak NG's "pt" voice
+    pt_pt,
 
     /// The name of the language's phoneme table.
     pub fn phonemeTable(l: Language) []const u8 {
@@ -28,6 +32,8 @@ pub const Language = enum {
             .es => "es",
             .fr => "fr",
             .de => "de",
+            .pt_br => "pt",
+            .pt_pt => "pt-pt",
         };
     }
 
@@ -39,6 +45,7 @@ pub const Language = enum {
             .es => "es",
             .fr => "fr",
             .de => "de",
+            .pt_br, .pt_pt => "pt",
         };
     }
 };
@@ -90,6 +97,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
         .es => spanish(tr),
         .fr => french(tr),
         .de => german(tr),
+        .pt_br, .pt_pt => portuguese(tr),
     }
     tr.translator_name = types.langCode(name[0], name[1]);
     processLanguageOptions(&tr.langopts);
@@ -113,10 +121,24 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             try setTunes(tr, &.{ "s3", "c3", "q3", "e3" });
         },
         .de => try setTunes(tr, &.{ "s4", "c1", "q4", "e1" }),
+        .pt_br => {
+            tr.dict_condition = 1 << 2; // dictrules 2
+            tr.stress_lengths = .{ 200, 115, 230, 230, 0, 0, 250, 270 }; // stressLength
+        },
+        .pt_pt => {
+            tr.dict_condition = 1 << 1; // dictrules 1
+            setIntonation(tr, 2);
+        },
     }
 
     dictionary.loadDictionary(tr, name, dictionary_data) catch return error.BadDictionary;
     tr.shared.option_wordgap = 0;
+}
+
+/// The intonation option (its low byte is the intonation group).
+fn setIntonation(tr: *Translator, option: i32) void {
+    tr.shared.option_tone_flags = option;
+    if ((option & 0xff) != 0) tr.langopts.intonation_group = option & 0xff;
 }
 
 /// The intonation tunes for statements, commas, questions and
@@ -154,6 +176,11 @@ const transpose_map_latin = [_]u8{
 fn setLetterBits(tr: *Translator, group: u3, string: []const u8) void {
     const bits: u8 = @as(u8, 1) << group;
     for (string) |c| tr.letter_bits[c] |= bits;
+}
+
+/// Clear letter groups `groups` (a bit for each).
+fn resetLetterBits(tr: *Translator, groups: u8) void {
+    for (&tr.letter_bits) |*b| b.* &= ~groups;
 }
 
 /// Make `c` a vowel in letter groups A and the vowels (keeping group Y).
@@ -310,4 +337,22 @@ fn german(tr: *Translator) void {
         types.num_ordinal_dot | types.num_roman;
     setLetterVowel(tr, 'y');
     tr.langopts.param[types.lopt_unpronouncable] = 2; // use de_rules for unpronouncable rules
+}
+
+fn portuguese(tr: *Translator) void {
+    tr.stress_lengths = .{ 170, 115, 210, 240, 0, 0, 260, 280 };
+    tr.stress_amps = .{ 16, 11, 19, 21, 20, 22, 22, 21 }; // 'diminished' is used to mark a quieter, final unstressed syllable
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+
+    tr.langopts.stress_rule = .last; // stress on final syllable
+    tr.langopts.stress_flags = types.s_final_dim_only | types.s_final_no_2 | types.s_initial_2 | types.s_priority_stress;
+    tr.langopts.numbers = types.num_decimal_comma | types.num_dfraction_2 | types.num_hundred_and |
+        types.num_and_units | types.num_roman_capitals;
+    tr.langopts.numbers2 = types.num2_multiple_ordinal | types.num2_no_teen_ordinals | types.num2_ordinal_no_and;
+    tr.langopts.max_roman = 5000;
+    setLetterVowel(tr, 'y');
+    resetLetterBits(tr, 0x2);
+    setLetterBits(tr, 1, "bcdfgjkmnpqstvxz"); // B  hard consonants, excluding h,l,r,w,y
+    tr.langopts.param[types.lopt_alt] = 2; // applySpecialAttribute2() for words with $alt or $alt2
+    tr.langopts.accents = 2; // 'capital' after letter name
 }

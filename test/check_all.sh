@@ -19,4 +19,8 @@ VOICE=fr test/check_wide.sh test/corpus_fr_wide.txt 3
 VOICE=fr test/check_wide.sh test/corpus_fr_symbols.txt 3
 VOICE=de test/check_wide.sh test/corpus_de.txt 3
 VOICE=de test/check_wide.sh test/corpus_de_wide.txt 3
+VOICE=pt-br test/check_wide.sh test/corpus_pt.txt 3
+VOICE=pt-br test/check_wide.sh test/corpus_pt_wide.txt 3
+VOICE=pt test/check_wide.sh test/corpus_pt.txt 3
+VOICE=pt test/check_wide.sh test/corpus_pt_wide.txt 3
 echo "all checks passed"

@@ -1,5 +1,6 @@
-//! Text to speech: eSpeak NG's voices for American English ("en-us"), and
-//! Spanish, French and German ("es", "fr", "de").
+//! Text to speech: eSpeak NG's voices for American English ("en-us"),
+//! Spanish ("es"), French ("fr"), German ("de") and Portuguese ("pt-br",
+//! "pt").
 //!
 //! Output is 16 bit mono samples at `sample_rate`.  A `Speaker` holds the
 //! whole engine for one language; speakers are independent of each other.

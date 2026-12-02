@@ -11,7 +11,12 @@ O=zig-out/wide
 VOICE=${VOICE:-en-us}
 LANG_ARGS=()
 if [ "$VOICE" != en-us ]; then
-    LANG_ARGS=(--language "$VOICE" --dictionary "$B/espeak-ng-data/${VOICE}_dict")
+    # the voice's name in the port, and its dictionary
+    case "$VOICE" in
+        pt) LANGUAGE=pt_pt ;;
+        *) LANGUAGE=${VOICE//-/_} ;;
+    esac
+    LANG_ARGS=(--language "$LANGUAGE" --dictionary "$B/espeak-ng-data/${VOICE%%-*}_dict")
 fi
 rm -rf $O; mkdir -p $O/ref $O/zig
 if [ ! -x ref-c/out/golden ] || [ test/golden.c -nt ref-c/out/golden ]; then
