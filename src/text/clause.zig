@@ -1,10 +1,10 @@
 //! Clause translation: text clause -> words -> first-stage phoneme list
-//! (`ph_list2`) -> `MakePhonemeList`.  English ("en-us") only.
+//! (`ph_list2`) -> the phoneme list.  English ("en-us") only.
 //!
 //! Not ported (unreachable for plain English text input):
-//!  * SSML / embedded commands (`EmbeddedCommand`, `Word_EmbeddedCmd`), say-as
-//!  * emoji handling, alphabet based word splitting (AlphabetFromChar is null
-//!    for English text), ideograph splitting
+//!  * SSML / embedded commands, say-as
+//!  * emoji handling, alphabet based word splitting (English text has no
+//!    alphabet of its own), ideograph splitting
 //!  * language switching: translator2/translator3 do not exist, so a word whose
 //!    phonemes start with phon_switch is simply re-spelled letter by letter
 //!  * language specific character rules of other languages (af, nl, ga)
@@ -38,7 +38,7 @@ fn inWList(list: []const u21, c: u21) bool {
 }
 
 // ---------------------------------------------------------------------------
-// globals (translate.c)
+// state
 
 /// This module's state, in the translator (`tr.clause`).
 pub const State = struct {
@@ -338,7 +338,7 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
 
         if (tr.word_phonemes.first() == types.phon_switch) {
             // This word uses a different language, which is not ported yet
-            // (C translates it with translator2): name its letters instead.
+            // (eSpeak NG switches translator): name its letters instead.
             @memcpy(word.rest()[0..word_copy_len], word_copy[0..word_copy_len]);
             translate_word.spellForeignWord(tr, word, &tr.word_phonemes);
         }
@@ -715,11 +715,11 @@ fn calcWordLength(tr: *Translator, source_index: usize, charix_top: usize, words
 }
 
 // ---------------------------------------------------------------------------
-// TranslateClause
+// clauses
 
 /// Translate the next clause of the text set with reader.setText().  The
-/// result is in tr.phoneme_list / tr.n_phoneme_list.  Same as TranslateClause
-/// except we also get the clause terminator used (full stop, comma, etc.).
+/// result is in tr.phoneme_list / tr.n_phoneme_list; the clause terminator
+/// (full stop, comma, etc.) is returned in `terminator_out`.
 pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminator_out: ?*types.Terminator) void {
     var ix: usize = 0;
     var c: u21 = 0;
@@ -982,7 +982,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                             _ = chars.utf8In2(&wc_ri, tr.clause.sbuf[j - 1 ..].ptr, true);
                             if (!isRegionalIndicator(wc_ri)) break;
                             n_ri += 1;
-                            j -|= 4; // a regional indicator is 4 bytes in UTF-8 (stops at 0, as C's goes negative)
+                            j -|= 4; // a regional indicator is 4 bytes in UTF-8 (stopping at 0)
                         }
                         emoji_break = (n_ri & 1) == 0;
                     } else {
@@ -1035,7 +1035,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     } else {
                         if (chars.iswlower(prev_in)) {
                             // lower case followed by upper case, possibly CamelCase
-                            // (UpperCaseInWord() is always false for English)
+                            // (never a word break in English)
                             if (prev_out != ' ') { // start a new word
                                 c = ' ';
                                 space_inserted = true;
@@ -1411,7 +1411,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     if (terminator.sentence) tr.clause.new_sentence = true; // next clause is a new sentence
 }
 
-/// Reset the text reader and clause counters before translating a new text (InitText).
+/// Reset the text reader and clause counters before translating a new text.
 pub fn initText(tr: *Translator) void {
     tr.clause.count_sentences = 0;
     tr.clause.count_words = 0;
@@ -1455,7 +1455,7 @@ fn setLetterBits(tr: *Translator, group: u3, string: []const u8) void {
 const empty_wstring = [_]u21{};
 const punct_in_word = [_]u21{'\''};
 
-/// NewTranslator() followed by the 'en' case of SelectTranslator()
+/// Set up the English translator.
 fn newEnglishTranslator(tr: *Translator) void {
     tr.* = .{};
     tr.dictionary_name = @splat(0);
@@ -1540,7 +1540,7 @@ fn newEnglishTranslator(tr: *Translator) void {
     tr.dictionary_name[0] = 'e';
     tr.dictionary_name[1] = 'n';
     tr.translator_name = types.langCode('e', 'n');
-    // ProcessLanguageOptions(): num_decimal_comma and num_thous_space are not set for English
+    // (the decimal comma and space thousands separator options are not set for English)
 }
 
 const en_dict_bytes: []const u8 = @embedFile("en_dict");

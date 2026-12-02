@@ -685,7 +685,7 @@ pub const phlist_start_of_clause = 8;
 
 pub const max_phoneme_list = 1000;
 
-/// One entry of the clause's phoneme list (PHONEME_LIST in synthesize.h).
+/// One entry of the clause's phoneme list.
 /// `ph` is the phoneme code's table entry; `tone_ph_data` is resolved by the
 /// front end while the word's phoneme table is active.
 pub const Phoneme = struct {

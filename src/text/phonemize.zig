@@ -1,17 +1,16 @@
 //! Front-end API: text -> clauses of phonemes (the input of the synthesizer).
 //!
-//! Typical use (see front_main.zig):
-//!     if (!clause.init()) return error.InitFailed;
-//!     textphon.begin(text);                    // text: []const u8, UTF-8
-//!     while (!textphon.eof()) {
-//!         const c = textphon.nextClause();     // SpeakNextClause() up to CalcLengths
+//! Typical use (Speaker.phonemizer does this):
+//!     begin(tr, text);                    // text: []const u8, UTF-8
+//!     while (!eof(tr)) {
+//!         const c = nextClause(tr);
 //!         // c.list is phoneme_list[0..n_phoneme_list] (entry 0 is the "previous"
 //!         // entry; real phonemes are 1..n-1; entries n.. up to n+2 are readable
-//!         // through `state.phoneme_list`), with pitch/stress calculated.
-//!         // The back end then runs CalcLengths() and Generate().
+//!         // through `tr.phoneme_list`), with pitch and stress calculated.
+//!         // The synthesiser then calculates the lengths and generates samples.
 //!     }
 //!
-//! `phonemize()` implements espeak_TextToPhonemes() (phoneme_mode 0).
+//! `phonemize()` gives the phonemes of a text as mnemonics.
 const std = @import("std");
 const types = @import("types.zig");
 const translator = @import("translator.zig");
@@ -42,7 +41,7 @@ pub fn eof(tr: *Translator) bool {
     return reader.eof(tr);
 }
 
-/// Translate the next clause and calculate its pitches (TranslateClause + CalcPitches).
+/// Translate the next clause and calculate its pitches.
 pub fn nextClause(tr: *Translator) Clause {
     var tone: i32 = 0;
     var terminator: types.Terminator = .{};
@@ -67,7 +66,7 @@ pub fn phonemize(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out:
 }
 
 /// Dump the clauses of `text` in the format of test/phlist/NNN.phl (only the
-/// "clause", "nph" and "ph" lines), after CalcPitches.
+/// "clause", "nph" and "ph" lines), after the pitches are calculated.
 pub fn dumpPhl(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out: *std.ArrayList(u8)) !void {
     begin(tr, text);
     var k: usize = 0;

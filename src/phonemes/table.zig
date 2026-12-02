@@ -122,7 +122,7 @@ fn unlock() void {
     mutex.unlock();
 }
 
-/// The current phoneme table (phoneme_tab[] in C): indexed by phoneme code.
+/// The current phoneme table, indexed by phoneme code.
 pub var phoneme_tab: [max_phoneme_tab]?*const PhonemeDef = @splat(null);
 pub var n_phoneme_tab: usize = 0;
 var current_phoneme_table: i32 = -1;
@@ -184,7 +184,7 @@ fn initLocked() void {
     }
 }
 
-/// Word `ix` of phonindex (phoneme_index[] in C).
+/// Word `ix` of phonindex.
 pub fn phonindex(ix: usize) u16 {
     return std.mem.readInt(u16, phonindex_bytes[ix * 2 ..][0..2], .little);
 }

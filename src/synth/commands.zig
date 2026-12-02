@@ -48,13 +48,13 @@ pub const State = struct {
 };
 
 /// Start the synthesiser with the voice in `synth.voice` and the phoneme
-/// table named `phonemes` (espeak_Initialize() + espeak_SetVoiceByName()).
+/// table named `phonemes`.
 pub fn init(synth: *Synth, phonemes: []const u8) error{NoPhonemeTable}!void {
     phoneme_table.init();
     _ = phoneme_table.selectPhonemeTableName(phonemes) orelse return error.NoPhonemeTable;
     generator.wavegenInit(synth, 22050, 0);
     synthesizeInit(synth);
-    // the voice change queued by SetVoiceByName(), consumed by the first fill
+    // the voice change, applied by the first fill
     synth.generator.wcmdq[0] = .voice;
     synth.generator.wcmdq_head = 0;
     synth.generator.wcmdq_tail = 1;
@@ -708,7 +708,7 @@ fn startSyllable(synth: *Synth) void {
     if (synth.commands.syllable_end == synth.commands.syllable_start) synth.commands.syllable_end = synth.generator.wcmdq_tail;
 }
 
-// ---- LookupSpect (synthdata.c) ----
+// ---- spectrum sequences ----
 
 /// The frames of the phoneme's spectrum sequence (in frames_buf).
 fn lookupSpect(synth: *Synth, this_ph: *const PhonemeDef, which: i32, fmt_params: *SoundParams, plist: *const Phoneme) []FrameRef {
@@ -983,7 +983,7 @@ pub fn doMarker(synth: *Synth, typ: i32, char_posn: i32, length: i32, value: i32
 
 /// There were embedded commands in the text at this point.  Only markers
 /// (M, U) are supported by this port; the others need the embedded-command
-/// plumbing of the front end (SetSpeed etc.).
+/// handling (speed changes etc.).
 pub fn doEmbedded(synth: *Synth, embix: *usize, sourceix: i32) void {
     while (true) {
         const word = synth.embedded_list[embix.*];

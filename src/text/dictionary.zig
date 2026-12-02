@@ -312,7 +312,6 @@ fn decodePut(out: []u8, pos: *usize, c: u8) void {
 }
 
 /// Write the mnemonic of a phoneme (non-IPA) to `out` at `*pos`.
-/// (WritePhMnemonic with use_ipa = 0.)
 pub fn writePhMnemonic(out: []u8, pos: *usize, ph: *const PhonemeDef, plist: ?*const types.Phoneme) void {
     if (ph.code == types.phon_end_word) return; // ignore
     if (ph.code == types.phon_switch) {
@@ -1007,7 +1006,7 @@ pub fn setWordStress(tr: *Translator, output: *types.Phonemes, dictionary_flags:
     }
 
     p = 0;
-    // Note: v progression has to strictly follow the vowel_stress production in GetVowelStress
+    // Note: v progression has to strictly follow the vowel_stress production in getVowelStress
     while (phonetic.get(p) != 0 and o < max_o) {
         const phcode = phonetic.get(p);
         p += 1;
@@ -2219,7 +2218,7 @@ pub fn lookupDictList(tr: *Translator, wordptr: *Cursor, ph_out: *types.Phonemes
 
         // try modifications to find a recognised word
         if (end_flags.e_added and word[length - 1] == 'e') {
-            // try removing an 'e' which has been added by RemoveEnding
+            // try removing an 'e' which has been added by removeEnding
             found = lookupDict2(tr, word[0 .. length - 1], word1, ph_out, flags, end_flags, wtab, wtab_remaining);
         } else if (end_flags.doubled and word[length - 1] == word[length - 2]) {
             // try removing a double letter
@@ -2274,9 +2273,8 @@ pub fn lookup(tr: *Translator, key: []const u8, ph_out: *types.Phonemes) ?types.
     if (flags.attrs.textmode) {
         const say_as = tr.option_sayas;
         tr.option_sayas = 0; // don't speak replacement word as letter names
-        // NOTE: TranslateRoman checks text[-2] and IsLetterGroup looks
-        // for a heading \0, so pad the start of text to prevent
-        // it reading data on the stack.
+        // translateRoman looks two bytes before the text and the letter
+        // groups look for a 0 before it, so pad the start of the text
         var text: [80]u8 = @splat(0);
         text[1] = ' ';
         text[2] = ' ';

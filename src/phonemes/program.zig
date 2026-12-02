@@ -1,9 +1,8 @@
 //! Interpreter for phoneme programs (the compiled phoneme definitions).
 //! Only the front-end relevant parts are ported (no formant/sound lookups).
 //!
-//! A phoneme list pointer `plist` of the C code is represented as
-//! `list: []Phoneme` plus an index `ix`; `plist_start` is always
-//! `list[0]`, so the list can be indexed forwards and backwards.
+//! A position in a phoneme list is `list: []Phoneme` plus an index `ix`,
+//! so the list can be read forwards and backwards from it.
 
 const std = @import("std");
 const types = @import("../text/types.zig");
@@ -513,7 +512,7 @@ pub fn interpretPhoneme(tr: ?*translator.Translator, control: u32, list: []Phone
                 } else if (instn2 < max_phoneme_data_param) {
                     phdata.pd_param[instn2] = data;
                     if (instn2 == i_change_phoneme and (control & 0x100) != 0) {
-                        // found ChangePhoneme() in Phoneme mode, exit
+                        // found changePhoneme() in phoneme mode, exit
                         end_flag = 1;
                     }
                 }

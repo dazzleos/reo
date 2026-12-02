@@ -673,8 +673,7 @@ pub fn setSpellingStress(tr: *Translator, phonemes: *types.Phonemes, control: i3
 /// This module's state, in the translator (`tr.numbers`).
 pub const State = struct {
     n_digit_lookup: i32 = 0,
-    /// pronunciation of the last 1 or 2 digits found by lookupDictList (the C
-    /// code points `digit_lookup` at a stack buffer in TranslateNumber_1)
+    /// pronunciation of the last 1 or 2 digits found by lookupDictList
     digit_lookup_buf: types.Phonemes = .{},
     speak_missing_thousands: i32 = 0,
     number_control: i32 = 0,

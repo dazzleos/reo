@@ -1,8 +1,8 @@
-//! Phoneme lengths and speech speed: SetSpeed(), CalcLengths(), SetLengthMods().
+//! Phoneme lengths and speech speed.
 //!
-//! CalcLengths() works on the front end's phoneme list (translate_state) and
-//! sets length/amp/prepause/pitch of the entries; the back end then copies the
-//! list.  The SetSpeed() state lives in synth_types (`speed`, `embedded_value`).
+//! calcLengths() sets the length, amplitude, pause and pitch of the entries of
+//! a clause's phoneme list, ready for the synthesiser.  The speed lives in the
+//! synthesiser's state (`speed`, `embedded_value`).
 const std = @import("std");
 const types = @import("../text/types.zig");
 const translator = @import("../text/translator.zig");
@@ -114,12 +114,12 @@ const wav_factor_350 = [_]u8{
 pub const State = struct {
     len_speeds: [3]i32 = .{ 130, 121, 118 },
     more_syllables: i32 = 0,
-    /// tr->langopts.length_mods / length_mods0 (SetLengthMods(tr, 201) for en).
+    /// how the next phoneme changes a phoneme's length (English's table)
     length_mods: *const [100]u8 = &length_mods_en,
     length_mods0: *const [100]u8 = &length_mods_en,
 };
 
-/// SetSpeed(control): control & 1 sets len_speeds, control & 2 the speed
+/// Set the speed: control & 1 sets len_speeds, control & 2 the speed
 /// factors used by synthesis.
 pub fn setSpeed(synth: *Synth, tr: *Translator, control: i32) void {
     const speed = &synth.speed;
@@ -157,7 +157,7 @@ fn setSpeedMultiplier(x: *i32, wpm: *i32) void {
 
 fn setSpeedFactors(synth: *Synth, tr: *Translator, x: i32) void {
     // set speed factors for different syllable positions within a word
-    // these are used in CalcLengths()
+    // these are used in calcLengths()
     const voice = &synth.voice;
     tr.lengths.len_speeds[0] = @divTrunc(x * @as(i32, voice.speedf1), 256);
     tr.lengths.len_speeds[1] = @divTrunc(x * @as(i32, voice.speedf2), 256);
@@ -217,8 +217,8 @@ fn setSpeedMods(synth: *Synth, voiceSpeedF1: i32, wpm: i32, x: i32) void {
     }
 }
 
-/// Initial state after espeak_Initialize() (SetParameter(espeakRATE, 175)
-/// etc.).  The voice (synth.voice) must already be loaded.
+/// The initial speed (175 words a minute).  The voice (synth.voice) must
+/// already be loaded.
 pub fn initSpeed(synth: *Synth, tr: *Translator) void {
     synth.embedded_value[synth_types.embed_p] = 50;
     synth.embedded_value[synth_types.embed_s] = 175;
@@ -257,8 +257,8 @@ fn phflags(p: *const types.Phoneme) types.PhonemeFlags {
     return p.ph.?.phflags;
 }
 
-/// CalcLengths(): `list` is the front end's phoneme list, `n` the number of
-/// phonemes (entries n.. n+3 must be readable).
+/// Calculate the phoneme lengths: `list` is a clause's phoneme list, `n` the
+/// number of phonemes (entries n.. n+3 must be readable).
 pub fn calcLengths(synth: *Synth, tr: *translator.Translator, list: []types.Phoneme, n: usize) void {
     const lo = &tr.langopts;
     var pre_sonorant = false;

@@ -1,7 +1,7 @@
 //! The formant synthesizer: runs the wavegen command queue and writes PCM.
 //!
-//! All integer arithmetic of the C original is 32-bit `int` with wrap-around;
-//! it is reproduced with the wrapping operators (`+%` `*%` `-%`) and `shl`.
+//! The arithmetic is 32-bit and wraps around, as eSpeak NG's does, with the
+//! wrapping operators (`+%` `*%` `-%`) and `shl`.
 
 const std = @import("std");
 const phoneme_table = @import("../phonemes/table.zig");
@@ -166,7 +166,7 @@ pub const State = struct {
     cycle_count: i32 = 0,
     amplitude2: i32 = 0,
 
-    // statics of PlaySilence() / PlayWave() / WavegenFill2()
+    // progress through silences and waves
     ps_n_samples: i32 = 0,
     pw_n_samples: i32 = 0,
     pw_ix: usize = 0,
@@ -456,7 +456,7 @@ fn wavegen(synth: *Synth, length: i32, modulation: i32, resume_: bool, fr1: *con
             synth.generator.hswitch ^= 1;
             synth.generator.maxh2 = peaksToHarmspect(synth, shl(synth.generator.wdata.pitch, 4), synth.generator.hswitch * max_harmonic, 1);
 
-            // SetBreath(): the en-us voice has no breath formants
+            // (no breath: the en-us voice has no breath formants)
         } else if ((synth.generator.samplecount & 0x07) == 0) {
             var h: i32 = 1;
             while (h < max_lowharm and h <= synth.generator.maxh2 and h <= synth.generator.maxh) : (h += 1)

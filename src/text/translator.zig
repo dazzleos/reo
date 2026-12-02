@@ -85,17 +85,15 @@ pub const Translator = struct {
     end_stressed_vowel: i32 = 0,
     prev_dict_flags: types.DictFlags = .{},
     clause_terminator: types.Terminator = .{},
-    /// the clause text being translated, up to translator->clause_end.
-    /// In C this buffer is a local of TranslateClause, so text in any buffer
-    /// of a deeper call (a $textmode replacement) compares as before its end.
+    /// the clause text being translated, up to clause_end.  Text in any other
+    /// buffer (such as a $textmode replacement) counts as before its end.
     clause_buf: []const u8 = &.{},
     clause_end: usize = 0,
 
-    /// C's `word_end < translator->clause_end`
     /// a word translated into phoneme codes
     word_phonemes: types.Phonemes = .{},
 
-    // options (see translate.c)
+    // options
     option_tone_flags: i32 = 0,
     option_capitals: i32 = 0,
     option_punctuation: i32 = 0,
@@ -106,12 +104,12 @@ pub const Translator = struct {
     dictionary_skipwords: usize = 0,
     pre_pause: i32 = 0,
 
-    // first stage of text->phonemes (ph_list2 in translate.c): uses the synthflags,
+    // first stage of text->phonemes: uses the synthflags,
     // phcode, stresslevel, sourceix, wordstress and tone_ph fields of Phoneme
     n_ph_list2: usize = 0,
     ph_list2: [types.max_phoneme_list]types.Phoneme = @splat(.{}),
 
-    // the phonemes of the current clause (phoneme_list in synthesize.c)
+    // the phonemes of the current clause
     n_phoneme_list: usize = 0,
     phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{}),
 

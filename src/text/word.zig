@@ -1,7 +1,6 @@
 //! Word translation.  This port supports English only: there is no
-//! translator2/translator3 (language switching), alphabetFromChar() is
-//! always null (alphabets only matter for characters >= 0x380) and the
-//! emoji predicates are stubbed out.  The phoneme tracing output is omitted.
+//! switching to another language's translator, and letters are not named by
+//! their alphabet (alphabets only matter for characters >= 0x380).
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -226,7 +225,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
         // retranslating a 1-character word using a different language, say its name
         var c_next: u21 = 0;
         _ = wordx.plus(1).char(&c_next); // the next character
-        // alphabetFromChar() is always null here
+        // (English has no alphabet of its own)
         if (!chars.isAlpha(c_next))
             spell_word = 1;
     }
@@ -897,7 +896,7 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
     var ph_alphabet: types.Phonemes = .{};
 
     const n_bytes = word.char(&letter);
-    // next byte as a (signed) C char
+    // the next byte, signed
     const next_byte: i32 = @as(i8, @bitCast(word.peek(n_bytes)));
 
     if ((letter & 0xfff00) == 0x0e000)
@@ -1027,7 +1026,7 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
 
 /// append plural suffixes depending on preceding letter
 fn addPluralSuffixes(flags: types.WordFlags, tr: *Translator, last_char_in: u21, word_phonemes: *types.Phonemes) void {
-    // the C parameter is a `char`, so the character code is truncated
+    // only the low byte of the character code is used
     const last_char: u8 = @truncate(last_char_in);
     var word_zz = [5]u8{ 0, ' ', 'z', 'z', 0 };
     var word_iz = [5]u8{ 0, ' ', 'i', 'z', 0 };

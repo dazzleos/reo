@@ -1,6 +1,6 @@
 //! Reads plain UTF-8 text and splits it into clauses.
 //!
-//! Differences from the C code (this port is en-us, plain text only):
+//! Not supported (this port is en-us, plain text only):
 //!  * only UTF-8 input (no 8-bit code pages, UCS-2 or wchar_t input);
 //!  * no SSML, `<sub>`/`<audio>`, embedded commands (`\001` ...), sound icons,
 //!    phoneme-input mode, skip_characters/end_character_position, or
@@ -11,8 +11,8 @@
 //!  * a punctuation/symbol name missing from the dictionary is never retried
 //!    in a second (English) translator, as the only translator is English.
 //!
-//! The text decoder, like the C one, reads a terminating NUL after the input
-//! as a final character (here a virtual one, one past the end of the slice).
+//! The text decoder reads a terminating 0 after the input as a final
+//! character (a virtual one, one past the end of the slice).
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -224,7 +224,7 @@ fn terminateBufWithSpaceAndZero(tr: *Translator, buf: []u8, index: usize, unget:
 // ---------------------------------------------------------------------------
 // names of characters and symbols
 
-/// Write "[\002<phoneme mnemonics>]]" to `buf` (DecodeWithPhonemeMode, single translator).
+/// Write "[\002<phoneme mnemonics>]]" to `buf`.
 fn decodeWithPhonemeMode(buf: []u8, phonemes: *types.Phonemes, tr: *Translator, flags: *types.DictFlags) void {
     dictionary.setWordStress(tr, phonemes, &flags.attrs, -1, 0);
     var decoded_buf: [max_decoded_phonemes]u8 = undefined;
@@ -703,7 +703,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
 
         if (c1 == announced_punctuation) {
             // This character has already been announced, so delete it so that it isn't spoken a second time.
-            // Unless it's a hyphen or apostrophe (which is used by TranslateClause() )
+            // Unless it's a hyphen or apostrophe (which clause translation uses)
             if (chars.isBracket(c1)) {
                 c1 = 0xe000 + '('; // Unicode private useage area.  So translateRules() knows the bracket name has been spoken
             } else if (c1 != '-') {

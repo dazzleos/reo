@@ -1,8 +1,8 @@
 //! Pitch (intonation) calculation for a clause: calcPitches() assigns
 //! pitch1/pitch2/env/stresslevel to the vowels of the phoneme list.
 //!
-//! The tone-language branch (CalcPitches_Tone, vi/zh/hak) of the C code is not
-//! ported: this port is English only.
+//! The pitches of tone languages (vi, zh, hak) are not ported: this port is
+//! English only.
 //!
 //! The tunes come from the compiled `intonations` file (an array of 68 byte
 //! TUNE records), embedded as the module "intonations".
@@ -32,7 +32,7 @@ const Syllable = struct {
     pitch2: u8 = 0,
 };
 
-/// One TUNE record (synthesize.h) of the intonations file.
+/// One tune record of the intonations file.
 pub const Tune = struct {
     name: [12]u8,
     flags: [4]u8,
@@ -77,7 +77,7 @@ pub const Tune = struct {
 /// sizeof(TUNE) in the intonations file
 pub const tune_size = 68;
 
-/// Decode tune number `ix` of the intonations file (tunes[ix] in C).
+/// Decode tune number `ix` of the intonations file.
 pub fn getTune(ix: usize) Tune {
     const b = intonations_bytes[ix * tune_size ..][0..tune_size];
     var t: Tune = undefined;
@@ -258,7 +258,7 @@ const env_risefallrise: [128]u8 = .{
     0x50, 0x5a, 0x64, 0x70, 0x7c, 0x83, 0x85, 0x88, 0x8a, 0x8c, 0x8e, 0x8f, 0x91, 0x92, 0x93, 0x93,
 };
 
-/// The built-in pitch envelopes (envelope_data[] in C), indexed by envelope number.
+/// The built-in pitch envelopes, indexed by envelope number.
 pub const envelope_data: [max_envelope_data]*const [128]u8 = .{
     &env_fall,         &env_fall,
     &env_rise,         &env_rise,
@@ -838,7 +838,7 @@ fn calcGroupPitches(tr: *Translator, syllable_tab: []Syllable, control: i32, sta
     return tr.intonation.tone_pitch_env;
 }
 
-/// The phoneme providing the tone for `p` (TonePhoneme() in synthdata.c).
+/// The phoneme providing the tone for `p`.
 /// Calculate the pitch (pitch1, pitch2, env) and final stresslevel of the
 /// vowels of the clause.  `list` is phoneme_list[0..n_phoneme_list].
 /// clause_type: 0=. 1=, 2=? 3=! 4=none
@@ -847,8 +847,8 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
     var n_st: usize = 0;
     var n_primary: i32 = 0;
 
-    // one extra entry (the terminating 0 entry), and one more because the C
-    // code can run one entry past it when unpacking
+    // one extra entry (the terminating 0 entry), and one more because
+    // unpacking can run one entry past it
     var syllable_tab: [types.max_phoneme_list + 2]Syllable = @splat(Syllable{});
 
     var ix: usize = 0;

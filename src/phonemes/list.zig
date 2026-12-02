@@ -12,7 +12,7 @@ const program = @import("program.zig");
 pub const State = struct {
     replace_phonemes: [max_replace_phonemes]ReplacePhoneme = undefined,
     n_replace_phonemes: usize = 0,
-    /// third stage list (ph_list3 in MakePhonemeList)
+    /// third stage list
     ph_list3: [types.max_phoneme_list]Phoneme = @splat(.{}),
 };
 
@@ -154,7 +154,7 @@ fn reInterpretPhoneme(ph: *const PhonemeDef, ph2: *const PhonemeDef, ix: usize, 
     }
 
     // re-interpret the changed phoneme
-    // But it doesn't obey a second ChangePhoneme()
+    // But it doesn't obey a second changePhoneme()
     program.interpretPhoneme(tr, 0x100, &tr.list_builder.ph_list3, ix, phdata, worddata);
 }
 
@@ -371,7 +371,7 @@ pub fn makePhonemeList(tr: *translator.Translator, post_pause: i32, start_senten
             next = phoneme_table.phoneme_tab[tr.list_builder.ph_list3[p3].phcode]; // this phoneme, i.e. after the insert
 
             // re-use the previous entry for the inserted phoneme.
-            // That's OK because we don't look backwards from plist3   *** but CountVowelPosition() and isAfterStress does !!!
+            // That's OK because we don't look backwards from plist3 (but countVowelPosition() and isAfterStress do)
             j -= 1;
             p3 = @intCast(j);
             plist3_inserted = p3;
@@ -481,7 +481,7 @@ pub fn makePhonemeList(tr: *translator.Translator, post_pause: i32, start_senten
             } else unstress_count = 0;
         }
 
-        // next phoneme type (the C code dereferences next unconditionally)
+        // next phoneme type
         const next_type: ?types.PhonemeType = if (next) |n| n.type else null;
 
         if (tr.list_builder.ph_list3[p3 + 1].synthflags.lengthen) {
@@ -493,7 +493,7 @@ pub fn makePhonemeList(tr: *translator.Translator, post_pause: i32, start_senten
             } else false;
             if (j > 0 and is_double) {
                 // lengthen this consonant by doubling it
-                // BUT, can't insert a phoneme at position plist3[0] because it crashes PrevPh()
+                // BUT, can't insert a phoneme at position plist3[0], which has no previous phoneme
                 insert_ph = next.?.code;
                 tr.list_builder.ph_list3[p3 + 1].synthflags.lengthen = !tr.list_builder.ph_list3[p3 + 1].synthflags.lengthen;
             }

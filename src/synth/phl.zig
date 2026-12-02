@@ -1,8 +1,8 @@
 // Back end: phoneme list (.phl, see test/phlist/FORMAT.md)
 // -> wavegen command queue -> 16 bit mono PCM at 22050 Hz.
 //
-// Replicates the driving loop of speech.c Synthesize() / SpeakNextClause()
-// (output buffer of `outbuf_size` bytes, Generate()/WavegenFill() interleaved).
+// Replicates eSpeak NG's synthesis loop (an output buffer of `outbuf_size`
+// bytes, with queueing commands and filling the buffer interleaved).
 
 const std = @import("std");
 pub const types = @import("types.zig");
@@ -194,8 +194,7 @@ pub const Replay = struct {
         self.n_phoneme_list = c.n_ph;
     }
 
-    /// One espeak_Synth() call (speech.c Synthesize()): all clauses of the
-    /// line are synthesised and the PCM appended to `out`.
+    /// Synthesise all clauses of the line, appending the PCM to `out`.
     pub fn synthLine(self: *Replay, gpa: std.mem.Allocator, phl: Phl, out: *std.ArrayList(u8)) !void {
         const synth = &self.synth;
         if (!self.started) {

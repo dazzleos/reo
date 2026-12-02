@@ -140,10 +140,9 @@ pub const espeakEVENT_PLAY = 4;
 pub const espeakEVENT_END = 5;
 pub const espeakEVENT_PHONEME = 7;
 
-/// One spectrum frame (frame_t / frame_t2 in synthesize.h).  The compiled
-/// phondata stores them as 44 byte records (64 byte with Klatt data); they are
-/// decoded on first use (see `romFrame`) so that a frame keeps its identity
-/// (pointer) like the C pointer into phondata.
+/// One spectrum frame.  The compiled phondata stores them as 44 byte records
+/// (64 byte with Klatt data); they are decoded on first use (see `romFrame`),
+/// once, so each frame record has one identity.
 pub const Frame = struct {
     frflags: FrameFlags = .{},
     ffreq: [7]i16 = @splat(0),
@@ -188,7 +187,7 @@ pub const SpeedFactors = struct {
     fast_settings: i32 = 0,
 };
 
-/// voice_t (voice.h): the fields used by the back end and CalcLengths.
+/// A voice: what shapes the synthesised sound (and the phoneme lengths).
 pub const Voice = struct {
     pitch_base: i32 = 0, // pitch adjustment from the voice, <<12
     pitch_range: i32 = 0, // standard = 0x1000
@@ -223,15 +222,15 @@ pub const Voice = struct {
 pub const Synth = struct {
     generator: @import("generator.zig").State = .{},
     commands: @import("commands.zig").State = .{},
-    /// The voice (voice in voice.c).
+    /// The voice.
     voice: Voice = .{},
     samplerate: i32 = 22050,
-    /// translator->langopts.param[] (LOPT_* order)
+    /// the translator's langopts.param (lopt_* order)
     lang_param: [18]i32 = @splat(0),
     speed: SpeedFactors = .{},
     embedded_value: [max_embedded_values]i32 = @splat(0),
     embedded_list: [64]u32 = @splat(0),
-    /// formant_rate[] adjusted for the sample rate (voices.c)
+    /// the formant rates, adjusted for the sample rate
     formant_rate: [9]i32 = .{ 240, 170, 170, 170, 170, 170, 170, 170, 170 },
     frames: FramePool = .{},
 };
@@ -247,8 +246,8 @@ pub const FramePool = struct {
     n_rom: usize = 0,
 };
 
-/// The frame record at byte offset `off` of phondata (same pointer for the
-/// same offset, like the C pointer into phondata).
+/// The frame record at byte offset `off` of phondata (the same frame for the
+/// same offset).
 pub fn romFrame(synth: *Synth, off: usize) *Frame {
     const g = &synth.frames;
     for (0..g.n_rom) |i| {
