@@ -25,4 +25,6 @@ VOICE=pt test/check_wide.sh test/corpus_pt.txt 3
 VOICE=pt test/check_wide.sh test/corpus_pt_wide.txt 3
 VOICE=ar test/check_wide.sh test/corpus_ar.txt 3
 VOICE=ar test/check_wide.sh test/corpus_ar_wide.txt 3
+VOICE=ja test/check_wide.sh test/corpus_ja.txt 3
+VOICE=ja test/check_wide.sh test/corpus_ja_wide.txt 3
 echo "all checks passed"

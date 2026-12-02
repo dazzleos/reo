@@ -27,6 +27,8 @@ pub const Language = enum {
     pt_pt,
     /// Arabic, eSpeak NG's "ar" voice
     ar,
+    /// Japanese (kana), eSpeak NG's "ja" voice
+    ja,
 
     /// The name of the language's phoneme table.
     pub fn phonemeTable(l: Language) []const u8 {
@@ -38,6 +40,7 @@ pub const Language = enum {
             .pt_br => "pt",
             .pt_pt => "pt-pt",
             .ar => "ar",
+            .ja => "ja",
         };
     }
 
@@ -51,6 +54,7 @@ pub const Language = enum {
             .de => "de",
             .pt_br, .pt_pt => "pt",
             .ar => "ar",
+            .ja => "ja",
         };
     }
 };
@@ -104,6 +108,8 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
         .de => german(tr),
         .pt_br, .pt_pt => portuguese(tr),
         .ar => arabic(tr),
+        // languages without settings of their own
+        .ja => tr.langopts.param[types.lopt_unpronouncable] = 1, // disable check for unpronouncable words
     }
     tr.translator_name = types.langCode(name[0], name[1]);
     processLanguageOptions(&tr.langopts);
@@ -136,6 +142,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             setIntonation(tr, 2);
         },
         .ar => tr.langopts.stress_rule = .antepenultimate, // stressRule 4
+        .ja => setIntonation(tr, 4),
     }
 
     dictionary.loadDictionary(tr, name, dictionary_data) catch return error.BadDictionary;
