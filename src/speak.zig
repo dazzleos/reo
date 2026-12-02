@@ -91,7 +91,7 @@ pub const Language = internal.languages.Language;
 pub const Error = error{ NoDictionary, BadDictionary, InitFailed } || std.mem.Allocator.Error;
 
 /// English's dictionary (en_dict), built in.
-pub const english_dictionary: []const u8 = @embedFile("en_dict");
+pub const english_dictionary = internal.languages.english_dictionary;
 
 pub const Options = struct {
     language: Language = .en_us,
@@ -109,6 +109,9 @@ pub const Speaker = struct {
     translator: Translator,
     /// the text state the speaker's translators share
     shared: translator.Shared,
+    /// the translators for words of another language (English), set up
+    /// when first needed
+    alternates: [2]Translator,
     synth: Synth,
     /// the phoneme table in use, shared by the translator and the synthesiser
     phonemes: internal.phoneme_table.Selection,
@@ -120,8 +123,13 @@ pub const Speaker = struct {
         };
         const self = try gpa.create(Speaker);
         errdefer gpa.destroy(self);
-        self.* = .{ .translator = .{}, .shared = .{}, .synth = .{}, .phonemes = .{} };
+        self.* = .{ .translator = .{}, .shared = .{}, .alternates = .{ .{}, .{} }, .synth = .{}, .phonemes = .{} };
         self.translator.shared = &self.shared;
+        self.shared.main = &self.translator;
+        for (&self.alternates, &self.shared.alternates) |*t, *a| {
+            t.shared = &self.shared;
+            a.translator = t;
+        }
         self.activate();
         const tr = &self.translator;
         const synth = &self.synth;

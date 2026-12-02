@@ -40,8 +40,10 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{.{ .name = "speak", .module = speak }},
         }) });
-        // Spanish, for the tests (the library takes it at run time)
-        t.root_module.addAnonymousImport("es_dict", .{ .root_source_file = b.path("data/es_dict") });
+        // other languages' dictionaries, for the tests (the library takes them
+        // at run time)
+        for ([_][]const u8{ "es_dict", "fr_dict" }) |name|
+            t.root_module.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("data/{s}", .{name})) });
         test_step.dependOn(&b.addRunArtifact(t).step);
     }
 }

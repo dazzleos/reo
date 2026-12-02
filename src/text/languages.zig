@@ -41,6 +41,36 @@ pub const Language = enum {
 
 pub const Error = error{ NoPhonemeTable, BadDictionary, UnknownTune };
 
+/// English's dictionary (en_dict), built in.
+pub const english_dictionary: []const u8 = @embedFile("en_dict");
+
+/// Which alternate translator (eSpeak NG's translator2 or translator3).
+pub const Alternate = enum(u1) { second, third };
+
+/// The speaker's alternate translator `which` for `language` (empty means
+/// English), with its phoneme table selected; null if that language is not
+/// available (only English is).  The caller selects the speaker's phoneme
+/// table again when done.
+pub fn alternate(shared: *translator.Shared, which: Alternate, language: []const u8) ?*Translator {
+    const name = if (language.len == 0) "en" else language;
+    if (!std.mem.eql(u8, name, "en")) return null;
+    const slot = &shared.alternates[@backingInt(which)];
+    const tr = slot.translator orelse return null;
+    const table = phoneme_table.selectPhonemeTableName(name) orelse return null;
+    if (!slot.ready) {
+        newTranslator(tr);
+        @memcpy(tr.dictionary_name[0..2], name);
+        english(tr);
+        tr.translator_name = types.langCode('e', 'n');
+        processLanguageOptions(&tr.langopts);
+        dictionary.loadDictionary(tr, name, english_dictionary) catch return null;
+        tr.phoneme_tab_ix = @intCast(table);
+        slot.ready = true;
+    }
+    tr.phonemes_repeat[0] = 0;
+    return tr;
+}
+
 /// Set up `tr` to translate `language`, with its compiled dictionary
 /// `dictionary_data` (which must stay valid while `tr` is used).  The
 /// active phoneme table selection must be the speaker's.
@@ -59,6 +89,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
     tr.translator_name = types.langCode(name[0], name[1]);
     processLanguageOptions(&tr.langopts);
     tr.phoneme_tab_ix = @intCast(table);
+    tr.shared.phoneme_tab_ix = table;
 
     // the voice file
     switch (language) {

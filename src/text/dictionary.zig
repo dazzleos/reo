@@ -1782,7 +1782,8 @@ pub fn translateRules(tr: *Translator, p_start: Cursor, phonemes: *types.Phoneme
                         if (chars.alphabetFromChar(@bitCast(letter))) |alphabet| {
                             if ((alphabet.flags & chars.al_words) != 0) {
                                 // switch to the nominated language for this alphabet
-                                // (only English is ported: the caller spells the word)
+                                // (only English is available to switch to: otherwise the
+                                // caller spells the word)
                                 phonemes.set(&.{types.phon_switch});
                                 var shift: u5 = 24;
                                 while (true) : (shift -= 8) {
@@ -2122,7 +2123,9 @@ fn lookupDict2(tr: *Translator, word_in: []const u8, word2: Cursor, phonetic: *t
                 continue;
             }
         }
-        // native: only one translator, so it always matches
+        if (dictionary_flags2.native and tr != tr.shared.main) {
+            continue; // don't use if we've switched translators
+        }
         if (dictionary_flags.alt2) {
             // language specific
             if (tr.translator_name == langCode('h', 'u') and !tr.prev_dict_flags.attrs.alt1) continue;

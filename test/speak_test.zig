@@ -110,6 +110,15 @@ test "spanish" {
     try testing.expectEqualStrings("'ola\nk'omo est'as\n", got.items);
 }
 
+test "french, with english words" {
+    const s = try speak.Speaker.create(testing.allocator, .{ .language = .fr, .dictionary = @embedFile("fr_dict") });
+    defer s.destroy(testing.allocator);
+    var phonemizer = s.phonemizer("Facebook et Google.");
+    var buf: [256]u8 = undefined;
+    const clause = phonemizer.next().?;
+    try testing.expectEqualStrings("(en)f'eIsbUk(fr) e (en)g'u:g@L(fr)", clause.phonemeString(&buf));
+}
+
 test "a language other than English needs its dictionary" {
     try testing.expectError(error.NoDictionary, speak.Speaker.create(testing.allocator, .{ .language = .es }));
 }

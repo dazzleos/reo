@@ -20,6 +20,8 @@ const Cursor = @import("cursor.zig").Cursor;
 const translator = @import("translator.zig");
 const chars = @import("characters.zig");
 const dictionary = @import("dictionary.zig");
+const languages = @import("languages.zig");
+const phoneme_table = @import("../phonemes/table.zig");
 
 const Translator = translator.Translator;
 const langCode = types.langCode;
@@ -224,14 +226,21 @@ fn terminateBufWithSpaceAndZero(tr: *Translator, buf: []u8, index: usize, unget:
 // names of characters and symbols
 
 /// Write "[\002<phoneme mnemonics>]]" to `buf`.
-fn decodeWithPhonemeMode(buf: []u8, phonemes: *types.Phonemes, tr: *Translator, flags: *types.DictFlags) void {
-    dictionary.setWordStress(tr, phonemes, &flags.attrs, -1, .{});
+/// With `english`, the phonemes are English's, switching to English and back.
+fn decodeWithPhonemeMode(buf: []u8, phonemes: *types.Phonemes, tr: *Translator, english: ?*Translator, flags: *types.DictFlags) void {
+    dictionary.setWordStress(english orelse tr, phonemes, &flags.attrs, -1, .{});
     var decoded_buf: [max_decoded_phonemes]u8 = undefined;
     const decoded = dictionary.decodePhonemes(phonemes.items(), &decoded_buf);
     var n: usize = 0;
     const lim = buf[0 .. buf.len - 1];
     appendBytes(lim, &n, "[\x02");
+    if (english != null) appendBytes(lim, &n, "_^_en ");
     appendBytes(lim, &n, decoded);
+    if (english != null) {
+        const name = [2]u8{ @intCast((tr.translator_name >> 8) & 0xff), @intCast(tr.translator_name & 0xff) };
+        appendBytes(lim, &n, " _^_");
+        appendBytes(lim, &n, &name);
+    }
     appendBytes(lim, &n, "]]");
     buf[n] = 0;
 }
@@ -245,7 +254,7 @@ fn lookupSpecial(tr: *Translator, key: []const u8, text_out: []u8) ?[]const u8 {
     @memcpy(key_buf[0..key.len], key);
     var word: Cursor = .{ .buf = &key_buf };
     if (dictionary.lookupDictList(tr, &word, &phonemes, &flags, .{}, null, 0)) {
-        decodeWithPhonemeMode(text_out, &phonemes, tr, &flags);
+        decodeWithPhonemeMode(text_out, &phonemes, tr, null, &flags);
         return std.mem.sliceTo(text_out, 0);
     }
     return null;
@@ -257,6 +266,8 @@ fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
     var flags: types.DictFlags = .{};
     var single_letter: [24]u8 = @splat(0);
     var phonemes: types.Phonemes = .{ .capacity = types.max_phoneme_bytes };
+    // the English translator, if the name is English's
+    var english: ?*Translator = null;
 
     buf[0] = 0;
     single_letter[0] = 0;
@@ -278,10 +289,24 @@ fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
                 _ = dictionary.translateRules(tr, .{ .buf = &single_letter, .pos = 2 }, &phonemes, null, .{}, null);
             }
         }
+
+        if ((phonemes.isEmpty() or phonemes.first() == types.phon_switch) and tr.translator_name != langCode('e', 'n')) {
+            // not found, try English
+            if (languages.alternate(tr.shared, .second, "")) |second| {
+                string = .{ .buf = &single_letter, .pos = 1 };
+                single_letter[1] = '_';
+                if (!dictionary.lookupDictList(second, &string, &phonemes, &flags, .{}, null, 0)) {
+                    string = .{ .buf = &single_letter, .pos = 2 };
+                    _ = dictionary.lookupDictList(second, &string, &phonemes, &flags, .{}, null, 0);
+                }
+                if (!phonemes.isEmpty()) english = second else phoneme_table.selectPhonemeTable(tr.shared.phoneme_tab_ix);
+            }
+        }
     }
 
     if (!phonemes.isEmpty()) {
-        decodeWithPhonemeMode(buf, &phonemes, tr, &flags);
+        decodeWithPhonemeMode(buf, &phonemes, tr, english, &flags);
+        if (english != null) phoneme_table.selectPhonemeTable(tr.shared.phoneme_tab_ix);
     } else if (!only) {
         appendCString(buf, "[\x02(X1)(X1)(X1)]]");
     }

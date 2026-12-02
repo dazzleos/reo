@@ -1,13 +1,12 @@
 //! Clause translation: text clause -> words -> first-stage phoneme list
-//! (`ph_list2`) -> the phoneme list.  English ("en-us") only.
+//! (`ph_list2`) -> the phoneme list.
 //!
-//! Not ported (unreachable for plain English text input):
+//! Not ported:
 //!  * SSML / embedded commands, say-as
-//!  * emoji handling, alphabet based word splitting (English text has no
-//!    alphabet of its own), ideograph splitting
-//!  * language switching: translator2/translator3 do not exist, so a word whose
-//!    phonemes start with phon_switch is simply re-spelled letter by letter
-//!  * language specific character rules of other languages (af, nl, ga)
+//!  * alphabet based word splitting and ideograph splitting
+//!  * switching to a language other than English for a word (its dictionary
+//!    is not available): such a word is spelled letter by letter
+//!  * the character rules of languages not ported (af, nl, ga)
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -16,6 +15,7 @@ const translator = @import("translator.zig");
 const chars = @import("characters.zig");
 const phoneme_table = @import("../phonemes/table.zig");
 const dictionary = @import("dictionary.zig");
+const languages = @import("languages.zig");
 const reader = @import("reader.zig");
 const translate_word = @import("word.zig");
 const phoneme_list = @import("../phonemes/list.zig");
@@ -271,6 +271,8 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
     var bad_phoneme: u21 = 0;
     var word_copy: [types.max_word_bytes + 1]u8 = @splat(0);
     var word_replaced: [types.max_word_bytes + 32]u8 = @splat(0);
+    // the phoneme table of the word when another language translated it
+    var switch_phonemes: ?u8 = null;
 
     var len: u32 = wtab[0].length;
     if (len > 31) len = 31;
@@ -337,10 +339,38 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
         }
 
         if (tr.shared.word_phonemes.first() == types.phon_switch) {
-            // This word uses a different language, which is not ported yet
-            // (eSpeak NG switches translator): name its letters instead.
-            @memcpy(word.rest()[0..word_copy_len], word_copy[0..word_copy_len]);
-            translate_word.spellForeignWord(tr, word, &tr.shared.word_phonemes);
+            // this word uses a different language
+            for (0..2) |_| {
+                @memcpy(word.rest()[0..word_copy_len], word_copy[0..word_copy_len]);
+                const new_language = tr.shared.word_phonemes.items()[1..];
+                var name_buf: [8]u8 = undefined;
+                const name = name_buf[0..@min(new_language.len, name_buf.len)];
+                @memcpy(name, new_language[0..name.len]);
+                const second = languages.alternate(tr.shared, .second, name) orelse {
+                    // a language which is not available: name its letters
+                    switch_phonemes = null;
+                    break;
+                };
+                switch_phonemes = @intCast(second.phoneme_tab_ix);
+                // re-translate the word using the new translator
+                wtab[0].flags.translator2 = true;
+                if (word_replaced[2] != 0) {
+                    word_replaced[0] = 0; // byte before the start of the word
+                    word_replaced[1] = ' ';
+                    flags = translateWordWithBounds(second, .{ .buf = &word_replaced, .pos = 1 }, wtab, wtab_remaining, null, 0);
+                } else {
+                    flags = translateWordWithBounds(second, word, wtab, wtab_remaining, word_replaced[2..], 0);
+                }
+                if (tr.shared.word_phonemes.first() != types.phon_switch) break;
+            }
+
+            if (switch_phonemes == null) {
+                @memcpy(word.rest()[0..word_copy_len], word_copy[0..word_copy_len]);
+                translate_word.spellForeignWord(tr, word, &tr.shared.word_phonemes);
+            } else if (tr.shared.word_phonemes.first() == types.phon_switch) {
+                phoneme_table.selectPhonemeTable(tr.shared.phoneme_tab_ix);
+                return .{ .spellword = true };
+            }
         }
 
         if (!word_flags.hyphen) {
@@ -402,9 +432,27 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
         }
     }
 
-    // remove initial pause from a word if it follows a hyphen
     const word_phonemes = &tr.shared.word_phonemes;
     var p: usize = 0;
+
+    // This may require up to 1 phoneme
+    if (switch_phonemes) |table| {
+        const list = &tr.shared.ph_list2;
+        const n = &tr.shared.n_ph_list2;
+        if (word_phonemes.get(0) == types.phon_pause and word_phonemes.get(1) == types.phon_switch) {
+            // the new word starts with a phoneme table switch, so there's no need to switch before it.
+            if (list[n.* - 1].phcode == types.phon_switch) n.* -= 1; // previous phoneme is also a switch, delete it
+        } else {
+            // this word uses a different phoneme table
+            if (list[n.* - 1].phcode == types.phon_switch) {
+                n.* -= 1; // previous phoneme is also a switch, just change its phoneme table number
+            } else setPlist2(&list[n.*], types.phon_switch);
+            list[n.*].tone_ph = table; // temporary phoneme table number
+            n.* += 1;
+        }
+    }
+
+    // remove initial pause from a word if it follows a hyphen
     if (word_flags.hyphen and phoneme_table.tab()[word_phonemes.get(p)].?.type == .pause) p += 1;
 
     // Each iteration may require up to 1 phoneme
@@ -516,6 +564,15 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
     tr.end_stressed_vowel = 0;
     if (stress >= 4 and phoneme_table.tab()[tr.shared.ph_list2[tr.shared.n_ph_list2 - 1].phcode].?.type == .vowel) {
         tr.end_stressed_vowel = 1; // word ends with a stressed vowel
+    }
+
+    // This may require up to 1 phoneme
+    if (switch_phonemes != null) {
+        // this word uses a different phoneme table, now switch back
+        phoneme_table.selectPhonemeTable(tr.shared.phoneme_tab_ix);
+        setPlist2(&tr.shared.ph_list2[tr.shared.n_ph_list2], types.phon_switch);
+        tr.shared.ph_list2[tr.shared.n_ph_list2].tone_ph = @intCast(tr.shared.phoneme_tab_ix); // original phoneme table number
+        tr.shared.n_ph_list2 += 1;
     }
 
     if (flags.stress_end2) {

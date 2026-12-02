@@ -7,6 +7,7 @@ const types = @import("types.zig");
 const translator = @import("translator.zig");
 const chars = @import("characters.zig");
 const dictionary = @import("dictionary.zig");
+const languages = @import("languages.zig");
 const numbers = @import("numbers.zig");
 const phoneme_table = @import("../phonemes/table.zig");
 const Cursor = @import("cursor.zig").Cursor;
@@ -850,8 +851,9 @@ fn speakIndividualLetters(tr: *Translator, word_in: Cursor, phonemes: *types.Pho
     return word;
 }
 
-/// Stand-in for translating a word in another language (only English is
-/// ported): name each letter as an unknown character of its alphabet.
+/// Stand-in for translating a word in a language that is not available
+/// (only English is): name each letter as an unknown character of its
+/// alphabet.
 pub fn spellForeignWord(tr: *Translator, word_in: Cursor, phonemes: *types.Phonemes) void {
     var word = word_in;
     var posn: usize = 0;
@@ -884,6 +886,22 @@ pub const LetterOptions = struct {
     foreign_is_unknown: bool = false,
 };
 
+/// A language code (as types.langCode makes them) as its name, "el".
+fn languageName(code_in: i32, buf: *[4]u8) []const u8 {
+    const code: u32 = @bitCast(code_in);
+    var n: usize = 0;
+    var shift: u5 = 24;
+    while (true) : (shift -= 8) {
+        const b: u8 = @truncate(code >> shift);
+        if (b != 0) {
+            buf[n] = b;
+            n += 1;
+        }
+        if (shift == 0) break;
+    }
+    return buf[0..n];
+}
+
 /// Append the pronunciation of the letter at `word` (on its own) to
 /// `phonemes`; returns the number of bytes of the letter.
 pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes, opts: LetterOptions) usize {
@@ -894,6 +912,8 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
     var hexbuf: [12]u8 = undefined;
 
     var ph_alphabet: types.Phonemes = .{};
+    const main = tr.shared.main;
+    var phontab_1: u8 = @intCast(main.phoneme_tab_ix);
 
     const n_bytes = word.char(&letter);
     // the next byte, signed
@@ -920,7 +940,14 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
                 if (letter_modifiers[@intCast(c >> 14)]) |modifier| {
                     // don't say "superscript" during normal text reading
                     _ = dictionary.lookup(tr, modifier, &capital);
-                    // (no translator3: no fallback to the English name)
+                    if (capital.isEmpty()) {
+                        if (languages.alternate(tr.shared, .third, "")) |third| {
+                            var name: types.Phonemes = .{};
+                            _ = dictionary.lookup(third, modifier, &name);
+                            if (!name.isEmpty())
+                                capital.join(&.{ &.{ types.phon_pause, types.phon_switch, @intCast(third.phoneme_tab_ix) }, name.items(), &.{ types.phon_switch, phontab_1 } });
+                        }
+                    }
                 }
             }
         }
@@ -950,16 +977,55 @@ pub fn translateLetter(tr: *Translator, word: Cursor, phonemes: *types.Phonemes,
         al_flags = a.flags;
     }
 
-    // speak the name of the alphabet (there is no current alphabet)
-    if (alphabet != null and (al_flags & chars.al_dont_name) == 0 and al_offset != 0) {
-        // if English has no name for it either, nothing is said
-        _ = dictionary.lookup(tr, alphabet.?.name, &ph_alphabet);
+    // speak the name of the alphabet
+    if (alphabet != null and (al_flags & chars.al_dont_name) == 0 and al_offset != main.letter_bits_offset) {
+        if (al_offset == main.langopts.alt_alphabet or al_offset == main.langopts.our_alphabet) {
+            // don't say the alphabet name
+        } else {
+            var other: types.Phonemes = .{}; // the name, in another language
+            var other_table: u8 = 0;
+            if (dictionary.lookup(main, alphabet.?.name, &ph_alphabet) == null) {
+                // no local name for this alphabet, use the English name
+                ph_alphabet.clear();
+                if (languages.alternate(tr.shared, .third, "")) |third| {
+                    other_table = @intCast(third.phoneme_tab_ix);
+                    _ = dictionary.lookup(third, alphabet.?.name, &other);
+                }
+            } else if (main != tr) {
+                phontab_1 = @intCast(tr.phoneme_tab_ix);
+                other.set(ph_alphabet.items());
+                other_table = @intCast(main.phoneme_tab_ix);
+            }
+            if (!other.isEmpty()) {
+                // we used a different language for the alphabet name
+                ph_alphabet.join(&.{ &.{ types.phon_pause, types.phon_switch, other_table }, other.items(), &.{ types.phon_switch, phontab_1 } });
+            }
+        }
     }
 
     // caution: setWordStress() etc don't expect phon_switch + phoneme table number
 
-    // (A letter of an alphabet with its own language would be named by that
-    // language here; only English is ported, so it is treated as unknown.)
+    if (ph_buf.first() == 0) {
+        // speak in the language for this alphabet (or English)
+        const language: i32 = if (al_offset != 0 and al_offset == main.langopts.alt_alphabet)
+            main.langopts.alt_alphabet_lang
+        else if (alphabet != null and alphabet.?.language != 0 and (al_flags & chars.al_not_letters) == 0)
+            @intCast(alphabet.?.language)
+        else
+            types.langCode('e', 'n');
+
+        if (language != tr.translator_name) {
+            var name_buf: [4]u8 = undefined;
+            if (languages.alternate(tr.shared, .third, languageName(language, &name_buf))) |third| {
+                var letter_phonemes: types.Phonemes = .{};
+                numbers.lookupLetter(third, letter, next_byte, &letter_phonemes, opts.non_initial);
+                // (another level of language change is not available)
+                phoneme_table.selectPhonemeTable(tr.shared.phoneme_tab_ix); // revert to the speaker's phoneme table
+                if (!letter_phonemes.isEmpty() and letter_phonemes.first() != types.phon_switch)
+                    ph_buf.join(&.{ &.{ types.phon_pause, types.phon_switch, @intCast(third.phoneme_tab_ix) }, letter_phonemes.items(), &.{ types.phon_switch, @intCast(tr.phoneme_tab_ix) } });
+            }
+        }
+    }
 
     if (ph_buf.first() == 0) {
         // character name not found

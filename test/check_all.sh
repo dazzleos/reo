@@ -13,4 +13,7 @@ mkdir -p zig-out && grep -v '^\s*$' LICENSE > zig-out/corpus_license.txt
 test/check_wide.sh zig-out/corpus_license.txt 3
 VOICE=es test/check_wide.sh test/corpus_es.txt 3
 VOICE=es test/check_wide.sh test/corpus_es_wide.txt 3
+VOICE=fr test/check_wide.sh test/corpus_fr.txt 3
+VOICE=fr test/check_wide.sh test/corpus_fr_wide.txt 3
+VOICE=fr test/check_wide.sh test/corpus_fr_symbols.txt 3
 echo "all checks passed"

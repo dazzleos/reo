@@ -1,6 +1,7 @@
-//! Translator state: the text to phonemes side of a speaker, for one
-//! language (see languages.zig).  Words of another language are spelled,
-//! as there is no second translator to switch to.
+//! Translator state: the text to phonemes side of a speaker.  A speaker has
+//! a translator for its language (see languages.zig) and, for the words and
+//! letters its dictionary leaves to English, English translators; they share
+//! the speaker's text state (`Shared`).
 
 const types = @import("types.zig");
 const Cursor = @import("cursor.zig").Cursor;
@@ -8,6 +9,14 @@ const Cursor = @import("cursor.zig").Cursor;
 /// The text side of a speaker that all its translators share: the clause
 /// being read and translated, the phoneme lists and the options.
 pub const Shared = struct {
+    /// the speaker's translator for its own language
+    main: *Translator = undefined,
+    /// the phoneme table of the speaker's language
+    phoneme_tab_ix: usize = 0,
+    /// the translators for words and letters of another language (eSpeak
+    /// NG's translator2 and translator3): only English, whose dictionary is
+    /// built in, set up when first needed
+    alternates: [2]Alternate = .{ .{}, .{} },
     list_builder: @import("../phonemes/list.zig").State = .{},
     intonation: @import("../phonemes/intonation.zig").State = .{},
     dictionary: @import("dictionary.zig").State = .{},
@@ -38,6 +47,11 @@ pub const Shared = struct {
     // the phonemes of the current clause
     n_phoneme_list: usize = 0,
     phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{}),
+};
+
+pub const Alternate = struct {
+    translator: ?*Translator = null,
+    ready: bool = false,
 };
 
 /// A translator for one language: its settings, dictionary and word state.

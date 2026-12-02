@@ -10,6 +10,8 @@ const Cursor = @import("cursor.zig").Cursor;
 const translator = @import("translator.zig");
 const chars = @import("characters.zig");
 const dictionary = @import("dictionary.zig");
+const languages = @import("languages.zig");
+const phoneme_table = @import("../phonemes/table.zig");
 
 const Translator = translator.Translator;
 
@@ -509,7 +511,16 @@ pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: *t
         single_letter[1] = '_';
         if (dictionary.lookup(tr, single_letter[1 .. len + 3], &ph_buf3) != null) return; // the character is specified as _* so ignore it when speaking normal text
 
-        // (English only: we are already using English, there is no other translator to try)
+        // check whether this character is specified for English
+        if (tr.translator_name == types.langCode('e', 'n')) return; // we are already using English
+
+        if (languages.alternate(tr.shared, .third, "")) |third| {
+            if (dictionary.lookup(third, single_letter[2 .. len + 3], &ph_buf3) != null) {
+                // yes, switch to English and re-translate the word
+                ph_buf1.set(&.{types.phon_switch});
+            }
+        }
+        phoneme_table.selectPhonemeTable(tr.shared.phoneme_tab_ix); // revert to the speaker's phoneme table
         return;
     }
 
