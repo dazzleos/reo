@@ -12,15 +12,6 @@ const chars = @import("characters.zig");
 const dictionary = @import("dictionary.zig");
 
 const Translator = translator.Translator;
-const CP = chars.CP;
-
-// ---------------------------------------------------------------------------
-
-/// p[off], where off may be negative
-inline fn at(p: CP, off: isize) u8 {
-    if (off >= 0) return p[@intCast(off)];
-    return (p - @as(usize, @intCast(-off)))[0];
-}
 
 fn ptype(code: u8) ?types.PhonemeType {
     if (dictionary.phtab(code)) |p| return p.type;
@@ -693,27 +684,27 @@ pub const State = struct {
 
 /// Is the number followed by a dot which marks it as an ordinal?
 /// (lang=hu specific handling is omitted)
-fn checkDotOrdinal(tr: *Translator, word_end: [*]u8, wtab: [*]types.Word, wtab_remaining: i32, roman: bool) i32 {
+fn checkDotOrdinal(tr: *Translator, word_end: Cursor, wtab: [*]types.Word, wtab_remaining: i32, roman: bool) i32 {
     var ordinal: i32 = 0;
     var c2: u21 = 0;
     var next_wtab_flags: types.WordFlags = .{};
 
     if (wtab_remaining > 1) next_wtab_flags = wtab[1].flags;
 
-    if ((tr.langopts.numbers & types.num_ordinal_dot) != 0 and (word_end[0] == '.' or wtab[0].flags.has_dot) and !next_wtab_flags.nospace) {
+    if ((tr.langopts.numbers & types.num_ordinal_dot) != 0 and (word_end.get() == '.' or wtab[0].flags.has_dot) and !next_wtab_flags.nospace) {
         if (roman or !next_wtab_flags.first_upper) {
-            if (word_end[0] == '.') {
-                _ = chars.utf8In(&c2, word_end + 2);
+            if (word_end.get() == '.') {
+                _ = word_end.plus(2).char(&c2);
             } else {
-                _ = chars.utf8In(&c2, word_end);
+                _ = word_end.char(&c2);
             }
 
-            if (word_end[0] != 0 and word_end[1] != 0 and (c2 == 0 or wtab[0].flags.comma_after or chars.isAlpha(c2))) {
+            if (word_end.get() != 0 and word_end.peek(1) != 0 and (c2 == 0 or wtab[0].flags.comma_after or chars.isAlpha(c2))) {
                 // ordinal number is indicated by dot after the number
                 // but not if the next word starts with an upper-case letter
                 // (c2 == 0) is for cases such as, "2.,"
                 ordinal = 2;
-                if (word_end[0] == '.') word_end[0] = ' ';
+                if (word_end.get() == '.') word_end.set(0, ' ');
             }
         }
     }
@@ -726,8 +717,7 @@ const roman_values = [_]i32{ 1, 10, 100, 1000, 5, 50, 500 };
 /// Speak a word consisting of Roman numerals as a number.
 /// `word` must have two readable characters before it.
 /// Returns 1 if it was translated, in which case `ph_out` holds the phonemes.
-pub fn translateRoman(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, wtab: [*]types.Word, wtab_remaining: i32) i32 {
-    const word: [*]u8 = word_cur.rest().ptr;
+pub fn translateRoman(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, wtab: [*]types.Word, wtab_remaining: i32) i32 {
     var acc: i32 = 0;
     var prev: i32 = 0;
     var subtract: i32 = 0x7fff;
@@ -738,20 +728,19 @@ pub fn translateRoman(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes
 
     ph_out.clear();
 
-    if (((tr.langopts.numbers & types.num_roman_capitals) != 0 and !wtab[0].flags.all_upper) or chars.isDigit09(at(word, -2)))
+    if (((tr.langopts.numbers & types.num_roman_capitals) != 0 and !wtab[0].flags.all_upper) or chars.isDigit09(word.at(-2)))
         return 0; // not '2xx'
 
-    if (word[1] == ' ') {
+    if (word.peek(1) == ' ') {
         if ((tr.langopts.numbers & (types.num_roman_capitals | types.num_roman_ordinal | types.num_ordinal_dot)) != 0 and wtab[0].flags.has_dot) {
             // allow single letter Roman ordinal followed by dot.
         } else return 0; // only one letter, don't speak as a Roman Number
     }
 
-    const word_start = word;
-    var w: [*]u8 = word;
+    var w = word;
     while (true) {
-        const c = w[0];
-        w += 1;
+        const c = w.get();
+        w.pos += 1;
         if (c == ' ' or c == 0) break;
 
         const idx = std.mem.indexOfScalar(u8, roman_numbers, c) orelse return 0;
@@ -775,7 +764,7 @@ pub fn translateRoman(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes
         prev = value;
     }
 
-    if (chars.isDigit09(w[0])) return 0; // e.g. 'xx2'
+    if (chars.isDigit09(w.get())) return 0; // e.g. 'xx2'
 
     acc += prev;
     if (acc < tr.langopts.min_roman) return 0;
@@ -791,7 +780,7 @@ pub fn translateRoman(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes
     const number_len = (std.fmt.bufPrint(&number_chars, "   {d}     ", .{acc}) catch unreachable).len;
     number_chars[number_len] = 0;
 
-    if (w[0] == '.') {
+    if (w.get() == '.') {
         // dot has not been removed.  This implies that there was no space after it
         return 0;
     }
@@ -802,7 +791,6 @@ pub fn translateRoman(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes
     if ((tr.langopts.numbers & types.num_roman_ordinal) != 0)
         wtab[0].flags.ordinal = true;
 
-    _ = word_start;
     tr.prev_dict_flags = .{};
     var number: types.Phonemes = .{ .capacity = ph_out.capacity - ph_out.len };
     if ((tr.langopts.numbers & types.num_roman_after) != 0) number.capacity -|= ph_roman.len;
@@ -1334,13 +1322,13 @@ fn lookupNum3(tr: *Translator, value: i32, ph_out: *types.Phonemes, suppress_nul
 }
 
 /// Is this a group of 3 digits which looks like a thousands group?
-fn checkThousandsGroup(word: CP, group_len: usize) bool {
+fn checkThousandsGroup(word: Cursor, group_len: usize) bool {
     var ix: usize = 0;
     while (ix < group_len) : (ix += 1) {
-        if (!chars.isDigit09(word[ix])) return false;
+        if (!chars.isDigit09(word.peek(ix))) return false;
     }
 
-    if (chars.isDigit09(word[group_len]) or chars.isDigit09(at(word, -1)))
+    if (chars.isDigit09(word.peek(group_len)) or chars.isDigit09(word.at(-1)))
         return false;
 
     return true;
@@ -1349,8 +1337,7 @@ fn checkThousandsGroup(word: CP, group_len: usize) bool {
 /// Number translation with various options
 /// the "word" may be up to 4 digits
 /// "words" of 3 digits may be preceded by another number "word" for thousands or millions
-fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
-    const word: [*]u8 = word_cur.rest().ptr;
+fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
     var n_digits: usize = 0;
     var suppress_null = false;
     var decimal_point: i32 = 0;
@@ -1372,7 +1359,7 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
     tr.numbers.digit_lookup_buf.clear();
     tr.numbers.number_control = control;
 
-    while (chars.isDigit09(word[n_digits])) n_digits += 1;
+    while (chars.isDigit09(word.peek(n_digits))) n_digits += 1;
     if (n_digits == 0) return 0;
 
     // strtol(): a long number is spoken as individual digits
@@ -1380,7 +1367,7 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
     {
         var i: usize = 0;
         while (i < n_digits) : (i += 1) {
-            value64 = value64 * 10 + @as(i64, word[i] - '0');
+            value64 = value64 * 10 + @as(i64, word.peek(i) - '0');
             if (value64 > 0x7fffffff) return 0; // long number, speak as individual digits
         }
     }
@@ -1390,11 +1377,11 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
     if ((tr.langopts.numbers2 & types.num2_myriads) != 0) group_len = 4;
 
     // is there a previous thousands part (as a previous "word") ?
-    if (n_digits == group_len and at(word, -2) == tr.langopts.thousands_sep and chars.isDigit09(at(word, -3))) {
+    if (n_digits == group_len and word.at(-2) == tr.langopts.thousands_sep and chars.isDigit09(word.at(-3))) {
         prev_thousands = 1;
     } else if (tr.langopts.thousands_sep == ' ' or (tr.langopts.numbers & types.num_allow_space) != 0) {
         // thousands groups can be separated by spaces
-        if (n_digits == 3 and !wtab[0].flags.multiple_spaces and chars.isDigit09(at(word, -2)))
+        if (n_digits == 3 and !wtab[0].flags.multiple_spaces and chars.isDigit09(word.at(-2)))
             prev_thousands = 1;
     }
     if (prev_thousands == 0)
@@ -1403,14 +1390,14 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
     tr.numbers.ph_ordinal2.clear();
     ph_zeros.clear();
 
-    if (prev_thousands != 0 or word[0] != '0') {
+    if (prev_thousands != 0 or word.get() != '0') {
         // don't check for ordinal if the number has a leading zero
-        ordinal = checkDotOrdinal(tr, word + n_digits, wtab, wtab_remaining, false);
+        ordinal = checkDotOrdinal(tr, word.plus(n_digits), wtab, wtab_remaining, false);
     }
 
-    if (word[n_digits] == '.' and !chars.isDigit09(word[n_digits + 1]) and !chars.isDigit09(word[n_digits + 2]) and (wtab_remaining <= 1 or !wtab[1].flags.nospace)) {
+    if (word.peek(n_digits) == '.' and !chars.isDigit09(word.peek(n_digits + 1)) and !chars.isDigit09(word.peek(n_digits + 2)) and (wtab_remaining <= 1 or !wtab[1].flags.nospace)) {
         // remove dot unless followed by another number
-        word[n_digits] = 0;
+        word.rest()[n_digits] = 0;
     }
 
     if (ordinal == 0) {
@@ -1422,8 +1409,8 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
             sn += 1;
             ix += 1;
         }
-        while (word[ix] != 0 and word[ix] != ' ' and ix < suffix.len - 1) {
-            suffix[sn] = word[ix];
+        while (word.peek(ix) != 0 and word.peek(ix) != ' ' and ix < suffix.len - 1) {
+            suffix[sn] = word.peek(ix);
             sn += 1;
             ix += 1;
         }
@@ -1452,8 +1439,8 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
 
     ph_append.clear();
 
-    if (word[0] == '0' and prev_thousands == 0 and word[1] != ' ' and @as(i32, word[1]) != tr.langopts.decimal_sep) {
-        if (n_digits == 2 and word[3] == ':' and chars.isDigit09(word[5]) and chars.isSpaceAscii(word[7])) {
+    if (word.get() == '0' and prev_thousands == 0 and word.peek(1) != ' ' and @as(i32, word.peek(1)) != tr.langopts.decimal_sep) {
+        if (n_digits == 2 and word.peek(3) == ':' and chars.isDigit09(word.peek(5)) and chars.isSpaceAscii(word.peek(7))) {
             // looks like a time 02:30, omit the leading zero
         } else {
             if (n_digits > 3) {
@@ -1463,7 +1450,7 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
 
             // speak leading zeros
             var ix: usize = 0;
-            while (word[ix] == '0' and ix + 1 < n_digits) : (ix += 1) {
+            while (word.peek(ix) == '0' and ix + 1 < n_digits) : (ix += 1) {
                 var zero: types.Phonemes = .{};
                 _ = dictionary.lookup(tr, "_0", &zero);
                 ph_zeros.append(zero.items());
@@ -1471,9 +1458,9 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
         }
     }
 
-    if ((tr.langopts.numbers & types.num_allow_space) != 0 and word[n_digits] == ' ') {
+    if ((tr.langopts.numbers & types.num_allow_space) != 0 and word.peek(n_digits) == ' ') {
         thousands_inc = 1;
-    } else if (@as(i32, word[n_digits]) == tr.langopts.thousands_sep) {
+    } else if (@as(i32, word.peek(n_digits)) == tr.langopts.thousands_sep) {
         thousands_inc = 2;
     }
 
@@ -1482,10 +1469,10 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
         // a "thousand"/"million" suffix to this one
         var digix = n_digits + thousands_inc;
 
-        while (thousandplex + 1 < wtab_remaining and !wtab[@intCast(thousandplex + 1)].flags.multiple_spaces and checkThousandsGroup(word + digix, group_len)) {
+        while (thousandplex + 1 < wtab_remaining and !wtab[@intCast(thousandplex + 1)].flags.multiple_spaces and checkThousandsGroup(word.plus(digix), group_len)) {
             var ix: usize = 0;
             while (ix < group_len) : (ix += 1) {
-                if (word[digix + ix] != '0') {
+                if (word.peek(digix + ix) != '0') {
                     thousands_exact = 0;
                     break;
                 }
@@ -1493,7 +1480,7 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
 
             thousandplex += 1;
             digix += group_len;
-            if (@as(i32, word[digix]) == tr.langopts.thousands_sep or ((tr.langopts.numbers & types.num_allow_space) != 0 and word[digix] == ' ')) {
+            if (@as(i32, word.peek(digix)) == tr.langopts.thousands_sep or ((tr.langopts.numbers & types.num_allow_space) != 0 and word.peek(digix) == ' ')) {
                 digix += thousands_inc;
             } else break;
         }
@@ -1502,7 +1489,7 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
     if (value == 0 and prev_thousands != 0)
         suppress_null = true;
 
-    if (@as(i32, word[n_digits]) == tr.langopts.decimal_sep and chars.isDigit09(word[n_digits + 1])) {
+    if (@as(i32, word.peek(n_digits)) == tr.langopts.decimal_sep and chars.isDigit09(word.peek(n_digits + 1))) {
         // this "word" ends with a decimal point
         _ = dictionary.lookup(tr, "_dpt", &ph_append);
         decimal_point = 0x100;
@@ -1523,15 +1510,15 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
         }
     }
 
-    if (ph_append.first() == 0 and word[n_digits] == '.' and thousandplex == 0)
+    if (ph_append.first() == 0 and word.peek(n_digits) == '.' and thousandplex == 0)
         _ = dictionary.lookup(tr, "_.", &ph_append);
 
     var percent_before = false;
     if (thousandplex == 0) {
         // look for combinations of the number with the next word
         var last: usize = 0;
-        while (chars.isDigit09(word[last + 1])) last += 1; // just use the last digit
-        const p = word_cur.plus(last);
+        while (chars.isDigit09(word.peek(last + 1))) last += 1; // just use the last digit
+        const p = word.plus(last);
         if (chars.isDigit09(p.at(-1))) {
             var p2 = p.minus(1);
             if (dictionary.lookupDictList(tr, &p2, &tr.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining)) // lookup 2 digits
@@ -1556,11 +1543,11 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
             if ((tr.langopts.numbers2 & types.num2_percent_before) != 0) {
                 // LANG=si, say "percent" before the number
                 var p2i: usize = 0;
-                while (word[p2i] != ' ' and word[p2i] != 0) p2i += 1;
-                if (word[p2i + 1] == '%') {
+                while (word.peek(p2i) != ' ' and word.peek(p2i) != 0) p2i += 1;
+                if (word.peek(p2i + 1) == '%') {
                     _ = dictionary.lookup(tr, "%", ph_out);
                     percent_before = true;
-                    word[p2i + 1] = ' ';
+                    word.rest()[p2i + 1] = ' ';
                 }
             }
         }
@@ -1591,11 +1578,11 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
 
             var c: u8 = 0;
             while (true) {
-                c = word[n_digits];
+                c = word.peek(n_digits);
                 if (!(chars.isDigit09(c) and ph_out.len - number_start < (types.max_word_phonemes - 10))) break;
 
                 // speak any remaining decimal fraction digits individually
-                const dvalue: i32 = word[n_digits] - '0';
+                const dvalue: i32 = word.peek(n_digits) - '0';
                 n_digits += 1;
                 _ = lookupNum2(tr, dvalue, 0, 2, &buf1);
 
@@ -1610,7 +1597,7 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
                 ph_out.append(buf1.items());
             }
 
-            if (@as(i32, c) == tr.langopts.decimal_sep and chars.isDigit09(word[n_digits + 1])) {
+            if (@as(i32, c) == tr.langopts.decimal_sep and chars.isDigit09(word.peek(n_digits + 1))) {
                 _ = dictionary.lookup(tr, "_dpt", &buf1);
                 if (ph_out.len + buf1.len + 1 > ph_out.capacity) break :stop;
                 ph_out.append(buf1.items());
@@ -1621,11 +1608,11 @@ fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, 
     const first = ph_out.get(number_start);
     if (first != 0 and first != types.phon_switch) {
         var next_char: u21 = 0;
-        var p: CP = word + (n_digits + 1);
+        var p = word.plus(n_digits + 1);
 
-        p += chars.utf8In(&next_char, p);
+        p.pos += p.char(&next_char);
         if ((tr.langopts.numbers & types.num_nopause) != 0 and next_char == ' ')
-            _ = chars.utf8In(&next_char, p);
+            _ = p.char(&next_char);
 
         if (!chars.iswalpha(next_char) and thousands_exact == 0) {
             // don't add pause for 100s,  6th, etc.
