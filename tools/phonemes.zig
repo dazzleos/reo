@@ -26,7 +26,7 @@ pub fn main(init: std.process.Init) !void {
             var dec: [400]u8 = undefined;
             const f = internal.dictionary.lookup(tr, w, &ph);
             const decoded = internal.dictionary.decodePhonemes(ph.items(), &dec);
-            const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, internal.dictionary.hashDictionary(w.ptr), f, decoded });
+            const s = try std.fmt.allocPrint(gpa, "{s}: hash={d} flags=0x{x} ph='{s}'\n", .{ w, internal.dictionary.hashDictionary(w), f, decoded });
             defer gpa.free(s);
             try o.appendSlice(gpa, s);
         }

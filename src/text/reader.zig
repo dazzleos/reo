@@ -16,6 +16,7 @@
 
 const std = @import("std");
 const types = @import("types.zig");
+const Cursor = @import("cursor.zig").Cursor;
 const translator = @import("translator.zig");
 const chars = @import("characters.zig");
 const dictionary = @import("dictionary.zig");
@@ -238,11 +239,13 @@ fn decodeWithPhonemeMode(buf: []u8, phonemes: *types.Phonemes, tr: *Translator, 
 
 /// Look up a special dictionary entry such as "_cap" or "_.p" and return its
 /// pronunciation in the "[\002...]]" phoneme-mode form, or null.
-fn lookupSpecial(tr: *Translator, string: CP, text_out: []u8) ?[]const u8 {
+fn lookupSpecial(tr: *Translator, key: []const u8, text_out: []u8) ?[]const u8 {
     var flags: types.DictFlags = .{};
     var phonemes: types.Phonemes = .{ .capacity = types.max_phoneme_bytes };
-    var string1: CP = string;
-    if (dictionary.lookupDictList(tr, &string1, &phonemes, &flags, .{}, null, 0) != 0) {
+    var key_buf: [16]u8 = @splat(0);
+    @memcpy(key_buf[0..key.len], key);
+    var word: Cursor = .{ .buf = &key_buf };
+    if (dictionary.lookupDictList(tr, &word, &phonemes, &flags, .{}, null, 0) != 0) {
         decodeWithPhonemeMode(text_out, &phonemes, tr, &flags);
         return std.mem.sliceTo(text_out, 0);
     }
@@ -263,17 +266,17 @@ fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
     single_letter[2 + ix] = 0;
 
     if (only) {
-        var string: CP = single_letter[2..].ptr;
+        var string: Cursor = .{ .buf = &single_letter, .pos = 2 };
         _ = dictionary.lookupDictList(tr, &string, &phonemes, &flags, .{}, null, 0);
     } else {
-        var string: CP = single_letter[1..].ptr;
+        var string: Cursor = .{ .buf = &single_letter, .pos = 1 };
         if (dictionary.lookupDictList(tr, &string, &phonemes, &flags, .{}, null, 0) == 0) {
             // try _* then *
-            string = single_letter[2..].ptr;
+            string = .{ .buf = &single_letter, .pos = 2 };
             if (dictionary.lookupDictList(tr, &string, &phonemes, &flags, .{}, null, 0) == 0) {
                 // now try the rules
                 single_letter[1] = ' ';
-                _ = dictionary.translateRules(tr, single_letter[2..].ptr, &phonemes, null, .{}, null);
+                _ = dictionary.translateRules(tr, .{ .buf = &single_letter, .pos = 2 }, &phonemes, null, .{}, null);
             }
         }
     }

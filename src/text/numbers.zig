@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const types = @import("types.zig");
+const Cursor = @import("cursor.zig").Cursor;
 const translator = @import("translator.zig");
 const chars = @import("characters.zig");
 const dictionary = @import("dictionary.zig");
@@ -413,7 +414,7 @@ fn lookupLetter2(tr: *Translator, letter: u21, ph_buf: *types.Phonemes) u8 {
         single_letter[1] = ' ';
         if (dictionary.lookup(tr, single_letter[2 .. len + 3], ph_buf) == 0) {
             var rules: types.Phonemes = .{ .capacity = 20 };
-            _ = dictionary.translateRules(tr, single_letter[2..].ptr, &rules, null, .{}, null);
+            _ = dictionary.translateRules(tr, .{ .buf = &single_letter, .pos = 2 }, &rules, null, .{}, null);
             ph_buf.set(rules.items());
         }
     }
@@ -539,7 +540,7 @@ pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: *t
     if (dictionary.lookup(tr, single_letter[1 .. len + 4], &ph_buf3) == 0) {
         single_letter[1] = ' ';
         if (dictionary.lookup(tr, single_letter[2 .. len + 4], &ph_buf3) == 0)
-            _ = dictionary.translateRules(tr, single_letter[2..].ptr, &ph_buf3, null, .{ .no_trace = true }, null);
+            _ = dictionary.translateRules(tr, .{ .buf = &single_letter, .pos = 2 }, &ph_buf3, null, .{ .no_trace = true }, null);
     }
 
     if (ph_buf3.first() == 0) lookupAccentedLetter(tr, letter, &ph_buf3);
@@ -726,7 +727,8 @@ const roman_values = [_]i32{ 1, 10, 100, 1000, 5, 50, 500 };
 /// Speak a word consisting of Roman numerals as a number.
 /// `word` must have two readable characters before it.
 /// Returns 1 if it was translated, in which case `ph_out` holds the phonemes.
-pub fn translateRoman(tr: *Translator, word: [*]u8, ph_out: *types.Phonemes, wtab: [*]types.Word, wtab_remaining: i32) i32 {
+pub fn translateRoman(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, wtab: [*]types.Word, wtab_remaining: i32) i32 {
+    const word: [*]u8 = word_cur.rest().ptr;
     var acc: i32 = 0;
     var prev: i32 = 0;
     var subtract: i32 = 0x7fff;
@@ -805,7 +807,7 @@ pub fn translateRoman(tr: *Translator, word: [*]u8, ph_out: *types.Phonemes, wta
     tr.prev_dict_flags = .{};
     var number: types.Phonemes = .{ .capacity = ph_out.capacity - ph_out.len };
     if ((tr.langopts.numbers & types.num_roman_after) != 0) number.capacity -|= ph_roman.len;
-    _ = translateNumber(tr, number_chars[3..].ptr, &number, &flags, wtab, wtab_remaining, 0);
+    _ = translateNumber(tr, .{ .buf = &number_chars, .pos = 3 }, &number, &flags, wtab, wtab_remaining, 0);
     ph_out.append(number.items());
 
     if ((tr.langopts.numbers & types.num_roman_after) != 0)
@@ -1348,7 +1350,8 @@ fn checkThousandsGroup(word: CP, group_len: usize) bool {
 /// Number translation with various options
 /// the "word" may be up to 4 digits
 /// "words" of 3 digits may be preceded by another number "word" for thousands or millions
-fn translateNumber1(tr: *Translator, word: [*]u8, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
+fn translateNumber1(tr: *Translator, word_cur: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
+    const word: [*]u8 = word_cur.rest().ptr;
     var n_digits: usize = 0;
     var suppress_null = false;
     var decimal_point: i32 = 0;
@@ -1527,18 +1530,19 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out: *types.Phonemes, flags
     var percent_before = false;
     if (thousandplex == 0) {
         // look for combinations of the number with the next word
-        var p: [*]u8 = word;
-        while (chars.isDigit09(p[1])) p += 1; // just use the last digit
-        if (chars.isDigit09(at(p, -1))) {
-            var p2: CP = p - 1;
+        var last: usize = 0;
+        while (chars.isDigit09(word[last + 1])) last += 1; // just use the last digit
+        const p = word_cur.plus(last);
+        if (chars.isDigit09(p.at(-1))) {
+            var p2 = p.minus(1);
             if (dictionary.lookupDictList(tr, &p2, &tr.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining) != 0) // lookup 2 digits
                 tr.numbers.n_digit_lookup = 2;
         }
 
-        if (tr.numbers.digit_lookup_buf.first() == 0 and p[0] != '0') {
+        if (tr.numbers.digit_lookup_buf.first() == 0 and p.get() != '0') {
             // LANG=hu ?
             // not found, lookup only the last digit (?? but not if dot-ordinal has been found)
-            var p3: CP = p;
+            var p3 = p;
             if (dictionary.lookupDictList(tr, &p3, &tr.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining) != 0) // don't match '0', or entries with $only
                 tr.numbers.n_digit_lookup = 1;
         }
@@ -1645,7 +1649,7 @@ fn translateNumber1(tr: *Translator, word: [*]u8, ph_out: *types.Phonemes, flags
 /// should be spoken as individual digits.
 ///
 /// control: bit 0 is for the 'e' variant of numbers (lang=hu)
-pub fn translateNumber(tr: *Translator, word1: [*]u8, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
+pub fn translateNumber(tr: *Translator, word1: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
     if (tr.option_sayas == types.sayas_digits1 or wtab[0].flags.individual_digits)
         return 0; // speak digits individually
 

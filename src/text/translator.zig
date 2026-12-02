@@ -9,6 +9,7 @@
 //! with a header).
 
 const types = @import("types.zig");
+const Cursor = @import("cursor.zig").Cursor;
 
 pub const Translator = struct {
     lengths: @import("../phonemes/lengths.zig").State = .{},
@@ -114,8 +115,10 @@ pub const Translator = struct {
     n_phoneme_list: usize = 0,
     phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{}),
 
-    pub fn beforeClauseEnd(tr: *Translator, p: [*]const u8) bool {
-        const off = @intFromPtr(p) -% @intFromPtr(tr.clause_buf.ptr);
+    /// Is `p` before the end of the clause?  (True outside the clause
+    /// buffer: eSpeak NG compares the addresses.)
+    pub fn beforeClauseEnd(tr: *Translator, p: Cursor) bool {
+        const off = (@intFromPtr(p.buf.ptr) + p.pos) -% @intFromPtr(tr.clause_buf.ptr);
         return off >= tr.clause_buf.len or off < tr.clause_end;
     }
 };
