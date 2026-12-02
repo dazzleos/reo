@@ -1,6 +1,7 @@
 //! Reo, a speech synthesiser derived from eSpeak NG.
 //!
-//! zig build                  the reo command line (zig-out/bin/reo)
+//! zig build                  the reo command line and the reo-speech
+//!                            service (zig-out/bin)
 //! zig build test             the tests (against eSpeak NG's output in gold/)
 //! zig build tools            phonemes, phl and reo-bench, for checking
 //!                            against the C reference (see test/)
@@ -21,6 +22,10 @@ pub fn build(b: *std.Build) void {
 
     const cli = addTool(b, "reo", "tools/reo.zig", reo, target, optimize);
     b.getInstallStep().dependOn(&b.addInstallArtifact(cli, .{}).step);
+
+    // the speech service (reo-speech)
+    const service = addTool(b, "reo-speech", "tools/speech.zig", reo, target, optimize);
+    b.getInstallStep().dependOn(&b.addInstallArtifact(service, .{}).step);
 
     const tools = b.step("tools", "Build the checking tools (zig-out/bin)");
     for ([_][2][]const u8{

@@ -1,0 +1,7 @@
+.{
+    .name = .reo,
+    .fingerprint = 0x6db3860713f4e6a9,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.17.0",
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tools", "data", "LICENSE", "README.md" },
+}
