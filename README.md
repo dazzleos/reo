@@ -33,9 +33,3 @@ defer gpa.free(samples);
 
 Speech can also be streamed a buffer at a time, or made step by step (text
 to phonemes, phonemes to sound); see `src/reo.zig`.
-
-## Licence
-
-GPL-3.0-or-later (see LICENSE), like eSpeak NG, as Reo is derived from it:
-Copyright (C) 2005 to 2015 Jonathan Duddington and Copyright (C) 2013-2017,
-2020 Reece H. Dunn.
