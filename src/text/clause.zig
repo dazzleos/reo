@@ -598,7 +598,7 @@ fn substituteChar(tr: *Translator, c: u21, next_in: u21, next: CP, insert: *u21,
 
     if (c == 0) return 0;
 
-    var from: [*]const u8 = tr.langopts.replace_chars orelse return c;
+    var from: [*]const u8 = (tr.langopts.replace_chars orelse return c).ptr;
 
     // there is a list of character codes to be substituted with alternative codes
     var c_lower = c;
@@ -1479,8 +1479,6 @@ fn newEnglishTranslator(tr: *Translator) void {
     tr.phonemes_repeat[0] = 0;
     tr.dict_condition = 0;
     tr.dict_min_size = 0;
-    tr.data_dictrules = null;
-    tr.data_dictlist = null;
 
     tr.transpose_min = 0x60;
     tr.transpose_max = 0x17f;

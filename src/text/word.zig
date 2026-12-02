@@ -205,7 +205,7 @@ pub fn translateWord3(tr: *Translator, word_start: [*]u8, wtab_in: ?[*]types.Wor
     prefix_phonemes.clear();
     end_phonemes.clear();
 
-    if (tr.data_dictlist == null) {
+    if (tr.data.len == 0) {
         // dictionary is not loaded
         word_phonemes.clear();
         return .{};

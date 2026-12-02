@@ -51,20 +51,19 @@ pub const Translator = struct {
 
     /// the whole compiled dictionary file (en_dict)
     data: []const u8 = &[_]u8{},
-    /// the translation rules (language_1) within `data`
-    data_dictrules: ?[*]const u8 = null,
-    /// the dictionary lookup list (language_2) within `data`
-    data_dictlist: ?[*]const u8 = null,
-    dict_hashtab: [types.max_hash_dict]?[*]const u8 = @splat(null),
-    letterGroups: [types.max_letter_groups]?[*]const u8 = @splat(null),
+    /// where each hash value's list of words starts in `data`
+    dict_hashtab: [types.max_hash_dict]usize = @splat(0),
+    /// where each letter group's strings start in `data`
+    letter_groups: [types.max_letter_groups]?usize = @splat(null),
 
-    // groups1 and groups2 point into `data`, set up by initGroups()
-    // the two-letter rules for each letter must be consecutive in the language_rules source
-    groups1: [256]?[*]const u8 = @splat(null),
-    groups3: [128]?[*]const u8 = @splat(null),
-    groups2: [types.max_rule_group2]?[*]const u8 = @splat(null),
+    // Where the rule groups start in `data`: groups1 for single letters,
+    // groups3 for letters beyond the letter base and groups2 for pairs.  The
+    // two-letter rules for each letter are consecutive.
+    groups1: [256]?usize = @splat(null),
+    groups3: [128]?usize = @splat(null),
+    groups2: [types.max_rule_group2]usize = @splat(0),
     groups2_name: [types.max_rule_group2]u32 = @splat(0),
-    n_groups2: i32 = 0,
+    n_groups2: usize = 0,
 
     groups2_count: [256]u8 = @splat(0),
     groups2_start: [256]u8 = @splat(0),

@@ -1,6 +1,6 @@
 //! The pronunciation dictionary: word lookup, spelling rules, phoneme
-//! strings and word stress.  Pointers into the compiled dictionary are
-//! many-item pointers into the embedded `en_dict` bytes (`Translator.data`).
+//! strings and word stress.  Positions in the compiled dictionary are
+//! offsets into the embedded `en_dict` bytes (`Translator.data`).
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -82,7 +82,7 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
         tr.groups2_count[ix] = 0;
         tr.groups2_start[ix] = 255; // indicates "not set"
     }
-    @memset(&tr.letterGroups, null);
+    @memset(&tr.letter_groups, null);
     @memset(&tr.groups3, null);
 
     var p: usize = rules_off;
@@ -101,7 +101,7 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
             if (data[p] == types.rule_replacements) {
                 p = (p + 4) & ~@as(usize, 3); // advance to next word boundary
                 if (p + 4 > end) return false;
-                tr.langopts.replace_chars = data.ptr + p;
+                tr.langopts.replace_chars = data[p..];
                 while (p + 4 <= end and !(data[p] == 0 and data[p + 1] == 0 and data[p + 2] == 0 and data[p + 3] == 0)) {
                     p += 1;
                 }
@@ -114,7 +114,7 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
                 var ix: i32 = @as(i32, data[p + 1]) - 'A';
                 if (ix < 0) ix += 256;
                 p += 2;
-                if (ix >= 0 and ix < types.max_letter_groups) tr.letterGroups[@intCast(ix)] = data.ptr + p;
+                if (ix >= 0 and ix < types.max_letter_groups) tr.letter_groups[@intCast(ix)] = p;
             } else {
                 const p_end = std.mem.indexOfScalarPos(u8, data, p, 0) orelse return false;
                 const len = p_end - p;
@@ -124,19 +124,19 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
 
                 p += len + 1;
                 if (len == 1) {
-                    tr.groups1[c] = data.ptr + p;
+                    tr.groups1[c] = p;
                 } else if (len == 0) {
-                    tr.groups1[0] = data.ptr + p;
+                    tr.groups1[0] = p;
                 } else if (c == 1) {
                     // index by offset from letter base
                     if (c2 < 1 or c2 > tr.groups3.len) return false;
-                    tr.groups3[c2 - 1] = data.ptr + p;
+                    tr.groups3[c2 - 1] = p;
                 } else {
                     if (tr.n_groups2 >= types.max_rule_group2) return false;
                     if (tr.groups2_start[c] == 255) tr.groups2_start[c] = @intCast(tr.n_groups2);
                     tr.groups2_count[c] += 1;
-                    const n: usize = @intCast(tr.n_groups2);
-                    tr.groups2[n] = data.ptr + p;
+                    const n = tr.n_groups2;
+                    tr.groups2[n] = p;
                     tr.groups2_name[n] = @as(u32, c) + (@as(u32, c2) << 8);
                     tr.n_groups2 += 1;
                 }
@@ -162,7 +162,6 @@ pub fn loadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
     @memset(&tr.dictionary_name, 0);
     @memcpy(tr.dictionary_name[0..name.len], name);
     tr.data = data;
-    @memset(&tr.dict_hashtab, null);
     tr.langopts.replace_chars = null;
 
     // bytes 0-3:  number of hash table entries
@@ -170,16 +169,13 @@ pub fn loadDictionary(tr: *Translator, name: []const u8, data: []const u8) i32 {
     if (data.len <= types.max_hash_dict + 8) return 2;
     const length = phoneme_table.rd32(data, 4);
     if (phoneme_table.rd32(data, 0) != types.max_hash_dict or length == 0 or length > 0x8000000 or length >= data.len) return 2;
-    tr.data_dictlist = data.ptr;
-    tr.data_dictrules = data.ptr + length;
-
-    // set up indices into data_dictrules
+    // set up indices into the rules
     if (!initGroups(tr, data, length)) return 2;
 
-    // set up hash table for data_dictlist
+    // set up the hash table for the word list
     var p: usize = 8;
     for (0..types.max_hash_dict) |hash| {
-        tr.dict_hashtab[hash] = data.ptr + p;
+        tr.dict_hashtab[hash] = p;
         while (p < data.len and data[p] != 0) p += data[p];
         if (p >= data.len) return 2;
         p += 1; // skip over the zero which terminates the list for this hash value
@@ -390,8 +386,8 @@ pub fn getTranslatedPhonemeString(list: []const types.Phoneme, out: []u8) usize 
 // ---------------------------------------------------------------------------
 // letters
 
-fn letterGroupNo(rule: CP) i32 {
-    var groupNo: i32 = @as(i32, @as(i8, @bitCast(rule[0]))) - 'A';
+fn letterGroupNo(code: u8) i32 {
+    var groupNo: i32 = @as(i32, @as(i8, @bitCast(code))) - 'A';
     if (groupNo < 0) groupNo += 256;
     return groupNo;
 }
@@ -400,17 +396,18 @@ fn letterGroupNo(rule: CP) i32 {
 /// returns length of matching letter group or -1
 /// pre==1 — pre-rule, pre==0 — post-rule
 fn isLetterGroup(tr: *Translator, word: CP, group: i32, pre: bool) i32 {
-    var p: CP = tr.letterGroups[@intCast(group)] orelse return -1;
+    const data = tr.data;
+    var p = tr.letter_groups[@intCast(group)] orelse return -1;
     var len: i32 = 0;
 
-    while (p[0] != types.rule_group_end) {
+    while (data[p] != types.rule_group_end) {
         // If '~' (no character) is allowed in group, return 0.
-        if (p[0] == '~') return 0;
+        if (data[p] == '~') return 0;
 
         var w: CP = word;
         var skip = false;
         if (pre) {
-            len = @intCast(chars.strlen(p));
+            len = @intCast(std.mem.indexOfScalarPos(u8, data, p, 0).? - p);
             w = word;
             if (w[0] == 0) {
                 skip = true;
@@ -429,22 +426,18 @@ fn isLetterGroup(tr: *Translator, word: CP, group: i32, pre: bool) i32 {
 
         if (!skip) {
             //  Check current group
-            while (p[0] == w[0] and w[0] != 0) {
+            while (data[p] == w[0] and w[0] != 0) {
                 w += 1;
                 p += 1;
             }
-            if (p[0] == 0) { // Matched the current group.
+            if (data[p] == 0) { // Matched the current group.
                 if (pre) return len;
                 return @intCast(@intFromPtr(w) - @intFromPtr(word));
             }
         }
 
         // No match, so skip the rest of this group.
-        while (true) {
-            const c = p[0];
-            p += 1;
-            if (c == 0) break;
-        }
+        p = std.mem.indexOfScalarPos(u8, data, p, 0).? + 1;
     }
     // Not found
     return -1;
@@ -1151,19 +1144,20 @@ fn dollarRule(word: [*]u8, word_start: [*]u8, consumed: usize, group_length: usi
 /// Checks a specified word against dictionary rules.
 /// `word` points to the current character group within the input word; it is
 /// advanced as characters are consumed.  `match_out` returns the best match.
-fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?CP, match_out: *RuleMatch, word_flags: types.WordFlags, dict_flags: types.DictAttributes) void {
-    var rule: CP = rule_in orelse {
+fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usize, rule_in: ?usize, match_out: *RuleMatch, word_flags: types.WordFlags, dict_flags: types.DictAttributes) void {
+    const d = tr.data;
+    var rule = rule_in orelse {
         match_out.points = 0;
         word.* += 1;
         return;
     };
 
     var total_consumed: usize = 0;
-    var common_phonemes: ?CP = null;
+    var common_phonemes: ?usize = null;
     var best = RuleMatch{};
 
     // search through dictionary rules
-    while (rule[0] != types.rule_group_end) {
+    while (d[rule] != types.rule_group_end) {
         var check_atstart = false;
         var consumed: usize = 0; // number of letters consumed from input
         var distance_left: i32 = -2;
@@ -1183,7 +1177,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
 
         // work through next rule until end, or until no-match proved
         while (failed == 0) {
-            var rb = rule[0];
+            var rb = d[rule];
             rule += 1;
             var add_points: i32 = 0;
 
@@ -1193,13 +1187,13 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         if (common_phonemes) |cp| {
                             var mp = cp;
                             while (true) {
-                                rb = mp[0];
+                                rb = d[mp];
                                 mp += 1;
                                 if (rb == 0 or rb == types.rule_phonemes) break;
                                 if (rb == types.rule_condition) mp += 1; // skip over condition number
                                 if (rb == types.rule_linenum) mp += 2; // skip over line number
                             }
-                            match.phonemes = std.mem.sliceTo(mp, 0);
+                            match.phonemes = std.mem.sliceTo(d[mp..], 0);
                         } else match.phonemes = "";
                         rule -= 1; // so we are still pointing at the 0
                         failed = 2; // matched OK
@@ -1219,13 +1213,13 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                     },
                     types.rule_post => match_type = types.rule_post,
                     types.rule_phonemes => {
-                        match.phonemes = std.mem.sliceTo(rule, 0);
+                        match.phonemes = std.mem.sliceTo(d[rule..], 0);
                         failed = 2; // matched OK
                     },
                     types.rule_ph_common => common_phonemes = rule,
                     types.rule_condition => {
                         // conditional rule, next byte gives condition number
-                        const condition_num = rule[0];
+                        const condition_num = d[rule];
                         rule += 1;
                         const dc: u32 = @bitCast(tr.dict_condition);
                         if (condition_num >= 32) {
@@ -1271,7 +1265,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
 
                     switch (rb) {
                         types.rule_lettergp => {
-                            const letter_group = letterGroupNo(rule);
+                            const letter_group = letterGroupNo(d[rule]);
                             rule += 1;
                             if (isLetter(tr, letter_w, letter_group)) {
                                 var lg_pts: i32 = 20;
@@ -1281,7 +1275,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         types.rule_lettergp2 => { // match against a list of utf-8 strings
-                            const letter_group = letterGroupNo(rule);
+                            const letter_group = letterGroupNo(d[rule]);
                             rule += 1;
                             const n_bytes = isLetterGroup(tr, post_ptr - 1, letter_group, false);
                             if (n_bytes >= 0) {
@@ -1322,7 +1316,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         },
                         types.rule_dollar => {
                             post_ptr -= 1;
-                            const command = rule[0];
+                            const command = d[rule];
                             rule += 1;
                             if (command == types.dollar_unpr) {
                                 match.end_type = .{ .unpron = true }; // $unpron
@@ -1351,7 +1345,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             var vowel_count: i32 = 0;
 
                             var syllable_count: i32 = 1;
-                            while (rule[0] == types.rule_syllable) {
+                            while (d[rule] == types.rule_syllable) {
                                 rule += 1;
                                 syllable_count += 1; // number of syllables to match
                             }
@@ -1385,11 +1379,11 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             var p: CP = post_ptr - 1; // to allow empty jump (without letter between), go one back
                             var p2: CP = p; // pointer to the previous character in the word
                             var rule_w: u21 = 0; // first wide character of skip rule
-                            _ = chars.utf8In(&rule_w, rule);
+                            _ = chars.utf8In(&rule_w, d[rule..].ptr);
                             var g_bytes: i32 = -1; // bytes of successfully found character group
                             while (letter_w != rule_w and letter_w != types.rule_space and letter_w != 0 and g_bytes == -1) {
                                 if (rule_w == types.rule_lettergp2)
-                                    g_bytes = isLetterGroup(tr, p, letterGroupNo(rule + 1), false);
+                                    g_bytes = isLetterGroup(tr, p, letterGroupNo(d[rule + 1]), false);
                                 p2 = p;
                                 p += chars.utf8In(&letter_w, p);
                             }
@@ -1415,7 +1409,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         },
                         types.rule_ending => {
                             // next 3 bytes are a (non-zero) ending type. 2 bytes of flags + suffix length
-                            const end_type: types.Suffix = @bitCast((@as(u32, rule[0]) << 16) + (@as(u32, rule[1] & 0x7f) << 8) + @as(u32, rule[2] & 0x7f));
+                            const end_type: types.Suffix = @bitCast((@as(u32, d[rule]) << 16) + (@as(u32, d[rule + 1] & 0x7f) << 8) + @as(u32, d[rule + 2] & 0x7f));
 
                             if (tr.word_vowel_count == 0 and !end_type.prefix and (tr.langopts.param[types.lopt_suffix] & 1) != 0) {
                                 failed = 1; // don't match a suffix rule if there are no previous syllables (needed for lang=tr).
@@ -1460,7 +1454,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
 
                     switch (rb) {
                         types.rule_lettergp => {
-                            const letter_group = letterGroupNo(rule);
+                            const letter_group = letterGroupNo(d[rule]);
                             rule += 1;
                             if (isLetter(tr, letter_w, letter_group)) {
                                 var lg_pts: i32 = 20;
@@ -1470,7 +1464,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             } else failed = 1;
                         },
                         types.rule_lettergp2 => { // match against a list of utf-8 strings
-                            const letter_group = letterGroupNo(rule);
+                            const letter_group = letterGroupNo(d[rule]);
                             rule += 1;
                             const n_bytes = isLetterGroup(tr, pre_ptr, letter_group, true);
                             if (n_bytes >= 0) {
@@ -1505,7 +1499,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         },
                         types.rule_dollar => {
                             pre_ptr += 1;
-                            const command = rule[0];
+                            const command = d[rule];
                             rule += 1;
                             if (command == types.dollar_list or (command & 0xf0) == 0x20) {
                                 dollarRule(word.*, word_start, consumed, group_length, tr, command, &failed, &add_points);
@@ -1514,7 +1508,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                         types.rule_syllable => {
                             // more than specified number of vowels to the left
                             var syllable_count: i32 = 1;
-                            while (rule[0] == types.rule_syllable) {
+                            while (d[rule] == types.rule_syllable) {
                                 rule += 1;
                                 syllable_count += 1; // number of syllables to match
                             }
@@ -1569,16 +1563,16 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
                             var p2: CP = p; // pointer to previous character in word
                             var g_bytes: i32 = -1; // bytes of successfully found character group
 
-                            while (p[0] != rule[0] and p[0] != types.rule_space and p[0] != 0 and g_bytes == -1) {
+                            while (p[0] != d[rule] and p[0] != types.rule_space and p[0] != 0 and g_bytes == -1) {
                                 p2 = p;
                                 p -= 1;
-                                if (rule[0] == types.rule_lettergp2)
-                                    g_bytes = isLetterGroup(tr, p2, letterGroupNo(rule + 1), true);
+                                if (d[rule] == types.rule_lettergp2)
+                                    g_bytes = isLetterGroup(tr, p2, letterGroupNo(d[rule + 1]), true);
                             }
 
                             // if succeed, set pre_ptr to next character after 'xy' and remaining
                             // 'xy' part is checked as usual in following cycles of PRE rule characters
-                            if (p[0] == rule[0]) pre_ptr = p2;
+                            if (p[0] == d[rule]) pre_ptr = p2;
                             if (g_bytes >= 0) pre_ptr = p2 + 1;
                         },
                         else => {
@@ -1613,11 +1607,7 @@ fn matchRule(tr: *Translator, word: *[*]u8, word_start: [*]u8, group_length: usi
         }
 
         // skip phoneme string to reach start of next template
-        while (true) {
-            const c = rule[0];
-            rule += 1;
-            if (c == 0) break;
-        }
+        rule = std.mem.indexOfScalarPos(u8, d, rule, 0).? + 1;
     }
 
     // advance input data pointer
@@ -1650,7 +1640,7 @@ pub fn translateRules(tr: *Translator, p_start: [*]u8, phonemes: *types.Phonemes
     var word_copy: [types.max_word_bytes]u8 = @splat(0);
     const str_pause = [2]u8{ types.phon_pause_nolink, 0 };
 
-    if (tr.data_dictrules == null) return .{};
+    if (tr.data.len == 0) return .{};
 
     const dict_flags0: types.DictAttributes = if (dict_flags) |d| d.attrs else .{};
 
@@ -1975,17 +1965,15 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: *types.Phonemes, 
     _ = word_orig;
 
     const hash: usize = @intCast(hashDictionary(word_t));
-    var p: CP = tr.dict_hashtab[hash] orelse {
-        flags.attrs = .{};
-        return null;
-    };
+    const d = tr.data;
+    var p = tr.dict_hashtab[hash];
 
     // Find the first entry in the list for this hash value which matches.
     // This corresponds to the last matching entry in the *_list file.
-    while (p[0] != 0) {
-        var next: CP = p + p[0];
+    while (d[p] != 0) {
+        const next = p + d[p];
 
-        if ((p[1] & 0x7f) != wlen or !std.mem.eql(u8, word_t[0 .. wlen & 0x3f], (p + 2)[0 .. wlen & 0x3f])) {
+        if ((d[p + 1] & 0x7f) != wlen or !std.mem.eql(u8, word_t[0 .. wlen & 0x3f], d[p + 2 ..][0 .. wlen & 0x3f])) {
             // bit 6 of wlen indicates whether the word has been compressed; so we need to match on this also.
             p = next;
             continue;
@@ -1996,23 +1984,23 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: *types.Phonemes, 
 
         var dictionary_flags: types.DictAttributes = .{};
         var dictionary_flags2: types.DictConditions = .{};
-        const no_phonemes = (p[1] & 0x80) != 0;
+        const no_phonemes = (d[p + 1] & 0x80) != 0;
 
-        p += (p[1] & 0x3f) + 2;
+        p += (d[p + 1] & 0x3f) + 2;
 
         var phoneme_len: usize = 0;
         if (no_phonemes) {
             phonetic.clear();
         } else {
-            const ph = std.mem.sliceTo(p, 0);
+            const ph = std.mem.sliceTo(d[p..], 0);
             phonetic.set(ph[0..@min(ph.len, types.max_phoneme_bytes - 1)]);
             phoneme_len = ph.len;
             p += phoneme_len + 1;
         }
 
-        while (@intFromPtr(p) < @intFromPtr(next)) {
+        while (p < next) {
             // examine the flags which follow the phoneme string
-            const flag = p[0];
+            const flag = d[p];
             p += 1;
             const dc: u32 = @bitCast(tr.dict_condition);
             if (flag >= 100) {
@@ -2027,7 +2015,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: *types.Phonemes, 
             } else if (flag > 80) {
                 // flags 81 to 90  match more than one word
                 // This comes after the other flags
-                const n_chars: usize = @intFromPtr(next) - @intFromPtr(p);
+                const n_chars = next - p;
                 const skipwords: i32 = @as(i32, flag) - 80;
 
                 // don't use the contraction if any of the words are emphasized
@@ -2041,7 +2029,7 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: *types.Phonemes, 
                     }
                 }
 
-                if (!std.mem.eql(u8, word2[0..n_chars], p[0..n_chars])) condition_failed = true;
+                if (!std.mem.eql(u8, word2[0..n_chars], d[p..next])) condition_failed = true;
 
                 if (condition_failed) {
                     p = next;
@@ -2062,7 +2050,6 @@ fn lookupDict2(tr: *Translator, word: CP, word2: CP, phonetic: *types.Phonemes, 
                 dictionary_flags = @bitCast(dictionary_flags.bits() | bit(flag));
             }
         }
-        next = p; // (unused after this point)
 
         if (condition_failed) {
             condition_failed = false;
