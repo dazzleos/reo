@@ -487,10 +487,7 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
         if (ph_code == 255) continue; // unknown phoneme
 
         // Add the phonemes to the first stage phoneme list (ph_list2)
-        const ph = phoneme_table.tab()[ph_code] orelse {
-            std.debug.print("Invalid phoneme code {d}\n", .{ph_code});
-            continue;
-        };
+        const ph = phoneme_table.tab()[ph_code] orelse continue; // not in this phoneme table
 
         const n = tr.shared.n_ph_list2;
         if (ph_code == types.phon_switch) {

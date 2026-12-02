@@ -29,6 +29,8 @@ pub const Language = enum {
     ar,
     /// Japanese (kana), eSpeak NG's "ja" voice
     ja,
+    /// Chinese (Mandarin), eSpeak NG's "cmn" voice
+    cmn,
 
     /// The name of the language's phoneme table.
     pub fn phonemeTable(l: Language) []const u8 {
@@ -41,6 +43,7 @@ pub const Language = enum {
             .pt_pt => "pt-pt",
             .ar => "ar",
             .ja => "ja",
+            .cmn => "cmn",
         };
     }
 
@@ -55,6 +58,7 @@ pub const Language = enum {
             .pt_br, .pt_pt => "pt",
             .ar => "ar",
             .ja => "ja",
+            .cmn => "cmn",
         };
     }
 };
@@ -110,8 +114,9 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
         .ar => arabic(tr),
         // languages without settings of their own
         .ja => tr.langopts.param[types.lopt_unpronouncable] = 1, // disable check for unpronouncable words
+        .cmn => chinese(tr),
     }
-    tr.translator_name = types.langCode(name[0], name[1]);
+    tr.translator_name = languageCode(name);
     processLanguageOptions(&tr.langopts);
     tr.phoneme_tab_ix = @intCast(table);
     tr.shared.phoneme_tab_ix = table;
@@ -143,10 +148,19 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
         },
         .ar => tr.langopts.stress_rule = .antepenultimate, // stressRule 4
         .ja => setIntonation(tr, 4),
+        .cmn => tr.langopts.word_gap = 1, // words 1
     }
 
     dictionary.loadDictionary(tr, name, dictionary_data) catch return error.BadDictionary;
     tr.shared.option_wordgap = 0;
+}
+
+/// A language's name as a code: its letters, one per byte ("en" is
+/// 'e' << 8 | 'n').
+fn languageCode(name: []const u8) i32 {
+    var code: i32 = 0;
+    for (name) |c| code = (code << 8) | c;
+    return code;
 }
 
 /// The intonation option (its low byte is the intonation group).
@@ -406,4 +420,21 @@ fn arabic(tr: *Translator) void {
     setLetterBitsUtf8(tr, 5, " ّ ", offset_arabic); // G  shadda
     setLetterBitsUtf8(tr, 3, " ّ ", offset_arabic); // H  hamza (as eSpeak NG has it: the shadda)
     setLetterBitsUtf8(tr, 6, " ّ ", offset_arabic); // Y  sukun (as eSpeak NG has it: the shadda)
+}
+
+fn chinese(tr: *Translator) void {
+    tr.stress_lengths = .{ 230, 150, 230, 230, 230, 0, 240, 250 }; // 1=tone5. end-of-sentence, 6=tone 1&4, 7=tone 2&3
+    tr.stress_amps = .{ 22, 16, 22, 22, 22, 22, 22, 22 };
+
+    tr.langopts.stress_rule = .last; // stress on final syllable of a "word"
+    tr.langopts.stress_flags = types.s_no_dim; // don't automatically set diminished stress (may be set in the intonation module)
+    tr.langopts.vowel_pause = 0;
+    tr.langopts.tone_language = 1; // a tone language: pitches from the tones
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+    tr.langopts.tone_numbers = 1; // a number after letters indicates a tone number (eg. pinyin or jyutping)
+    tr.langopts.ideographs = 1;
+    tr.langopts.our_alphabet = offset_cjk;
+    tr.langopts.word_gap = 0x21; // length of a final vowel is less dependent on the next consonant, don't merge consonant with next word
+    tr.langopts.textmode = true;
+    tr.langopts.listx = 1; // compile *_listx after *_list
 }

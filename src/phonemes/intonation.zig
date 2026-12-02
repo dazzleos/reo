@@ -849,7 +849,97 @@ fn calcGroupPitches(tr: *Translator, syllable_tab: []Syllable, tunes: bool, star
     return tr.shared.intonation.tone_pitch_env;
 }
 
-/// The phoneme providing the tone for `p`.
+/// The code of the phoneme with the two-letter mnemonic `m1 m2` (a tone).
+fn tone(m1: u8, m2: u8) u8 {
+    return phoneme_table.phonemeCode(@as(u32, m1) | (@as(u32, m2) << 8));
+}
+
+/// The pitches of a tone language's clause (Mandarin's): each syllable's
+/// tone, after tone sandhi.
+fn calcPitchesTone(tr: *Translator, list: []Phoneme) void {
+    const tab = phoneme_table.tab();
+    const is_mandarin = tr.translator_name == types.langCode('z', 'h') or
+        tr.translator_name == ('c' << 16) | ('m' << 8) | 'n';
+
+    // the last stressed syllable
+    var final_stressed: usize = 0;
+    for (list, 0..) |p, ix| {
+        if (p.type == .vowel and p.stresslevel >= 4) final_stressed = ix;
+    }
+    list[final_stressed].stresslevel = 7;
+
+    var pause = true;
+    var tone_promoted = false;
+    var prev_p: *Phoneme = &list[0];
+    var prev_tph = tab[types.phon_pause].?; // forget across word boundary
+    var prevw_tph = prev_tph; // remember across word boundary
+
+    // tone sandhi
+    for (list, 0..) |*p, ix| {
+        if (p.type == .pause and p.ph.?.std_length > 50) {
+            pause = true; // there is a pause since the previous vowel
+            prevw_tph = tab[types.phon_pause].?; // forget previous tone
+        }
+        if (p.newword != 0) prev_tph = tab[types.phon_pause].?; // forget across word boundaries
+
+        if (!p.synthflags.syllable) continue;
+        var tone_ph = p.tone_ph;
+        var tph = tab[tone_ph].?;
+
+        if (is_mandarin) {
+            if (tone_ph == 0) {
+                if (pause or tone_promoted) {
+                    tone_ph = tone('5', '5'); // no previous vowel, use tone 1
+                    tone_promoted = true;
+                } else {
+                    tone_ph = tone('1', '1'); // default tone 5
+                }
+                p.tone_ph = tone_ph;
+                tph = tab[tone_ph].?;
+            } else tone_promoted = false;
+
+            if (ix == final_stressed) {
+                if (tph.mnemonic == 0x3535 or tph.mnemonic == 0x3135) {
+                    // change sentence final tone 1 or 4 to stress 6, not 7
+                    list[final_stressed].stresslevel = 6;
+                }
+            }
+
+            if (prevw_tph.mnemonic == 0x343132) { // [214]
+                if (tph.mnemonic == 0x343132) // [214]
+                    prev_p.tone_ph = tone('3', '5')
+                else
+                    prev_p.tone_ph = tone('2', '1');
+            }
+            if (prev_tph.mnemonic == 0x3135 and tph.mnemonic == 0x3135) // [51] + [51]
+                prev_p.tone_ph = tone('5', '3');
+
+            if (tph.mnemonic == 0x3131) { // [11] Tone 5
+                // tone 5, change its level depending on the previous tone (across word boundaries)
+                if (prevw_tph.mnemonic == 0x3535) p.tone_ph = tone('2', '2');
+                if (prevw_tph.mnemonic == 0x3533) p.tone_ph = tone('3', '3');
+                if (prevw_tph.mnemonic == 0x343132) p.tone_ph = tone('4', '4');
+
+                // tone 5 is unstressed (shorter)
+                p.stresslevel = 0; // diminished stress
+            }
+        }
+
+        prev_p = p;
+        prevw_tph = tph;
+        prev_tph = tph;
+        pause = false;
+    }
+
+    // convert tone numbers to pitch (with no pitch gradient through the clause)
+    for (list) |*p| {
+        if (!p.synthflags.syllable) continue;
+        if (p.tone_ph == 0) p.tone_ph = types.phon_default_tone; // no tone specified, use default tone 1
+        p.pitch1 = tab[p.tone_ph].?.start_type;
+        p.pitch2 = tab[p.tone_ph].?.end_type;
+    }
+}
+
 /// Calculate the pitch (pitch1, pitch2, env) and final stresslevel of the
 /// vowels of the clause.  `list` is phoneme_list[0..n_phoneme_list].
 /// clause_type: 0=. 1=, 2=? 3=! 4=none
@@ -881,6 +971,11 @@ pub fn calcPitches(tr: *Translator, clause_type: i32, list: []Phoneme) void {
 
     if (n_st == 0)
         return; // nothing to do
+
+    if (tr.langopts.tone_language == 1) {
+        calcPitchesTone(tr, list);
+        return;
+    }
 
     var option = tr.langopts.intonation_group;
     if (option >= types.intonation_types)

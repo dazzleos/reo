@@ -7,6 +7,7 @@ const types = @import("types.zig");
 const translator = @import("translator.zig");
 const chars = @import("characters.zig");
 const phoneme_table = @import("../phonemes/table.zig");
+const program = @import("../phonemes/program.zig");
 const numbers = @import("numbers.zig");
 const clause = @import("clause.zig");
 const Cursor = @import("cursor.zig").Cursor;
@@ -92,7 +93,6 @@ fn initGroups(tr: *Translator, data: []const u8, rules_off: usize) bool {
     if (p < end and data[p] != types.rule_group_end) {
         while (p < end and data[p] != 0) {
             if (data[p] != types.rule_group_start) {
-                std.debug.print("Bad rules data in the dictionary at 0x{x}\n", .{p - rules_off});
                 return false;
             }
             p += 1;
@@ -371,6 +371,9 @@ pub fn getTranslatedPhonemeString(list: []const types.Phoneme, out: []u8) usize 
             if (plist.synthflags.syllable and plist.type != .vowel) {
                 // syllablic consonant
                 writePhMnemonic(&buf, &n, phtab(types.phon_syllabic).?, plist);
+            }
+            if (plist.tone_ph > 0) {
+                if (program.tonePhoneme(plist)) |tone| writePhMnemonic(&buf, &n, tone, plist);
             }
         }
         if (phon_out_ix + n >= out.len) break;

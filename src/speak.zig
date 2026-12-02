@@ -1,6 +1,6 @@
 //! Text to speech: eSpeak NG's voices for American English ("en-us"),
 //! Spanish ("es"), French ("fr"), German ("de"), Portuguese ("pt-br",
-//! "pt"), Arabic ("ar") and Japanese ("ja").
+//! "pt"), Arabic ("ar"), Japanese ("ja") and Mandarin Chinese ("cmn").
 //!
 //! Output is 16 bit mono samples at `sample_rate`.  A `Speaker` holds the
 //! whole engine for one language; speakers are independent of each other.

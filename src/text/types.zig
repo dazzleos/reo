@@ -613,6 +613,7 @@ pub const PhonemeType = @import("../phonemes/table.zig").PhonemeType;
 pub const PhonemeFlags = @import("../phonemes/table.zig").PhonemeFlags;
 
 // fixed phoneme code numbers
+pub const phon_default_tone = 17;
 pub const phon_control = 1;
 pub const phon_stress_u = 2;
 pub const phon_stress_d = 3;

@@ -119,6 +119,18 @@ test "french, with english words" {
     try testing.expectEqualStrings("(en)f'eIsbUk(fr) e (en)g'u:g@L(fr)", clause.phonemeString(&buf));
 }
 
+test "mandarin, a tone language" {
+    const s = try speak.Speaker.create(testing.allocator, .{ .language = .cmn, .dictionary = @embedFile("cmn_dict") });
+    defer s.destroy(testing.allocator);
+    var phonemizer = s.phonemizer("你好。");
+    var buf: [256]u8 = undefined;
+    const clause = phonemizer.next().?;
+    try testing.expectEqualStrings("ni35X'Au214_|", clause.phonemeString(&buf));
+    const samples = try s.say(testing.allocator, "你好。");
+    defer testing.allocator.free(samples);
+    try testing.expect(samples.len > 0);
+}
+
 test "a language other than English needs its dictionary" {
     try testing.expectError(error.NoDictionary, speak.Speaker.create(testing.allocator, .{ .language = .es }));
 }
