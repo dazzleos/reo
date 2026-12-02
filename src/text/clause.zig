@@ -179,8 +179,8 @@ fn setPlist2(p: *types.Phoneme, phcode: u8) void {
     p.sourceix = 0;
 }
 
-fn countSyllables(phonemes: []const u8) i32 {
-    var count: i32 = 0;
+fn countSyllables(phonemes: []const u8) usize {
+    var count: usize = 0;
     for (phonemes) |code| {
         if (phoneme_table.phoneme_tab[code].?.type == .vowel) count += 1;
     }

@@ -315,7 +315,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
                 return .{};
             }
 
-            found = numbers.translateNumber(tr, word1, &phonemes, &dictionary_flags, wtab, wtab_remaining, 0) != 0;
+            found = numbers.translateNumber(tr, word1, &phonemes, &dictionary_flags, wtab, wtab_remaining, 0);
         }
 
         if (!found and !(wflags.first_upper and !wflags.all_upper)) {
@@ -324,7 +324,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
             if ((tr.langopts.numbers & types.num_roman) != 0 or ((tr.langopts.numbers & types.num_roman_capitals) != 0 and wflags.all_upper)) {
                 if (wflags.last_word or wtab_remaining <= 1 or !wtab[1].flags.nospace) {
                     // don't use Roman number if this word is not separated from the next word (eg. "XLTest")
-                    found = numbers.translateRoman(tr, word1, &phonemes, wtab, wtab_remaining) != 0;
+                    found = numbers.translateRoman(tr, word1, &phonemes, wtab, wtab_remaining);
                     if (found)
                         dictionary_flags.attrs.abbrev = true; // prevent emphasis if capitals
                 }
