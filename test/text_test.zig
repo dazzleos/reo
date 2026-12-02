@@ -10,7 +10,7 @@ test "every module compiles" {
 // phonemes tool).
 test "phonemes of corpus line 1" {
     const gpa = std.testing.allocator;
-    const speaker = try speak.Speaker.create(gpa);
+    const speaker = try speak.Speaker.create(gpa, .{});
     defer speaker.destroy(gpa);
     const tr = &speaker.translator;
     var out: std.ArrayList(u8) = .empty;

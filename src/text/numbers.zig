@@ -1,8 +1,8 @@
 //! Letter names, accented letters, Roman numerals and numbers.
 //!
-//! Language specific code for some other languages (hu, ml, the
-//! decimal-fraction modes NUM_DFRACTION_*, the thousands variants of
-//! M_Variant, the switch to translator3) is omitted.
+//! Code only other languages need is not ported: most decimal fraction
+//! modes (all but Spanish's and Polish's), the variant names of thousands,
+//! and some of Hungarian's and Malayalam's number forms.
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -1583,11 +1583,36 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
         }
     }
 
-    // (the NUM_DFRACTION_* modes of other languages are omitted; English
-    // speaks decimal fractions as individual digits)
     stop: {
         while (decimal_point) {
             n_digits += 1;
+
+            var decimal_count: usize = 0;
+            while (chars.isDigit09(word.peek(n_digits + decimal_count))) decimal_count += 1;
+
+            const mode = tr.langopts.numbers & types.num_dfraction_bits;
+            if (mode == types.num_dfraction_2 or mode == types.num_dfraction_4) {
+                // leading zeros one by one, then the rest as a number (if it
+                // is short enough)
+                const max_decimal_count: usize = if (mode == types.num_dfraction_4) 5 else 2;
+                while (word.peek(n_digits) == '0') {
+                    _ = dictionary.lookup(tr, "_0", &buf1);
+                    if (ph_out.len + buf1.len + 1 > ph_out.capacity) break :stop;
+                    ph_out.append(buf1.items());
+                    decimal_count -= 1;
+                    n_digits += 1;
+                }
+                if (decimal_count <= max_decimal_count and chars.isDigit09(word.peek(n_digits))) {
+                    var fraction: i32 = 0;
+                    for (0..decimal_count) |i| fraction = fraction * 10 + (word.peek(n_digits + i) - '0');
+                    lookupNum3(tr, fraction, &buf1, false, 0, .{});
+                    if (ph_out.len + buf1.len + 1 > ph_out.capacity) break :stop;
+                    ph_out.append(buf1.items());
+                    n_digits += decimal_count;
+                }
+            }
+            // (the other languages' decimal fraction modes are not ported:
+            // their digits are spoken one by one)
 
             var c: u8 = 0;
             while (true) {

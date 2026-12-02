@@ -3,12 +3,16 @@
 //! speak --phonemes "text"               the phonemes of each clause
 //! speak --corpus corpus.txt outdir      every line to outdir/NNN.pcm, in one
 //!                                       process (eSpeak NG keeps state between texts)
-//! speak --phl "text"                    phoneme lists after CalcLengths (debugging)
+//! speak --phl "text"                    phoneme lists after the lengths are set (debugging)
+//!
+//! Before these, `--language es --dictionary es_dict` speaks another
+//! language, with its compiled eSpeak NG dictionary.
 const std = @import("std");
 const speak = @import("speak");
 
 const usage =
-    \\usage: speak [--raw] "text" out.wav
+    \\usage: speak [--language xx --dictionary xx_dict] ...
+    \\       speak [--raw] "text" out.wav
     \\       speak --phonemes "text"
     \\       speak --corpus corpus.txt outdir
     \\       speak --phl "text"
@@ -26,11 +30,25 @@ pub fn main(init: std.process.Init) !void {
     const cwd = std.Io.Dir.cwd();
     var args = init.minimal.args.iterate();
     _ = args.next();
-    const first = args.next() orelse fail(io);
+    var first = args.next() orelse fail(io);
 
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
-    const speaker = try speak.Speaker.create(gpa, .{});
+    var options: speak.Options = .{};
+    var dictionary: ?[]u8 = null;
+    defer if (dictionary) |d| gpa.free(d);
+    while (true) {
+        if (std.mem.eql(u8, first, "--language")) {
+            const name = args.next() orelse fail(io);
+            options.language = std.meta.stringToEnum(speak.Language, name) orelse fail(io);
+        } else if (std.mem.eql(u8, first, "--dictionary")) {
+            const path = args.next() orelse fail(io);
+            dictionary = try cwd.readFileAlloc(io, path, gpa, .unlimited);
+            options.dictionary = dictionary;
+        } else break;
+        first = args.next() orelse fail(io);
+    }
+    const speaker = try speak.Speaker.create(gpa, options);
     defer speaker.destroy(gpa);
 
     if (std.mem.eql(u8, first, "--phonemes")) {

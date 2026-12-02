@@ -40,6 +40,8 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{.{ .name = "speak", .module = speak }},
         }) });
+        // Spanish, for the tests (the library takes it at run time)
+        t.root_module.addAnonymousImport("es_dict", .{ .root_source_file = b.path("data/es_dict") });
         test_step.dependOn(&b.addRunArtifact(t).step);
     }
 }

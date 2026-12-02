@@ -38,7 +38,7 @@ fn streamed(speaker: *speak.Speaker, gpa: std.mem.Allocator, text: []const u8) !
 test "say() and Speech match eSpeak NG on the corpus" {
     const corpus = try readCorpus();
     defer testing.allocator.free(corpus);
-    const speaker = try speak.Speaker.create(testing.allocator);
+    const speaker = try speak.Speaker.create(testing.allocator, .{});
     defer speaker.destroy(testing.allocator);
 
     var lines = std.mem.splitScalar(u8, corpus, '\n');
@@ -66,7 +66,7 @@ test "say() and Speech match eSpeak NG on the corpus" {
 test "Phonemizer gives eSpeak NG's phonemes" {
     const corpus = try readCorpus();
     defer testing.allocator.free(corpus);
-    const speaker = try speak.Speaker.create(testing.allocator);
+    const speaker = try speak.Speaker.create(testing.allocator, .{});
     defer speaker.destroy(testing.allocator);
 
     var lines = std.mem.splitScalar(u8, corpus, '\n');
@@ -91,14 +91,38 @@ test "Phonemizer gives eSpeak NG's phonemes" {
     }
 }
 
+const spanish: speak.Options = .{ .language = .es, .dictionary = @embedFile("es_dict") };
+
+test "spanish" {
+    const s = try speak.Speaker.create(testing.allocator, spanish);
+    defer s.destroy(testing.allocator);
+    var phonemizer = s.phonemizer("Hola, ¿cómo estás?");
+    var buf: [256]u8 = undefined;
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(testing.allocator);
+    while (phonemizer.next()) |clause| {
+        try got.appendSlice(testing.allocator, clause.phonemeString(&buf));
+        try got.append(testing.allocator, '\n');
+        var w = s.waveform(clause);
+        var samples: [512]i16 = undefined;
+        while (w.read(&samples) > 0) {}
+    }
+    try testing.expectEqualStrings("'ola\nk'omo est'as\n", got.items);
+}
+
+test "a language other than English needs its dictionary" {
+    try testing.expectError(error.NoDictionary, speak.Speaker.create(testing.allocator, .{ .language = .es }));
+}
+
 test "speakers are independent" {
     const gpa = testing.allocator;
-    const texts = [_][]const u8{ "Hello World. How are you today?", "The quick brown fox, the lazy dog; jumped over: the moon." };
+    const texts = [_][]const u8{ "Hello World. How are you today?", "El niño come una manzana en el jardín, ¿verdad?" };
+    const options = [_]speak.Options{ .{}, spanish };
 
     // each text alone, from a fresh speaker
     var alone: [2][]i16 = undefined;
-    for (texts, &alone) |text, *out| {
-        const s = try speak.Speaker.create(gpa);
+    for (texts, options, &alone) |text, o, *out| {
+        const s = try speak.Speaker.create(gpa, o);
         defer s.destroy(gpa);
         out.* = try s.say(gpa, text);
     }
@@ -106,7 +130,7 @@ test "speakers are independent" {
 
     // both at once, a buffer from each in turn
     var speakers: [2]*speak.Speaker = undefined;
-    for (&speakers) |*s| s.* = try speak.Speaker.create(gpa);
+    for (&speakers, options) |*s, o| s.* = try speak.Speaker.create(gpa, o);
     defer for (speakers) |s| s.destroy(gpa);
     var speeches = [2]speak.Speech{ speakers[0].speech(texts[0]), speakers[1].speech(texts[1]) };
     var got = [2]std.ArrayList(i16){ .empty, .empty };
@@ -126,10 +150,11 @@ test "speakers are independent" {
 
 test "speakers on two threads at once" {
     const gpa = testing.allocator;
-    const texts = [_][]const u8{ "There are seven new messages in your inbox.", "It costs $5.99, about 50% of 200 people." };
+    const texts = [_][]const u8{ "There are seven new messages in your inbox.", "Cuesta 5,99 €, el 50 % de 200 personas." };
+    const options = [_]speak.Options{ .{}, spanish };
     var alone: [2][]i16 = undefined;
-    for (texts, &alone) |text, *out| {
-        const s = try speak.Speaker.create(gpa);
+    for (texts, options, &alone) |text, o, *out| {
+        const s = try speak.Speaker.create(gpa, o);
         defer s.destroy(gpa);
         out.* = try s.say(gpa, text);
     }
@@ -137,9 +162,10 @@ test "speakers on two threads at once" {
 
     const Job = struct {
         text: []const u8,
+        options: speak.Options,
         result: ?[]i16 = null,
         fn run(job: *@This()) void {
-            const s = speak.Speaker.create(std.heap.page_allocator) catch return;
+            const s = speak.Speaker.create(std.heap.page_allocator, job.options) catch return;
             defer s.destroy(std.heap.page_allocator);
             // a few times over, so the threads overlap
             for (0..5) |_| {
@@ -148,7 +174,7 @@ test "speakers on two threads at once" {
             }
         }
     };
-    var jobs = [2]Job{ .{ .text = texts[0] }, .{ .text = texts[1] } };
+    var jobs = [2]Job{ .{ .text = texts[0], .options = options[0] }, .{ .text = texts[1], .options = options[1] } };
     var threads: [2]std.Thread = undefined;
     for (&threads, &jobs) |*t, *j| t.* = try std.Thread.spawn(.{}, Job.run, .{j});
     for (threads) |t| t.join();
@@ -156,8 +182,8 @@ test "speakers on two threads at once" {
     for (jobs) |j| try testing.expect(j.result != null);
     // the last of five runs carries state from the four before it, so it is
     // compared with five runs on one thread
-    for (texts, jobs) |text, j| {
-        const s = try speak.Speaker.create(gpa);
+    for (texts, options, jobs) |text, o, j| {
+        const s = try speak.Speaker.create(gpa, o);
         defer s.destroy(gpa);
         var last: []i16 = &.{};
         for (0..5) |_| {

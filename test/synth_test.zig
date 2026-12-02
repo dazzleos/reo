@@ -34,7 +34,6 @@ test "the synthesiser matches gold/*.pcm" {
             std.debug.print("line {d:0>3}: MISMATCH got {d} bytes, gold {d} bytes, first diff at byte {d}\n", .{ ix, out.items.len, gold.len, d });
         }
     }
-    std.debug.print("synthesiser: {d}/{d} lines match gold PCM\n", .{ matched, total });
     try std.testing.expectEqual(total, matched);
 }
 
@@ -47,9 +46,9 @@ test "the en-us voice is eSpeak NG's" {
     const replay = try phl.Replay.create(std.testing.allocator);
     defer replay.destroy(std.testing.allocator);
     _ = try replay.parse(arena_state.allocator(), text);
-    try std.testing.expectEqualDeep(replay.synth.voice, internal.voice.en_us);
-    try std.testing.expectEqual(80, internal.phoneme_table.lookupPhonemeTable(internal.voice.en_us_phonemes));
-    const speaker = try speak.Speaker.create(std.testing.allocator);
+    try std.testing.expectEqualDeep(replay.synth.voice, internal.voice.default);
+    try std.testing.expectEqual(80, internal.phoneme_table.lookupPhonemeTable("en-us"));
+    const speaker = try speak.Speaker.create(std.testing.allocator, .{});
     defer speaker.destroy(std.testing.allocator);
     try std.testing.expectEqualSlices(i32, &replay.synth.lang_param, &speaker.translator.langopts.param);
 }

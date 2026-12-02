@@ -2,22 +2,37 @@
 //! phoneme strings as espeak_TextToPhonemes gives them (as in gold/NNN.ph).
 //! phonemes --phl <corpus.txt>: the phoneme lists instead.
 //! phonemes --lookup word...: dictionary entries.
+//! Before these, `--language es --dictionary es_dict` uses another language.
 const std = @import("std");
 const speak = @import("speak");
 const internal = speak.internal;
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
-    const speaker = try speak.Speaker.create(gpa, .{});
-    defer speaker.destroy(gpa);
-    const tr = &speaker.translator;
     const io = init.io;
     var args = init.minimal.args.iterate();
     _ = args.next();
-    const path = args.next() orelse {
-        try std.Io.File.stderr().writeStreamingAll(io, "usage: phonemes <corpus.txt> | phonemes --lookup word...\n");
+    const usage = "usage: phonemes [--language xx --dictionary xx_dict] <corpus.txt> | --phl <corpus.txt> | --lookup word...\n";
+    var path = args.next() orelse {
+        try std.Io.File.stderr().writeStreamingAll(io, usage);
         std.process.exit(2);
     };
+    var options: speak.Options = .{};
+    var dictionary: ?[]u8 = null;
+    defer if (dictionary) |d| gpa.free(d);
+    while (true) {
+        if (std.mem.eql(u8, path, "--language")) {
+            options.language = std.meta.stringToEnum(speak.Language, args.next() orelse std.process.exit(2)) orelse std.process.exit(2);
+        } else if (std.mem.eql(u8, path, "--dictionary")) {
+            dictionary = try std.Io.Dir.cwd().readFileAlloc(io, args.next() orelse std.process.exit(2), gpa, .unlimited);
+            options.dictionary = dictionary;
+        } else break;
+        path = args.next() orelse std.process.exit(2);
+    }
+    const speaker = try speak.Speaker.create(gpa, options);
+    defer speaker.destroy(gpa);
+    speaker.activate();
+    const tr = &speaker.translator;
     if (std.mem.eql(u8, path, "--lookup")) {
         var o: std.ArrayList(u8) = .empty;
         defer o.deinit(gpa);
