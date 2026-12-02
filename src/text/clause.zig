@@ -73,7 +73,7 @@ fn segmentReplacement(tr: *Translator, text: []const u8, out: []u8) void {
 
     while (ix < text.len and text[ix] != 0) {
         const prev = c;
-        const nbytes = chars.utf8In(&c, text[ix..].ptr);
+        const nbytes = chars.utf8In(&c, text[ix..]);
         var insert_space = false;
 
         if (chars.isAlpha(prev)) {
@@ -81,7 +81,7 @@ fn segmentReplacement(tr: *Translator, text: []const u8, out: []u8) void {
                 // (ideograph splitting does not apply to English)
             } else if (c == '-') {
                 var next: u21 = 0;
-                _ = chars.utf8In(&next, text[ix + nbytes ..].ptr);
+                _ = chars.utf8In(&next, text[ix + nbytes ..]);
                 if (chars.isAlpha(next)) {
                     // hyphen between two letters: a word break, drop the hyphen
                     if (out_ix + 2 > out.len) break;
@@ -536,16 +536,16 @@ fn findReplacementChars(tr: *Translator, table: []const u8, c: u21, next: []cons
         var nc: u21 = c; // next character
         var match_next: usize = 0;
 
-        from += chars.utf8In(&fc, table[from..].ptr);
+        from += chars.utf8In(&fc, table[from..]);
         if (nc == fc) {
             if (table[from] == 0) return from + 1;
 
             var matched = true;
             var nmatched: i32 = 0;
             while (table[from] != 0) {
-                from += chars.utf8In(&fc, table[from..].ptr);
+                from += chars.utf8In(&fc, table[from..]);
 
-                match_next += chars.utf8In(&nc, next[match_next..].ptr);
+                match_next += chars.utf8In(&nc, next[match_next..]);
                 nc = towlower2(nc, tr);
 
                 if (nc != fc) {
@@ -592,11 +592,11 @@ fn substituteChar(tr: *Translator, c: u21, next_in: u21, next: []const u8, inser
     var to = findReplacementChars(tr, table, c_lower, next, &tr.clause.ignore_next_n) orelse return c; // no substitution
 
     var new_c: u21 = 0;
-    to += chars.utf8In(&new_c, table[to..].ptr);
+    to += chars.utf8In(&new_c, table[to..]);
     if (table[to] != 0) {
         // there is a second character to be inserted
         // don't convert the case of the second character unless the next letter is also upper case
-        _ = chars.utf8In(&c2, table[to..].ptr);
+        _ = chars.utf8In(&c2, table[to..]);
         if (upper_case and chars.iswupper(next_in)) c2 = chars.towupper(c2);
         insert.* = c2;
     }
@@ -844,7 +844,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
     var prev_out2: u21 = 0;
     while (!finished and ix < @as(i32, tr.clause.sbuf.len - 16) - 1) {
         prev_out2 = prev_out;
-        _ = chars.utf8In2(&prev_out, tr.clause.sbuf[ix - 1 ..].ptr, true);
+        _ = chars.utf8InBack(&prev_out, &tr.clause.sbuf, ix - 1);
 
         if (tr.langopts.tone_numbers != 0 and chars.isDigit09(prev_out) and chars.isAlpha(prev_out2)) {
             // tone numbers can be part of a word, consider them as alphabetic
@@ -855,7 +855,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             prev_in = prev_in_save;
             prev_in_save = 0;
         } else if (source_index > 0) {
-            _ = chars.utf8In2(&prev_in, tr.clause.source[source_index - 1 ..].ptr, true);
+            _ = chars.utf8InBack(&prev_in, &tr.clause.source, source_index - 1);
         }
 
         const prev_source_index = source_index;
@@ -864,7 +864,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             c = char_inserted;
             char_inserted = 0;
         } else {
-            source_index += @intCast(chars.utf8In(&cc, tr.clause.source[source_index..].ptr));
+            source_index += @intCast(chars.utf8In(&cc, tr.clause.source[source_index..]));
             c = cc;
         }
 
@@ -874,7 +874,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             next_in = ' ';
             next_in_nbytes = 0;
         } else {
-            next_in_nbytes = chars.utf8In(&next_in, tr.clause.source[source_index..].ptr);
+            next_in_nbytes = chars.utf8In(&next_in, tr.clause.source[source_index..]);
         }
 
         // (embedded commands, ctrl_embedded, are not supported)
@@ -965,7 +965,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 if (prev_out == 0x200d and chars.isEmoji(c)) {
                     // ZWJ: continue the emoji sequence only if the current word began with an emoji
                     var wc_first: u21 = 0;
-                    _ = chars.utf8In(&wc_first, tr.clause.sbuf[words[word_count].start..].ptr);
+                    _ = chars.utf8In(&wc_first, tr.clause.sbuf[words[word_count].start..]);
                     emoji_join = chars.isEmoji(wc_first);
                 } else if (chars.isEmoji(c) and chars.isEmoji(prev_out)) {
                     // Two adjacent emoji only share a token when they form a sequence
@@ -979,7 +979,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                         var j = ix;
                         while (j > words[word_count].start) {
                             var wc_ri: u21 = 0;
-                            _ = chars.utf8In2(&wc_ri, tr.clause.sbuf[j - 1 ..].ptr, true);
+                            _ = chars.utf8InBack(&wc_ri, &tr.clause.sbuf, j - 1);
                             if (!isRegionalIndicator(wc_ri)) break;
                             n_ri += 1;
                             j -|= 4; // a regional indicator is 4 bytes in UTF-8 (stopping at 0)
@@ -1043,7 +1043,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                             }
                         } else if (c != ' ' and chars.iswupper(prev_in) and chars.iswlower(next_in)) {
                             var next2_in: u21 = 0;
-                            _ = chars.utf8In(&next2_in, tr.clause.source[source_index + next_in_nbytes ..].ptr);
+                            _ = chars.utf8In(&next2_in, tr.clause.source[source_index + next_in_nbytes ..]);
 
                             if (prev_out != ' ' and chars.isAlpha(next2_in)) {
                                 // changing from upper to lower case, start new word at the last uppercase, if 3 or more letters
@@ -1212,7 +1212,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                 space_inserted = false;
             }
         } else {
-            if (ix < types.max_tr_source - 4) ix += @intCast(chars.utf8Out(c, tr.clause.sbuf[ix..].ptr));
+            if (ix < types.max_tr_source - 4) ix += @intCast(chars.utf8Out(c, tr.clause.sbuf[ix..]));
         }
         if (pre_pause_add > tr.pre_pause) tr.pre_pause = pre_pause_add;
         pre_pause_add = 0;

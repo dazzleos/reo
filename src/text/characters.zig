@@ -5,30 +5,40 @@
 const std = @import("std");
 const unicode_tables = @import("unicode_tables.zig");
 
-pub const CP = [*]const u8;
-
-/// Read a unicode character from a UTF-8 string. Returns bytes used.
-pub fn utf8In(c: *u21, buf: CP) usize {
-    return utf8In2(c, buf, false);
+/// Read a character from UTF-8 `text` into `c`; returns the bytes used.
+/// Bytes past the end of `text` read as 0, and a sequence cut short by a 0
+/// ends there.
+pub fn utf8In(c: *u21, text: []const u8) usize {
+    var i: usize = 0;
+    while ((byteAt(text, i) & 0xc0) == 0x80) i += 1; // skip continuation bytes
+    return decode(c, text, i);
 }
 
-pub fn utf8In2(c: *u21, buf_in: CP, backwards: bool) usize {
-    var buf = buf_in;
-    while ((buf[0] & 0xc0) == 0x80) {
-        if (backwards) buf -= 1 else buf += 1;
-    }
+/// Read the character whose last byte is `text[pos]` (moving back over
+/// continuation bytes to its start) into `c`; returns its length.
+pub fn utf8InBack(c: *u21, text: []const u8, pos: usize) usize {
+    var i = pos;
+    while (i > 0 and (byteAt(text, i) & 0xc0) == 0x80) i -= 1;
+    return decode(c, text, i);
+}
+
+fn byteAt(text: []const u8, i: usize) u8 {
+    return if (i < text.len) text[i] else 0;
+}
+
+/// Decode the UTF-8 sequence starting at `text[start]`.
+fn decode(c: *u21, text: []const u8, start: usize) usize {
     const mask = [4]u8{ 0xff, 0x1f, 0x0f, 0x07 };
     var n_bytes: usize = 0;
-    var c1: u21 = buf[0];
-    buf += 1;
+    var c1: u21 = byteAt(text, start);
     if ((c1 & 0x80) != 0) {
         if ((c1 & 0xe0) == 0xc0) n_bytes = 1 else if ((c1 & 0xf0) == 0xe0) n_bytes = 2 else if ((c1 & 0xf8) == 0xf0) n_bytes = 3;
         c1 &= mask[n_bytes];
         var ix: usize = 0;
         while (ix < n_bytes) : (ix += 1) {
-            if (buf[0] == 0) break; // truncated
-            c1 = (c1 << 6) + (buf[0] & 0x3f);
-            buf += 1;
+            const b = byteAt(text, start + 1 + ix);
+            if (b == 0) break; // truncated
+            c1 = (c1 << 6) + (b & 0x3f);
         }
         n_bytes = ix;
     }
@@ -36,32 +46,26 @@ pub fn utf8In2(c: *u21, buf_in: CP, backwards: bool) usize {
     return n_bytes + 1;
 }
 
-/// Write a character as UTF-8, returns the number of bytes written.
-pub fn utf8Out(c: u21, buf: [*]u8) usize {
+/// Write `c` as UTF-8 to the start of `out`; returns the bytes written.
+pub fn utf8Out(c: u21, out: []u8) usize {
     const code = [4]u8{ 0, 0xc0, 0xe0, 0xf0 };
     if (c < 0x80) {
-        buf[0] = @intCast(c);
+        out[0] = @intCast(c);
         return 1;
     }
     if (c >= 0x110000) {
-        buf[0] = ' ';
+        out[0] = ' ';
         return 1;
     }
     const n_bytes: u5 = if (c < 0x0800) 1 else if (c < 0x10000) 2 else 3;
     var shift: u5 = 6 * n_bytes;
-    buf[0] = code[n_bytes] | @as(u8, @intCast(c >> shift));
+    out[0] = code[n_bytes] | @as(u8, @intCast(c >> shift));
     var j: usize = 0;
     while (j < n_bytes) : (j += 1) {
         shift -= 6;
-        buf[j + 1] = @intCast(0x80 + ((c >> shift) & 0x3f));
+        out[j + 1] = @intCast(0x80 + ((c >> shift) & 0x3f));
     }
     return n_bytes + 1;
-}
-
-pub fn strlen(p: CP) usize {
-    var n: usize = 0;
-    while (p[n] != 0) n += 1;
-    return n;
 }
 
 pub fn isSpaceAscii(c: u8) bool {
@@ -276,17 +280,6 @@ pub fn isBracket(c: i32) bool {
     if (c >= 0x2014 and c <= 0x201f) return true;
     for (brackets) |b| if (b == c) return true;
     return false;
-}
-
-/// Pack up to 4 characters into a word
-pub fn stringToWord(string: CP) u32 {
-    var word: u32 = 0;
-    var ix: u5 = 0;
-    while (ix < 4) : (ix += 1) {
-        if (string[ix] == 0) break;
-        word |= @as(u32, string[ix]) << (ix * 8);
-    }
-    return word;
 }
 
 test "utf8 round trip" {

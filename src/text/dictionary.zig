@@ -244,7 +244,7 @@ pub fn encodePhonemes(text: []const u8, out: *types.Phonemes, bad_phoneme: ?*u21
             // not recognised: skip this character (which may be a
             // multi-byte UTF-8 sequence) and keep encoding the rest
             var bad_c: u21 = 0;
-            p += if (p < text.len) chars.utf8In(&bad_c, text[p..].ptr) else 1;
+            p += if (p < text.len) chars.utf8In(&bad_c, text[p..]) else 1;
             if (bad_phoneme) |b| b.* = bad_c;
             continue;
         }
@@ -1375,7 +1375,7 @@ fn matchRule(tr: *Translator, word: *Cursor, word_start: Cursor, group_length: u
                             var p = post_ptr.minus(1); // to allow empty jump (without letter between), go one back
                             var p2 = p; // the previous character in the word
                             var rule_w: u21 = 0; // first wide character of skip rule
-                            _ = chars.utf8In(&rule_w, d[rule..].ptr);
+                            _ = chars.utf8In(&rule_w, d[rule..]);
                             var g_bytes: ?usize = null; // bytes of the letter group found
                             while (letter_w != rule_w and letter_w != types.rule_space and letter_w != 0 and g_bytes == null) {
                                 if (rule_w == types.rule_lettergp2)
@@ -1880,7 +1880,7 @@ pub fn transposeAlphabet(tr: *Translator, text: []u8) usize {
     var bufix: usize = 0;
     var c: u21 = 0;
     while (true) {
-        p += chars.utf8In(&c, text[p..].ptr);
+        p += chars.utf8In(&c, text[p..]);
         if (c != 0) {
             if (c >= min and c <= max) {
                 if (tr.transpose_map) |map| {
@@ -2131,7 +2131,7 @@ fn lookupDict2(tr: *Translator, word_in: []const u8, word2: Cursor, phonetic: *t
         flags.attrs.found = true; // this flag indicates word was found in dictionary
 
         var c: u21 = 0;
-        const ix = chars.utf8In(&c, word.ptr);
+        const ix = chars.utf8In(&c, word);
         if (ix >= word.len and !chars.isAlpha(c)) flags.attrs.max3 = true;
         return word_end;
     }
@@ -2208,7 +2208,7 @@ pub fn lookupDictList(tr: *Translator, wordptr: *Cursor, ph_out: *types.Phonemes
     if (found == null and flags.conds.accent) {
         var letter: u21 = 0;
         const w2: usize = if (word[0] == '_') 1 else 0;
-        const len = chars.utf8In(&letter, word[w2..].ptr);
+        const len = chars.utf8In(&letter, word[w2..]);
         numbers.lookupAccentedLetter(tr, letter, ph_out);
         found = .{ .buf = &word, .pos = w2 + len };
     }
@@ -2382,7 +2382,7 @@ pub fn removeEnding(tr: *Translator, word: Cursor, end_type: types.Suffix, word_
         } else if (tr.langopts.suffix_add_e != 0) end_flags.e_added = true;
 
         if (end_flags.e_added) {
-            _ = chars.utf8Out(@intCast(tr.langopts.suffix_add_e), word_end.rest()[1..].ptr);
+            _ = chars.utf8Out(@intCast(tr.langopts.suffix_add_e), word_end.rest()[1..]);
         }
     }
 

@@ -397,7 +397,7 @@ fn lookupLetter2(tr: *Translator, letter: u21, ph_buf: *types.Phonemes) u8 {
 
     single_letter[0] = 0;
     single_letter[1] = '_';
-    const len = chars.utf8Out(letter, single_letter[2..].ptr);
+    const len = chars.utf8Out(letter, single_letter[2..]);
     single_letter[len + 2] = ' ';
     single_letter[len + 3] = 0;
 
@@ -499,7 +499,7 @@ pub fn lookupLetter(tr: *Translator, letter: u21, next_byte_in: i32, ph_buf1: *t
     var ph_buf3: types.Phonemes = .{ .capacity = types.max_phoneme_bytes };
 
     ph_buf1.clear();
-    const len = chars.utf8Out(letter, single_letter[2..].ptr);
+    const len = chars.utf8Out(letter, single_letter[2..]);
     single_letter[len + 2] = ' ';
 
     if (next_byte == -1) {

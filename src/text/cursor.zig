@@ -52,13 +52,13 @@ pub const Cursor = struct {
 
     /// Decode the UTF-8 character here into `out`; returns its length.
     pub inline fn char(c: Cursor, out: *u21) usize {
-        return chars.utf8In(out, c.rest().ptr);
+        return chars.utf8In(out, c.rest());
     }
 
-    /// Decode the UTF-8 character which ends here (backwards from here,
-    /// as chars.utf8In2); returns its length.
+    /// Decode the UTF-8 character whose last byte is here; returns its
+    /// length.
     pub inline fn charBack(c: Cursor, out: *u21) usize {
-        return chars.utf8In2(out, c.rest().ptr, true);
+        return chars.utf8InBack(out, c.buf, c.pos);
     }
 
     /// The bytes from here up to the next 0.

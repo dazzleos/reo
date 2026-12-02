@@ -22,7 +22,6 @@ const chars = @import("characters.zig");
 const dictionary = @import("dictionary.zig");
 
 const Translator = translator.Translator;
-const CP = chars.CP;
 const langCode = types.langCode;
 
 const max_punctlist = 60;
@@ -262,7 +261,7 @@ fn lookupCharName(buf: []u8, tr: *Translator, c: u21, only: bool) []const u8 {
     buf[0] = 0;
     single_letter[0] = 0;
     single_letter[1] = '_';
-    const ix = chars.utf8Out(c, single_letter[2..].ptr);
+    const ix = chars.utf8Out(c, single_letter[2..]);
     single_letter[2 + ix] = 0;
 
     if (only) {
@@ -476,7 +475,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
             if (terminator == Terminator.none) {
                 charix[ix] = @truncate(tr.reader.count_characters - tr.reader.clause_start_char);
                 charix_top.* = @intCast(ix);
-                ix += chars.utf8Out(c1, buf[ix..].ptr);
+                ix += chars.utf8Out(c1, buf[ix..]);
                 terminator = Terminator.period; // line doesn't end in punctuation, assume period
             }
             terminateBufWithSpaceAndZero(tr, buf, ix, null);
@@ -713,7 +712,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
 
         var j = ix + 1;
 
-        ix += chars.utf8Out(c1, buf[ix..].ptr);
+        ix += chars.utf8Out(c1, buf[ix..]);
         if (!chars.iswspace(c1) and !chars.isBracket(c1)) {
             charix[ix] = @truncate(tr.reader.count_characters - tr.reader.clause_start_char);
             while (j < ix) {
@@ -732,7 +731,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
         }
     }
 
-    if (stressed_word) ix += chars.utf8Out(types.char_emphasis, buf[ix..].ptr);
+    if (stressed_word) ix += chars.utf8Out(types.char_emphasis, buf[ix..]);
     terminateBufWithSpaceAndZero(tr, buf, ix, null);
     return Terminator.eof; // end of file
 }
