@@ -684,7 +684,7 @@ pub const State = struct {
 
 /// Is the number followed by a dot which marks it as an ordinal?
 /// (lang=hu specific handling is omitted)
-fn checkDotOrdinal(tr: *Translator, word_end: Cursor, wtab: [*]types.Word, wtab_remaining: i32, roman: bool) i32 {
+fn checkDotOrdinal(tr: *Translator, word_end: Cursor, wtab: []types.Word, wtab_remaining: usize, roman: bool) i32 {
     var ordinal: i32 = 0;
     var c2: u21 = 0;
     var next_wtab_flags: types.WordFlags = .{};
@@ -717,7 +717,7 @@ const roman_values = [_]i32{ 1, 10, 100, 1000, 5, 50, 500 };
 /// Speak a word consisting of Roman numerals as a number.
 /// `word` must have two readable characters before it.
 /// Returns 1 if it was translated, in which case `ph_out` holds the phonemes.
-pub fn translateRoman(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, wtab: [*]types.Word, wtab_remaining: i32) i32 {
+pub fn translateRoman(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, wtab: []types.Word, wtab_remaining: usize) i32 {
     var acc: i32 = 0;
     var prev: i32 = 0;
     var subtract: i32 = 0x7fff;
@@ -1337,7 +1337,7 @@ fn checkThousandsGroup(word: Cursor, group_len: usize) bool {
 /// Number translation with various options
 /// the "word" may be up to 4 digits
 /// "words" of 3 digits may be preceded by another number "word" for thousands or millions
-fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
+fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: []types.Word, wtab_remaining: usize, control: i32) i32 {
     var n_digits: usize = 0;
     var suppress_null = false;
     var decimal_point: i32 = 0;
@@ -1635,7 +1635,7 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
 /// should be spoken as individual digits.
 ///
 /// control: bit 0 is for the 'e' variant of numbers (lang=hu)
-pub fn translateNumber(tr: *Translator, word1: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: [*]types.Word, wtab_remaining: i32, control: i32) i32 {
+pub fn translateNumber(tr: *Translator, word1: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: []types.Word, wtab_remaining: usize, control: i32) i32 {
     if (tr.option_sayas == types.sayas_digits1 or wtab[0].flags.individual_digits)
         return 0; // speak digits individually
 

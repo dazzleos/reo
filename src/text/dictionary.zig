@@ -1936,7 +1936,7 @@ pub fn transposeAlphabet(tr: *Translator, text: []u8) usize {
 /// flags in `flags`.  `word2` is the text after the word, for entries of
 /// several words, and `end_flags` say whether a suffix or prefix has been
 /// removed.  Returns the end of the matched text, or null.
-fn lookupDict2(tr: *Translator, word_in: []const u8, word2: Cursor, phonetic: *types.Phonemes, flags: *types.DictFlags, end_flags: types.LookupFlags, wtab: ?[*]const types.Word, wtab_remaining: i32) ?Cursor {
+fn lookupDict2(tr: *Translator, word_in: []const u8, word2: Cursor, phonetic: *types.Phonemes, flags: *types.DictFlags, end_flags: types.LookupFlags, wtab: ?[]const types.Word, wtab_remaining: usize) ?Cursor {
     var condition_failed = false;
     var wflags: types.WordFlags = .{};
 
@@ -2143,7 +2143,7 @@ fn lookupDict2(tr: *Translator, word_in: []const u8, word2: Cursor, phonetic: *t
 /// Returns phonetic data in 'phonetic' and bits in 'flags'
 ///
 /// end_flags:  indicates if a suffix has been removed
-pub fn lookupDictList(tr: *Translator, wordptr: *Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, end_flags: types.LookupFlags, wtab: ?[*]const types.Word, wtab_remaining: i32) bool {
+pub fn lookupDictList(tr: *Translator, wordptr: *Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, end_flags: types.LookupFlags, wtab: ?[]const types.Word, wtab_remaining: usize) bool {
     var length: usize = 0;
     var word: [types.max_word_bytes]u8 = @splat(0);
     var word1 = wordptr.*;

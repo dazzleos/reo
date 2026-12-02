@@ -49,13 +49,13 @@ fn restoreWord(word: Cursor, copy: []const u8) void {
     @memcpy(word.rest()[0..n], copy[0..n]);
 }
 
-fn lookupList(tr: *Translator, wp: *Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, end_flags: types.LookupFlags, wtab: ?[*]const types.Word, wtab_remaining: i32) bool {
+fn lookupList(tr: *Translator, wp: *Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, end_flags: types.LookupFlags, wtab: ?[]const types.Word, wtab_remaining: usize) bool {
     return dictionary.lookupDictList(tr, wp, ph_out, flags, end_flags, wtab, wtab_remaining);
 }
 
 // ---------------------------------------------------------------------------
 
-fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *Cursor, flags: *types.DictAttributes, wtab: ?[*]const types.Word, wtab_remaining: i32) bool {
+fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *Cursor, flags: *types.DictAttributes, wtab: ?[]const types.Word, wtab_remaining: usize) bool {
     // An emoji sequence carrying skin tone modifiers (U+1F3FB..toUsize+1F3FF) or tag
     // characters (U+E0020..toUsize+E007F) often has no dictionary entry of its own.
     // Retry the lookup with those removed, and speak the modifier names after
@@ -152,7 +152,7 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *Cursor, flags: *types.Dict
 ///
 /// Returns the dictionary attributes (plus was_unpronouncable etc.) of the word.
 /// `any_stressed_words` is only tested for being non-null.
-pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[*]types.Word, wtab_remaining_in: i32, word_out: ?[]u8, any_stressed_words: ?*const bool, word_phonemes: *types.Phonemes) types.DictAttributes {
+pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Word, wtab_remaining_in: usize, word_out: ?[]u8, any_stressed_words: ?*const bool, word_phonemes: *types.Phonemes) types.DictAttributes {
     var end_type: types.Suffix = .{};
     var end_type1: types.Suffix = .{};
     var prefix_type: types.Suffix = .{};
@@ -180,8 +180,8 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[*]types.Wo
     var dictionary_flags: types.DictFlags = .{};
     var dictionary_flags2: types.DictFlags = .{};
 
-    var wtab: [*]types.Word = undefined;
-    var wtab_remaining: i32 = wtab_remaining_in;
+    var wtab: []types.Word = undefined;
+    var wtab_remaining: usize = wtab_remaining_in;
     if (wtab_in) |w| {
         wtab = w;
     } else {

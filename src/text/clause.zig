@@ -110,7 +110,7 @@ fn segmentReplacement(tr: *Translator, text: []const u8, out: []u8) void {
     out[out_ix] = 0;
 }
 
-fn translateWordWithBounds(tr: *Translator, word_start: Cursor, wtab: ?[*]Word, wtab_remaining: i32, word_out_in: ?[]u8, depth: i32) types.DictAttributes {
+fn translateWordWithBounds(tr: *Translator, word_start: Cursor, wtab: ?[]Word, wtab_remaining: usize, word_out_in: ?[]u8, depth: i32) types.DictAttributes {
     var words_phonemes: types.Phonemes = .{};
 
     const flags = translate_word.translateWord3(tr, word_start, wtab, wtab_remaining, word_out_in, &tr.clause.any_stressed_words, &tr.word_phonemes);
@@ -167,7 +167,7 @@ fn translateWordWithBounds(tr: *Translator, word_start: Cursor, wtab: ?[*]Word, 
     return flags;
 }
 
-pub fn translateWord(tr: *Translator, word_start: Cursor, wtab: ?[*]Word, word_out: ?[]u8) types.DictAttributes {
+pub fn translateWord(tr: *Translator, word_start: Cursor, wtab: ?[]Word, word_out: ?[]u8) types.DictAttributes {
     return translateWordWithBounds(tr, word_start, wtab, 0, word_out, 0);
 }
 
@@ -188,7 +188,7 @@ fn countSyllables(phonemes: []const u8) i32 {
 }
 
 /// combine a preposition with the following word
-fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: Cursor, flags: *types.DictAttributes, word_phonemes: *types.Phonemes) void {
+fn combineFlag(tr: *Translator, wtab: []Word, wtab_remaining: usize, word: Cursor, flags: *types.DictAttributes, word_phonemes: *types.Phonemes) void {
     const sylimit = tr.langopts.param[types.lopt_combine_words];
 
     var p2 = word;
@@ -206,14 +206,14 @@ fn combineFlag(tr: *Translator, wtab: [*]Word, wtab_remaining: i32, word: Cursor
     if (ok) {
         const ph_buf = word_phonemes.*;
 
-        flags2 = translateWordWithBounds(tr, p2.plus(1), wtab + 1, wtab_remaining - 1, null, 0);
+        flags2 = translateWordWithBounds(tr, p2.plus(1), wtab[1..], wtab_remaining - 1, null, 0);
         if (flags2.was_unpronouncable or word_phonemes.first() == types.phon_switch) ok = false;
 
         if ((sylimit & 0x100) != 0 and !flags2.alt1) {
             // only if the second word has $alt attribute
             ok = false;
         }
-        if ((sylimit & 0x200) != 0 and wtab_remaining > 1 and (wtab + 1)[0].flags.last_word) {
+        if ((sylimit & 0x200) != 0 and wtab_remaining > 1 and wtab[1].flags.last_word) {
             // not if the next word is end-of-sentence
             ok = false;
         }
@@ -255,7 +255,8 @@ fn switchLanguage(word: []const u8, word_phonemes: *types.Phonemes) void {
     }
 }
 
-fn translateWord2(tr: *Translator, word: Cursor, wtab: [*]Word, wtab_remaining: i32, pre_pause_in: i32) types.DictAttributes {
+/// `prev` is the flags of the word before this one.
+fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: usize, prev: types.WordFlags, pre_pause_in: i32) types.DictAttributes {
     var pre_pause = pre_pause_in;
     var flags: types.DictAttributes = .{};
     var stress: i32 = 0;
@@ -331,7 +332,7 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: [*]Word, wtab_remaining: 
             return flags;
         }
 
-        if (flags.combine and wtab_remaining > 1 and !(wtab + 1)[0].flags.phonemes) {
+        if (flags.combine and wtab_remaining > 1 and !wtab[1].flags.phonemes) {
             combineFlag(tr, wtab, wtab_remaining, word, &flags, &tr.word_phonemes);
         }
 
@@ -347,7 +348,7 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: [*]Word, wtab_remaining: 
                 if (pre_pause < 1) pre_pause = 1;
             }
             if (flags.prepause and !word_flags.any(.{ .last_word = true, .first_word = true }) and
-                !(wtab - 1)[0].flags.first_word and tr.prepause_timeout == 0)
+                !prev.first_word and tr.prepause_timeout == 0)
             {
                 // the word is marked in the dictionary list with $pause
                 if (pre_pause < 4) pre_pause = 4;
@@ -1251,6 +1252,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
         // digits should have been converted to Latin alphabet ('0' to '9')
         const word: Cursor = .{ .buf = &tr.clause.sbuf, .pos = words[wix].start };
+        const prev_flags = tr.clause.words_store[wix].flags; // the entry before words[wix]
         var pw = word;
 
         // (languages with 100000 numbers, break_numbers != break_thousands, are not English)
@@ -1310,7 +1312,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             pw.pos -= 1;
             num_wtab[nw] = words[wix]; // the original number word, and the word after it
             num_wtab[nw + 1] = words[wix + 1];
-            const num_wtab_count: i32 = @intCast(nw + 2);
+            const num_wtab_count = nw + 2;
 
             var jj: usize = 1;
             while (jj <= nw) : (jj += 1) {
@@ -1331,7 +1333,8 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
             var part: Cursor = .{ .buf = &number_buf, .pos = 3 };
             while (part.pos < pn and nw < types.max_clause_words) {
                 // keep wflags for each part, for hyphen_after
-                dict_flags = translateWord2(tr, part, num_wtab.ptr + nw, num_wtab_count - @as(i32, @intCast(nw)), words[wix].pre_pause);
+                const prev = tr.clause.num_wtab_store[nw].flags; // the entry before num_wtab[nw]
+                dict_flags = translateWord2(tr, part, num_wtab[nw..], num_wtab_count - nw, prev, words[wix].pre_pause);
                 nw += 1;
                 while (part.pos < pn) {
                     const ch = part.get();
@@ -1343,7 +1346,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
         } else {
             tr.pre_pause = 0;
 
-            dict_flags = translateWord2(tr, word, words.ptr + wix, @as(i32, @intCast(word_count - wix)), words[wix].pre_pause);
+            dict_flags = translateWord2(tr, word, words[wix..], word_count - wix, prev_flags, words[wix].pre_pause);
 
             if (tr.pre_pause > words[wix + 1].pre_pause) {
                 words[wix + 1].pre_pause = @truncate(@as(u32, @intCast(tr.pre_pause)));
@@ -1359,7 +1362,7 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
                     var c_temp: u21 = 0;
                     const nb = pw.char(&c_temp);
                     @memcpy(number_buf[3..][0..nb], pw.rest()[0..nb]);
-                    _ = translateWord2(tr, .{ .buf = &number_buf, .pos = 3 }, words.ptr + wix, @as(i32, @intCast(word_count - wix)), 0);
+                    _ = translateWord2(tr, .{ .buf = &number_buf, .pos = 3 }, words[wix..], word_count - wix, prev_flags, 0);
                     pw.pos += nb;
                 }
             }
