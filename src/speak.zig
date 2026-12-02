@@ -107,6 +107,8 @@ const Translator = translator.Translator;
 /// synthesiser (phonemes -> samples).
 pub const Speaker = struct {
     translator: Translator,
+    /// the text state the speaker's translators share
+    shared: translator.Shared,
     synth: Synth,
     /// the phoneme table in use, shared by the translator and the synthesiser
     phonemes: internal.phoneme_table.Selection,
@@ -118,7 +120,8 @@ pub const Speaker = struct {
         };
         const self = try gpa.create(Speaker);
         errdefer gpa.destroy(self);
-        self.* = .{ .translator = .{}, .synth = .{}, .phonemes = .{} };
+        self.* = .{ .translator = .{}, .shared = .{}, .synth = .{}, .phonemes = .{} };
+        self.translator.shared = &self.shared;
         self.activate();
         const tr = &self.translator;
         const synth = &self.synth;
@@ -213,10 +216,10 @@ pub const Phonemizer = struct {
         const synth = &self.speaker.synth;
         const c = phonemize.nextClause(tr);
         const n = c.list.len;
-        lengths.calcLengths(synth, tr, tr.phoneme_list[0..], n);
+        lengths.calcLengths(synth, tr, tr.shared.phoneme_list[0..], n);
         synth.embedded_list = @splat(0);
         if (phonemize.eof(tr)) self.done = true;
-        return .{ .phonemes = tr.phoneme_list[0..n], .padded = tr.phoneme_list[0 .. n + 3] };
+        return .{ .phonemes = tr.shared.phoneme_list[0..n], .padded = tr.shared.phoneme_list[0 .. n + 3] };
     }
 };
 

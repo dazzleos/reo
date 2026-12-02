@@ -16,12 +16,15 @@ pub const Language = enum {
     en_us,
     /// Spanish (Spain), eSpeak NG's "es" voice
     es,
+    /// French (France), eSpeak NG's "fr" voice
+    fr,
 
     /// The name of the language's phoneme table.
     pub fn phonemeTable(l: Language) []const u8 {
         return switch (l) {
             .en_us => "en-us",
             .es => "es",
+            .fr => "fr",
         };
     }
 
@@ -31,6 +34,7 @@ pub const Language = enum {
         return switch (l) {
             .en_us => "en",
             .es => "es",
+            .fr => "fr",
         };
     }
 };
@@ -50,6 +54,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
     switch (language) {
         .en_us => english(tr),
         .es => spanish(tr),
+        .fr => french(tr),
     }
     tr.translator_name = types.langCode(name[0], name[1]);
     processLanguageOptions(&tr.langopts);
@@ -67,10 +72,14 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.dict_condition = 1 << 1; // dictrules 1
             try setTunes(tr, &.{ "s6", "c6", "q6", "e6" });
         },
+        .fr => {
+            tr.dict_condition = 1 << 1; // dictrules 1
+            try setTunes(tr, &.{ "s3", "c3", "q3", "e3" });
+        },
     }
 
     dictionary.loadDictionary(tr, name, dictionary_data) catch return error.BadDictionary;
-    tr.option_wordgap = 0;
+    tr.shared.option_wordgap = 0;
 }
 
 /// The intonation tunes for statements, commas, questions and
@@ -110,12 +119,17 @@ fn setLetterBits(tr: *Translator, group: u3, string: []const u8) void {
     for (string) |c| tr.letter_bits[c] |= bits;
 }
 
+/// Make `c` a vowel in letter groups A and the vowels (keeping group Y).
+fn setLetterVowel(tr: *Translator, c: u8) void {
+    tr.letter_bits[c] = (tr.letter_bits[c] & 0x40) | 0x81;
+}
+
 const empty_wstring = [_]u21{};
 const punct_in_word = [_]u21{'\''};
 
 /// The settings every language starts with.
 fn newTranslator(tr: *Translator) void {
-    tr.* = .{};
+    tr.* = .{ .shared = tr.shared };
 
     tr.transpose_min = 0x60;
     tr.transpose_max = 0x17f;
@@ -228,4 +242,19 @@ fn spanish(tr: *Translator) void {
         types.num_dfraction_4;
     tr.langopts.numbers2 = types.num2_multiple_ordinal | types.num2_ordinal_no_and;
     tr.langopts.param[types.lopt_unpronouncable] = 2; // use es_rules for unpronouncable rules
+}
+
+fn french(tr: *Translator) void {
+    tr.stress_lengths = .{ 190, 170, 190, 200, 0, 0, 190, 240 };
+    tr.stress_amps = .{ 18, 16, 18, 18, 18, 18, 18, 18 };
+    tr.langopts.stress_rule = .last; // stress on final syllable
+    tr.langopts.stress_flags = types.s_no_auto_2 | types.s_final_dim; // don't use secondary stress
+    tr.langopts.param[types.lopt_it_lengthen] = 1; // remove lengthen indicator from unstressed syllables
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+    tr.langopts.accents = 2; // say "capital" after the letter
+
+    tr.langopts.numbers = types.num_single_stress | types.num_decimal_comma | types.num_allow_space |
+        types.num_omit_1_hundred | types.num_nopause | types.num_roman | types.num_roman_capitals |
+        types.num_roman_after | types.num_vigesimal | types.num_dfraction_4;
+    setLetterVowel(tr, 'y');
 }

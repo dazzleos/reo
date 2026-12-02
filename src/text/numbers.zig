@@ -670,7 +670,7 @@ pub fn setSpellingStress(tr: *Translator, phonemes: *types.Phonemes, control: i3
 // ---------------------------------------------------------------------------
 // Numbers
 
-/// This module's state, in the translator (`tr.numbers`).
+/// This module's state, in the translator (`tr.shared.numbers`).
 pub const State = struct {
     n_digit_lookup: i32 = 0,
     /// pronunciation of the last 1 or 2 digits found by lookupDictList
@@ -858,7 +858,7 @@ fn lookupThousands(tr: *Translator, value: i32, thousandplex: i32, exact: bool, 
                 // ordinal number
                 found_value = dictionary.lookup(tr, key(&string, "_{d}M{d}o", .{ value, thousandplex }), &ph_thousands) != null;
             }
-            if (!found_value and tr.numbers.e_variant) {
+            if (!found_value and tr.shared.numbers.e_variant) {
                 // look for the 'e' variant
                 found_value = dictionary.lookup(tr, key(&string, "_{d}M{d}e", .{ value, thousandplex }), &ph_thousands) != null;
             }
@@ -881,7 +881,7 @@ fn lookupThousands(tr: *Translator, value: i32, thousandplex: i32, exact: bool, 
                 // ordinal number
                 found = dictionary.lookup(tr, key(&string, "_{s}{d}o", .{ mv, thousandplex }), &ph_thousands) != null;
             }
-            if (!found and tr.numbers.e_variant) {
+            if (!found and tr.shared.numbers.e_variant) {
                 // look for the 'e' variant
                 found = dictionary.lookup(tr, key(&string, "_{s}{d}e", .{ mv, thousandplex }), &ph_thousands) != null;
             }
@@ -896,14 +896,14 @@ fn lookupThousands(tr: *Translator, value: i32, thousandplex: i32, exact: bool, 
                     if (dictionary.lookup(tr, key(&string, "_0M{d}", .{thousandplex - 1}), &ph_buf) == null) {
                         // say "millions" if this name is not available and neither is the next lower
                         _ = dictionary.lookup(tr, "_0M2", &ph_thousands);
-                        tr.numbers.speak_missing_thousands = 3;
+                        tr.shared.numbers.speak_missing_thousands = 3;
                     }
                 }
                 if (ph_thousands.first() == 0) {
                     // repeat "thousand" if higher order names are not available
                     found_value = dictionary.lookup(tr, key(&string, "_{d}M1", .{value}), &ph_thousands) != null;
                     if (!found_value) _ = dictionary.lookup(tr, "_0M1", &ph_thousands);
-                    tr.numbers.speak_missing_thousands = 2;
+                    tr.shared.numbers.speak_missing_thousands = 2;
                 }
             }
         }
@@ -939,11 +939,11 @@ fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, opts: Num2Options,
 
     const is_ordinal = opts.ordinal;
 
-    if (opts.final and tr.numbers.n_digit_lookup == 2) {
+    if (opts.final and tr.shared.numbers.n_digit_lookup == 2) {
         // pronunciation of the final 2 digits has already been found
-        ph_out.set(tr.numbers.digit_lookup_buf.items());
+        ph_out.set(tr.shared.numbers.digit_lookup_buf.items());
     } else {
-        if (tr.numbers.digit_lookup_buf.first() == 0) {
+        if (tr.shared.numbers.digit_lookup_buf.first() == 0) {
             // is there a special pronunciation for this 2-digit number
             if (opts.feminine) {
                 // is there a feminine or thousands-variant form?
@@ -952,13 +952,13 @@ fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, opts: Num2Options,
                     found = dictionary.lookup(tr, key(&string, "_{d}f", .{value}), &ph_digits) != null;
                 }
             } else if (is_ordinal) {
-                ph_ordinal.set(tr.numbers.ph_ordinal2.items());
+                ph_ordinal.set(tr.shared.numbers.ph_ordinal2.items());
 
                 if (opts.tens_units_only) {
                     found = dictionary.lookup(tr, key(&string, "_{d}{c}x", .{ value, ord_type }), &ph_digits) != null; // LANG=hu, special word for 1. 2. when there are no higher digits
                     if (found) {
-                        if (tr.numbers.ph_ordinal2x.first() != 0)
-                            ph_ordinal.set(tr.numbers.ph_ordinal2x.items()); // alternate pronunciation (lang=an)
+                        if (tr.shared.numbers.ph_ordinal2x.first() != 0)
+                            ph_ordinal.set(tr.shared.numbers.ph_ordinal2x.items()); // alternate pronunciation (lang=an)
                     }
                 }
                 if (!found) {
@@ -970,7 +970,7 @@ fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, opts: Num2Options,
             if (!found) {
                 if (opts.final) {
                     // the final tens and units of a number
-                    if (tr.numbers.e_variant) {
+                    if (tr.shared.numbers.e_variant) {
                         // look for 'e' variant
                         found = dictionary.lookup(tr, key(&string, "_{d}e", .{value}), &ph_digits) != null;
                     }
@@ -1009,7 +1009,7 @@ fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, opts: Num2Options,
 
                         if (units != 0 and (tr.langopts.numbers2 & types.num2_multiple_ordinal) != 0) {
                             // Use the ordinal form of tens as well as units. Add the ordinal ending
-                            ph_tens.append(tr.numbers.ph_ordinal2.items());
+                            ph_tens.append(tr.shared.numbers.ph_ordinal2.items());
                         }
                     }
                 }
@@ -1032,9 +1032,9 @@ fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, opts: Num2Options,
                 if (units > 0) {
                     found = false;
 
-                    if (opts.final and tr.numbers.digit_lookup_buf.first() != 0) {
+                    if (opts.final and tr.shared.numbers.digit_lookup_buf.first() != 0) {
                         // we have an entry for this digit (possibly together with the next word)
-                        ph_digits.set(tr.numbers.digit_lookup_buf.items());
+                        ph_digits.set(tr.shared.numbers.digit_lookup_buf.items());
                         found_ordinal = true;
                         ph_ordinal.clear();
                     } else {
@@ -1048,7 +1048,7 @@ fn lookupNum2(tr: *Translator, value: i32, thousandplex: i32, opts: Num2Options,
                             if (found) found_ordinal = true;
                         }
                         if (!found) {
-                            if (tr.numbers.e_variant and opts.final) {
+                            if (tr.shared.numbers.e_variant and opts.final) {
                                 // look for 'e' variant
                                 found = dictionary.lookup(tr, key(&string, "_{d}e", .{units}), &ph_digits) != null;
                             } else if (!opts.final or (tr.langopts.numbers & types.num_swap_tens) != 0) {
@@ -1238,7 +1238,7 @@ fn lookupNum3(tr: *Translator, value: i32, ph_out: *types.Phonemes, suppress_nul
                 if ((tr.langopts.numbers2 & types.num2_multiple_ordinal) != 0 and tensunits > 0) {
                     // Use ordinal form of hundreds, as well as for tens and units
                     // Add ordinal suffix to the hundreds
-                    ph_digits.append(tr.numbers.ph_ordinal2.items());
+                    ph_digits.append(tr.shared.numbers.ph_ordinal2.items());
                 }
             }
 
@@ -1319,10 +1319,10 @@ fn lookupNum3(tr: *Translator, value: i32, ph_out: *types.Phonemes, suppress_nul
                 ph_hundred_and.clear(); // don't put 'and' after 'hundred' if there's 'and' between tens and units
         }
     } else {
-        if (tr.numbers.ph_ordinal2.first() != 0) {
+        if (tr.shared.numbers.ph_ordinal2.first() != 0) {
             if (buf1.len > 0 and buf1.buf[buf1.len - 1] == types.phon_pause_short)
                 buf1.len -= 1; // remove pause before adding ordinal suffix
-            buf2.set(tr.numbers.ph_ordinal2.items());
+            buf2.set(tr.shared.numbers.ph_ordinal2.items());
         }
     }
 
@@ -1368,9 +1368,9 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
     var suffix: [30]u8 = undefined; // string[] must be long enough for the suffix + 2
 
     flags.attrs = .{};
-    tr.numbers.n_digit_lookup = 0;
-    tr.numbers.digit_lookup_buf.clear();
-    tr.numbers.e_variant = e_variant;
+    tr.shared.numbers.n_digit_lookup = 0;
+    tr.shared.numbers.digit_lookup_buf.clear();
+    tr.shared.numbers.e_variant = e_variant;
 
     while (chars.isDigit09(word.peek(n_digits))) n_digits += 1;
     if (n_digits == 0) return false;
@@ -1398,9 +1398,9 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
             prev_thousands = true;
     }
     if (!prev_thousands)
-        tr.numbers.speak_missing_thousands = 0;
+        tr.shared.numbers.speak_missing_thousands = 0;
 
-    tr.numbers.ph_ordinal2.clear();
+    tr.shared.numbers.ph_ordinal2.clear();
     ph_zeros.clear();
 
     if (prev_thousands or word.get() != '0') {
@@ -1436,12 +1436,12 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
                 flags.attrs.skipwords = true;
                 skipwords = 1;
             } else if (!chars.isDigit09(suffix[0])) { // not _#9 (tab)
-                if (dictionary.lookup(tr, key(&string, "_#{s}", .{sfx}), &tr.numbers.ph_ordinal2) != null) {
+                if (dictionary.lookup(tr, key(&string, "_#{s}", .{sfx}), &tr.shared.numbers.ph_ordinal2) != null) {
                     // this is an ordinal suffix
                     ordinal = true;
                     flags.attrs.skipwords = true;
                     skipwords = 1;
-                    _ = dictionary.lookup(tr, key(&string, "_x#{s}", .{sfx}), &tr.numbers.ph_ordinal2x); // is there an alternate pronunciation?
+                    _ = dictionary.lookup(tr, key(&string, "_x#{s}", .{sfx}), &tr.shared.numbers.ph_ordinal2x); // is there an alternate pronunciation?
                 }
             }
         }
@@ -1516,7 +1516,7 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
                 }
             }
         }
-    } else if (tr.numbers.speak_missing_thousands == 1) {
+    } else if (tr.shared.numbers.speak_missing_thousands == 1) {
         // speak this thousandplex if there was no word for the previous thousandplex
         if (dictionary.lookup(tr, key(&string, "_0M{d}", .{thousandplex + 1}), &buf1) == null) {
             _ = dictionary.lookup(tr, key(&string, "_0M{d}", .{thousandplex}), &ph_append);
@@ -1534,16 +1534,16 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
         const p = word.plus(last);
         if (chars.isDigit09(p.at(-1))) {
             var p2 = p.minus(1);
-            if (dictionary.lookupDictList(tr, &p2, &tr.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining)) // lookup 2 digits
-                tr.numbers.n_digit_lookup = 2;
+            if (dictionary.lookupDictList(tr, &p2, &tr.shared.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining)) // lookup 2 digits
+                tr.shared.numbers.n_digit_lookup = 2;
         }
 
-        if (tr.numbers.digit_lookup_buf.first() == 0 and p.get() != '0') {
+        if (tr.shared.numbers.digit_lookup_buf.first() == 0 and p.get() != '0') {
             // LANG=hu ?
             // not found, lookup only the last digit (?? but not if dot-ordinal has been found)
             var p3 = p;
-            if (dictionary.lookupDictList(tr, &p3, &tr.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining)) // don't match '0', or entries with $only
-                tr.numbers.n_digit_lookup = 1;
+            if (dictionary.lookupDictList(tr, &p3, &tr.shared.numbers.digit_lookup_buf, flags, .{ .suffix_removed = true }, wtab, wtab_remaining)) // don't match '0', or entries with $only
+                tr.shared.numbers.n_digit_lookup = 1;
         }
 
         if (!prev_thousands) {
@@ -1660,10 +1660,10 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
     }
 
     flags.attrs.found = true;
-    tr.numbers.speak_missing_thousands -= 1;
+    tr.shared.numbers.speak_missing_thousands -= 1;
 
     if (skipwords != 0)
-        tr.dictionary_skipwords = @intCast(skipwords);
+        tr.shared.dictionary_skipwords = @intCast(skipwords);
     return true;
 }
 
@@ -1673,7 +1673,7 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
 ///
 /// `e_variant`: use the 'e' variants of numbers (lang=hu)
 pub fn translateNumber(tr: *Translator, word1: Cursor, ph_out: *types.Phonemes, flags: *types.DictFlags, wtab: []types.Word, wtab_remaining: usize, e_variant: bool) bool {
-    if (tr.option_sayas == types.sayas_digits1 or wtab[0].flags.individual_digits)
+    if (tr.shared.option_sayas == types.sayas_digits1 or wtab[0].flags.individual_digits)
         return false; // speak digits individually
 
     if (tr.langopts.numbers != 0)

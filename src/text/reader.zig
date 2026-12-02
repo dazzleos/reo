@@ -37,7 +37,7 @@ const Terminator = types.Terminator;
 // ---------------------------------------------------------------------------
 // reader state
 
-/// The reader's state, in the translator (`tr.reader`).
+/// The reader's state, in the translator (`tr.shared.reader`).
 pub const State = struct {
     /// the text being read
     text: []const u8 = "",
@@ -54,25 +54,25 @@ pub const State = struct {
 
 /// Start reading a new text (text_decoder_decode_string with length -1, UTF-8).
 pub fn setText(tr: *Translator, string: []const u8) void {
-    tr.reader.text = string;
-    tr.reader.text_pos = 0;
+    tr.shared.reader.text = string;
+    tr.shared.reader.text_pos = 0;
 }
 
 /// Byte `i` of the text, followed by a terminating 0.
 fn byteAt(tr: *Translator, i: usize) u8 {
-    return if (i < tr.reader.text.len) tr.reader.text[i] else 0;
+    return if (i < tr.shared.reader.text.len) tr.shared.reader.text[i] else 0;
 }
 
 /// Number of bytes to decode, including the terminating 0.
 fn textEnd(tr: *Translator) usize {
-    return tr.reader.text.len + 1;
+    return tr.shared.reader.text.len + 1;
 }
 
 /// Reset the reader before a new text (the relevant part of initText2()).
 pub fn initText2(tr: *Translator) void {
-    tr.reader.ungot_char = 0;
-    tr.reader.ungot_char2 = 0;
-    tr.reader.count_characters = -1;
+    tr.shared.reader.ungot_char = 0;
+    tr.shared.reader.ungot_char2 = 0;
+    tr.shared.reader.count_characters = -1;
 }
 
 const Decoded = struct { c: u32, next: usize };
@@ -106,38 +106,38 @@ fn decodeAt(tr: *Translator, pos: usize) Decoded {
 }
 
 fn textDecoderEof(tr: *Translator) bool {
-    return tr.reader.text_pos >= textEnd(tr);
+    return tr.shared.reader.text_pos >= textEnd(tr);
 }
 
 fn textDecoderGetc(tr: *Translator) u21 {
-    if (tr.reader.text_pos >= textEnd(tr)) return 0;
-    const d = decodeAt(tr, tr.reader.text_pos);
-    tr.reader.text_pos = d.next;
+    if (tr.shared.reader.text_pos >= textEnd(tr)) return 0;
+    const d = decodeAt(tr, tr.shared.reader.text_pos);
+    tr.shared.reader.text_pos = d.next;
     return @intCast(d.c);
 }
 
 fn textDecoderPeekc(tr: *Translator) u21 {
-    if (tr.reader.text_pos >= textEnd(tr)) return 0;
-    return @intCast(decodeAt(tr, tr.reader.text_pos).c);
+    if (tr.shared.reader.text_pos >= textEnd(tr)) return 0;
+    return @intCast(decodeAt(tr, tr.shared.reader.text_pos).c);
 }
 
 pub fn eof(tr: *Translator) bool {
-    if (tr.reader.ungot_char != 0) return false;
+    if (tr.shared.reader.ungot_char != 0) return false;
     return textDecoderEof(tr);
 }
 
 fn getC(tr: *Translator) u21 {
-    const c1 = tr.reader.ungot_char;
+    const c1 = tr.shared.reader.ungot_char;
     if (c1 != 0) {
-        tr.reader.ungot_char = 0;
+        tr.shared.reader.ungot_char = 0;
         return c1;
     }
-    tr.reader.count_characters += 1;
+    tr.shared.reader.count_characters += 1;
     return textDecoderGetc(tr);
 }
 
 fn ungetC(tr: *Translator, c: u21) void {
-    tr.reader.ungot_char = c;
+    tr.shared.reader.ungot_char = c;
 }
 
 // ---------------------------------------------------------------------------
@@ -342,7 +342,7 @@ fn announcePunctuation(tr: *Translator, c1: u21, c2_ptr: *u21, output: []u8, buf
         }
     } else {
         // end the clause now and pick up the punctuation next time
-        tr.reader.ungot_char2 = c1;
+        tr.shared.reader.ungot_char2 = c1;
         buf[0] = ' ';
         len = 1;
         ungetC(tr, c2);
@@ -404,7 +404,7 @@ fn ignoreOrReplaceChar(tr: *Translator, c1: *u21) bool {
 }
 
 fn inPunctList(tr: *Translator, c: i32) bool {
-    for (tr.reader.option_punctlist) |p| {
+    for (tr.shared.reader.option_punctlist) |p| {
         if (p == 0) return false;
         if (p == c) return true;
     }
@@ -415,7 +415,7 @@ fn inPunctList(tr: *Translator, c: i32) bool {
 /// Write the clause (UTF-8, NUL terminated, ending with a space) into `buf`.
 ///
 /// charix[n]  is set for the first byte after each non-space/bracket character
-///            written to buf (tr.reader.count_characters - tr.reader.clause_start_char), -1 for the
+///            written to buf (tr.shared.reader.count_characters - tr.shared.reader.clause_start_char), -1 for the
 ///            continuation bytes of a multi-byte character.  `charix` needs at
 ///            least buf.len entries; `buf` should be at least 100 bytes.
 /// charix_top is set to the number of bytes written to buf.
@@ -448,15 +448,15 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
     tr.clause_lower_count = 0;
     tone_type.* = 0;
 
-    if (tr.reader.ungot_char2 != 0) {
-        c2 = tr.reader.ungot_char2;
+    if (tr.shared.reader.ungot_char2 != 0) {
+        c2 = tr.shared.reader.ungot_char2;
     } else if (eof(tr)) {
         c2 = 0;
     } else {
         c2 = getC(tr);
     }
 
-    while (!eof(tr) or tr.reader.ungot_char != 0 or tr.reader.ungot_char2 != 0) {
+    while (!eof(tr) or tr.shared.reader.ungot_char != 0 or tr.shared.reader.ungot_char2 != 0) {
         const cprev2 = cprev;
         cprev = c1;
         c1 = c2;
@@ -467,13 +467,13 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
             c2 = getC(tr);
         }
 
-        tr.reader.ungot_char2 = 0;
+        tr.shared.reader.ungot_char2 = 0;
 
-        if (c2 == '\n' and tr.option_linelength == -1) {
+        if (c2 == '\n' and tr.shared.option_linelength == -1) {
             // single-line mode, return immediately on NL
             var terminator = clauseTypeFromCodepoint(c1);
             if (terminator == Terminator.none) {
-                charix[ix] = @truncate(tr.reader.count_characters - tr.reader.clause_start_char);
+                charix[ix] = @truncate(tr.shared.reader.count_characters - tr.shared.reader.clause_start_char);
                 charix_top.* = @intCast(ix);
                 ix += chars.utf8Out(c1, buf[ix..]);
                 terminator = Terminator.period; // line doesn't end in punctuation, assume period
@@ -514,7 +514,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
         if (chars.iswupper(c1)) {
             tr.clause_upper_count += 1;
 
-            if (tr.option_capitals == 2 and !chars.iswupper(cprev)) {
+            if (tr.shared.option_capitals == 2 and !chars.iswupper(cprev)) {
                 var text_buf: [max_charname_buf]u8 = undefined;
                 if (lookupSpecial(tr, "_cap", &text_buf)) |s| {
                     if (ix + s.len < n_buf) {
@@ -545,7 +545,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
                 return t;
             }
 
-            if (linelength <= tr.option_linelength) {
+            if (linelength <= tr.shared.option_linelength) {
                 // treat lines shorter than a specified length as end-of-clause
                 terminateBufWithSpaceAndZero(tr, buf, ix, &c2);
                 return Terminator.colon;
@@ -599,10 +599,10 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
             }
         }
 
-        if (tr.option_punctuation != 0 and iswpunct(c1)) {
+        if (tr.shared.option_punctuation != 0 and iswpunct(c1)) {
             // option is set to explicitly speak punctuation characters
             // if a list of allowed punctuation has been set up, check whether the character is in it
-            if (tr.option_punctuation == 1 or inPunctList(tr, c1)) {
+            if (tr.shared.option_punctuation == 1 or inPunctList(tr, c1)) {
                 tr.phonemes_repeat_count = 0;
                 const terminator = announcePunctuation(tr, c1, &c2, buf, &ix, is_end_clause);
                 if (terminator) |t| return t;
@@ -714,7 +714,7 @@ pub fn readClause(tr: *Translator, buf: []u8, charix: []i16, charix_top: *usize,
 
         ix += chars.utf8Out(c1, buf[ix..]);
         if (!chars.iswspace(c1) and !chars.isBracket(c1)) {
-            charix[ix] = @truncate(tr.reader.count_characters - tr.reader.clause_start_char);
+            charix[ix] = @truncate(tr.shared.reader.count_characters - tr.shared.reader.clause_start_char);
             while (j < ix) {
                 charix[j] = -1; // subsequent bytes of a multibyte character
                 j += 1;

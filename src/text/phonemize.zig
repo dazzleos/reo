@@ -6,7 +6,7 @@
 //!         const c = nextClause(tr);
 //!         // c.list is phoneme_list[0..n_phoneme_list] (entry 0 is the "previous"
 //!         // entry; real phonemes are 1..n-1; entries n.. up to n+2 are readable
-//!         // through `tr.phoneme_list`), with pitch and stress calculated.
+//!         // through `tr.shared.phoneme_list`), with pitch and stress calculated.
 //!         // The synthesiser then calculates the lengths and generates samples.
 //!     }
 //!
@@ -46,7 +46,7 @@ pub fn nextClause(tr: *Translator) Clause {
     var tone: i32 = 0;
     var terminator: types.Terminator = .{};
     clause.translateClauseWithTerminator(tr, &tone, &terminator);
-    const list = tr.phoneme_list[0..tr.n_phoneme_list];
+    const list = tr.shared.phoneme_list[0..tr.shared.n_phoneme_list];
     intonation.calcPitches(tr, tone, list);
     return .{ .tone = tone, .terminator = terminator, .list = list };
 }
@@ -58,7 +58,7 @@ pub fn phonemize(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out:
     var buf: [4096]u8 = undefined;
     while (true) {
         clause.translateClauseWithTerminator(tr, null, null);
-        const n = dictionary.getTranslatedPhonemeString(tr.phoneme_list[0..tr.n_phoneme_list], &buf);
+        const n = dictionary.getTranslatedPhonemeString(tr.shared.phoneme_list[0..tr.shared.n_phoneme_list], &buf);
         try out.appendSlice(gpa, buf[0..n]);
         try out.append(gpa, '\n');
         if (reader.eof(tr)) break;
@@ -76,7 +76,7 @@ pub fn dumpPhl(tr: *Translator, gpa: std.mem.Allocator, text: []const u8, out: *
         try appendFmt(gpa, out, "clause {d}\nnph {d}\n", .{ k, n });
         var ix: usize = 0;
         while (ix < n + 3 and ix <= types.max_phoneme_list) : (ix += 1) {
-            const p = &tr.phoneme_list[ix];
+            const p = &tr.shared.phoneme_list[ix];
             try appendFmt(gpa, out, "ph {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d} {d}\n", .{
                 ix,       p.synthflags.bits(), p.phcode,                    p.stresslevel, p.sourceix, p.wordstress, p.tone_ph,
                 p.length, p.env,               p.type,                      p.prepause,    p.amp,      p.newword,    p.pitch1,

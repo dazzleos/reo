@@ -11,7 +11,7 @@ const numbers = @import("numbers.zig");
 const clause = @import("clause.zig");
 const Cursor = @import("cursor.zig").Cursor;
 
-/// This module's state, in the translator (`tr.dictionary`).
+/// This module's state, in the translator (`tr.shared.dictionary`).
 pub const State = struct {
     word_replacement: [types.max_word_bytes]u8 = @splat(0),
 };
@@ -1733,18 +1733,18 @@ pub fn translateRules(tr: *Translator, p_start: Cursor, phonemes: *types.Phoneme
                     // no group for this letter, use default group
                     matchRule(tr, &p, p_start, 0, tr.groups1[0], &match1, word_flags, dict_flags0);
 
-                    if (match1.points == 0 and (tr.option_sayas & 0x10) == 0) {
+                    if (match1.points == 0 and (tr.shared.option_sayas & 0x10) == 0) {
                         var letter: u21 = 0;
                         var nx: usize = p.minus(1).char(&letter) - 1;
 
                         // is it a bracket ?
                         if (letter == 0xe000 + '(') {
-                            if (tr.pre_pause < tr.langopts.param[types.lopt_bracket_pause_announced])
-                                tr.pre_pause = tr.langopts.param[types.lopt_bracket_pause_announced]; // a bracket, already spoken by announcePunctuation()
+                            if (tr.shared.pre_pause < tr.langopts.param[types.lopt_bracket_pause_announced])
+                                tr.shared.pre_pause = tr.langopts.param[types.lopt_bracket_pause_announced]; // a bracket, already spoken by announcePunctuation()
                         }
                         if (chars.isBracket(letter)) {
-                            if (tr.pre_pause < tr.langopts.param[types.lopt_bracket_pause])
-                                tr.pre_pause = tr.langopts.param[types.lopt_bracket_pause];
+                            if (tr.shared.pre_pause < tr.langopts.param[types.lopt_bracket_pause])
+                                tr.shared.pre_pause = tr.langopts.param[types.lopt_bracket_pause];
                         }
 
                         // no match, try removing the accent and re-translating the word
@@ -2033,7 +2033,7 @@ fn lookupDict2(tr: *Translator, word_in: []const u8, word2: Cursor, phonetic: *t
                 }
 
                 dictionary_flags.skipwords = true;
-                tr.dictionary_skipwords = skipwords;
+                tr.shared.dictionary_skipwords = skipwords;
                 p = next;
                 word_end = word2.plus(n_chars);
             } else if (flag > 64) {
@@ -2180,7 +2180,7 @@ pub fn lookupDictList(tr: *Translator, wordptr: *Cursor, ph_out: *types.Phonemes
             if (found != null) {
                 // set the skip words flag
                 flags.attrs.skipwords = true;
-                tr.dictionary_skipwords = length;
+                tr.shared.dictionary_skipwords = length;
                 return true;
             }
         }
@@ -2242,15 +2242,15 @@ pub fn lookupDictList(tr: *Translator, wordptr: *Cursor, ph_out: *types.Phonemes
 
             if (end_flags.allow_textmode) {
                 // only use replacement text if this is the original word, not if a prefix or suffix has been removed
-                tr.dictionary.word_replacement[0] = 0;
-                tr.dictionary.word_replacement[1] = ' ';
+                tr.shared.dictionary.word_replacement[0] = 0;
+                tr.shared.dictionary.word_replacement[1] = ' ';
                 const s = ph_out.items();
-                const n = @min(s.len, tr.dictionary.word_replacement.len - 4);
-                @memcpy(tr.dictionary.word_replacement[2..][0..n], s[0..n]);
-                tr.dictionary.word_replacement[2 + n] = ' ';
-                tr.dictionary.word_replacement[3 + n] = 0; // replacement word, preceded by zerochar and space
+                const n = @min(s.len, tr.shared.dictionary.word_replacement.len - 4);
+                @memcpy(tr.shared.dictionary.word_replacement[2..][0..n], s[0..n]);
+                tr.shared.dictionary.word_replacement[2 + n] = ' ';
+                tr.shared.dictionary.word_replacement[3 + n] = 0; // replacement word, preceded by zerochar and space
 
-                wordptr.* = .{ .buf = &tr.dictionary.word_replacement, .pos = 2 };
+                wordptr.* = .{ .buf = &tr.shared.dictionary.word_replacement, .pos = 2 };
             }
 
             ph_out.clear();
@@ -2278,8 +2278,8 @@ pub fn lookup(tr: *Translator, key: []const u8, ph_out: *types.Phonemes) ?types.
     if (lookupDictList(tr, &word1, ph_out, &flags, .{ .allow_textmode = true }, null, 0)) attrs = flags.attrs;
 
     if (flags.attrs.textmode) {
-        const say_as = tr.option_sayas;
-        tr.option_sayas = 0; // don't speak replacement word as letter names
+        const say_as = tr.shared.option_sayas;
+        tr.shared.option_sayas = 0; // don't speak replacement word as letter names
         // translateRoman looks two bytes before the text and the letter
         // groups look for a 0 before it, so pad the start of the text
         var text: [80]u8 = @splat(0);
@@ -2289,8 +2289,8 @@ pub fn lookup(tr: *Translator, key: []const u8, ph_out: *types.Phonemes) ?types.
         const n_text = @min(s.len, text.len - 4);
         @memcpy(text[3..][0..n_text], s[0..n_text]);
         attrs = clause.translateWord(tr, .{ .buf = &text, .pos = 3 }, null, null);
-        ph_out.set(tr.word_phonemes.items());
-        tr.option_sayas = say_as;
+        ph_out.set(tr.shared.word_phonemes.items());
+        tr.shared.option_sayas = say_as;
     }
     return if (attrs.bits() != 0) attrs else null;
 }

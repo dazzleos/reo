@@ -5,8 +5,9 @@
 const types = @import("types.zig");
 const Cursor = @import("cursor.zig").Cursor;
 
-pub const Translator = struct {
-    lengths: @import("../phonemes/lengths.zig").State = .{},
+/// The text side of a speaker that all its translators share: the clause
+/// being read and translated, the phoneme lists and the options.
+pub const Shared = struct {
     list_builder: @import("../phonemes/list.zig").State = .{},
     intonation: @import("../phonemes/intonation.zig").State = .{},
     dictionary: @import("dictionary.zig").State = .{},
@@ -14,6 +15,38 @@ pub const Translator = struct {
     numbers: @import("numbers.zig").State = .{},
     clause: @import("clause.zig").State = .{},
     reader: @import("reader.zig").State = .{},
+
+    /// a word translated into phoneme codes
+    word_phonemes: types.Phonemes = .{},
+
+    // options
+    option_tone_flags: i32 = 0,
+    option_capitals: i32 = 0,
+    option_punctuation: i32 = 0,
+    option_endpause: i32 = 0,
+    option_sayas: i32 = 0,
+    option_wordgap: i32 = 0,
+    option_linelength: i32 = 0,
+    dictionary_skipwords: usize = 0,
+    pre_pause: i32 = 0,
+
+    // first stage of text->phonemes: uses the synthflags,
+    // phcode, stresslevel, sourceix, wordstress and tone_ph fields of Phoneme
+    n_ph_list2: usize = 0,
+    ph_list2: [types.max_phoneme_list]types.Phoneme = @splat(.{}),
+
+    // the phonemes of the current clause
+    n_phoneme_list: usize = 0,
+    phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{}),
+};
+
+/// A translator for one language: its settings, dictionary and word state.
+/// A speaker has one for its language, and may have another for the words
+/// its dictionary marks as English.
+pub const Translator = struct {
+    /// the speaker's state, shared with its other translator
+    shared: *Shared = undefined,
+    lengths: @import("../phonemes/lengths.zig").State = .{},
     langopts: types.LanguageOptions = .{},
     translator_name: i32 = 0,
     transpose_max: i32 = 0,
@@ -83,29 +116,6 @@ pub const Translator = struct {
     /// buffer (such as a $textmode replacement) counts as before its end.
     clause_buf: []const u8 = &.{},
     clause_end: usize = 0,
-
-    /// a word translated into phoneme codes
-    word_phonemes: types.Phonemes = .{},
-
-    // options
-    option_tone_flags: i32 = 0,
-    option_capitals: i32 = 0,
-    option_punctuation: i32 = 0,
-    option_endpause: i32 = 0,
-    option_sayas: i32 = 0,
-    option_wordgap: i32 = 0,
-    option_linelength: i32 = 0,
-    dictionary_skipwords: usize = 0,
-    pre_pause: i32 = 0,
-
-    // first stage of text->phonemes: uses the synthflags,
-    // phcode, stresslevel, sourceix, wordstress and tone_ph fields of Phoneme
-    n_ph_list2: usize = 0,
-    ph_list2: [types.max_phoneme_list]types.Phoneme = @splat(.{}),
-
-    // the phonemes of the current clause
-    n_phoneme_list: usize = 0,
-    phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{}),
 
     /// Is `p` before the end of the clause?  (True outside the clause
     /// buffer: eSpeak NG compares the addresses.)

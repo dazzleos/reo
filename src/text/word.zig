@@ -11,7 +11,7 @@ const numbers = @import("numbers.zig");
 const phoneme_table = @import("../phonemes/table.zig");
 const Cursor = @import("cursor.zig").Cursor;
 
-/// This module's state, in the translator (`tr.word`).
+/// This module's state, in the translator (`tr.shared.word`).
 pub const State = struct {
     replacement: [max_word_bytes]u8 = @splat(0),
 };
@@ -102,10 +102,10 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *Cursor, flags: *types.Dict
     var wp: Cursor = .{ .buf = &stripped };
     _ = lookupList(tr, &wp, &ph_buf, &flags2, .{ .allow_textmode = true }, wtab, wtab_remaining);
     if (!flags2.attrs.textmode) {
-        if (n_modifiers > 0) return false; // the base sequence has no tr.word.replacement text either
+        if (n_modifiers > 0) return false; // the base sequence has no tr.shared.word.replacement text either
 
         // Only tag characters were removed, and the base emoji has no entry in
-        // this language. Hand the base back as the tr.word.replacement text so that an
+        // this language. Hand the base back as the tr.shared.word.replacement text so that an
         // unlisted subdivision flag is read the way the bare base emoji is read
         // here, rather than falling silent. The retranslation cannot come back
         // through this function, as the base carries no tag characters.
@@ -113,12 +113,12 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *Cursor, flags: *types.Dict
     }
 
     // wp now points into a static buffer which the modifier lookups below
-    // will overwrite, so copy the base tr.word.replacement text out immediately
+    // will overwrite, so copy the base tr.shared.word.replacement text out immediately
     length = wp.string().len;
     if (length > max_word_bytes - 4) return false;
-    tr.word.replacement[0] = 0;
-    tr.word.replacement[1] = ' ';
-    @memcpy(tr.word.replacement[2..][0 .. length + 1], wp.rest()[0 .. length + 1]);
+    tr.shared.word.replacement[0] = 0;
+    tr.shared.word.replacement[1] = ' ';
+    @memcpy(tr.shared.word.replacement[2..][0 .. length + 1], wp.rest()[0 .. length + 1]);
     length += 2;
 
     var ix: usize = 0;
@@ -133,16 +133,16 @@ fn lookupEmojiBaseSequence(tr: *Translator, wordptr: *Cursor, flags: *types.Dict
         wp = .{ .buf = &modifier_word };
         _ = lookupList(tr, &wp, &ph_buf, &flags2, .{ .allow_textmode = true }, wtab, wtab_remaining);
         if (!flags2.attrs.textmode)
-            continue; // no tr.word.replacement text for the modifier in this language
+            continue; // no tr.shared.word.replacement text for the modifier in this language
 
         const len3 = wp.string().len;
         if (length + len3 >= max_word_bytes - 1)
             break;
-        @memcpy(tr.word.replacement[length..][0 .. len3 + 1], wp.rest()[0 .. len3 + 1]);
+        @memcpy(tr.shared.word.replacement[length..][0 .. len3 + 1], wp.rest()[0 .. len3 + 1]);
         length += len3;
     }
 
-    wordptr.* = .{ .buf = &tr.word.replacement, .pos = 2 };
+    wordptr.* = .{ .buf = &tr.shared.word.replacement, .pos = 2 };
     flags.*.textmode = true;
     return true;
 }
@@ -188,7 +188,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
     }
     var wflags: types.WordFlags = wtab[0].flags;
 
-    tr.dictionary_skipwords = 0;
+    tr.shared.dictionary_skipwords = 0;
 
     phonemes.clear();
     unpron_phonemes.clear();
@@ -229,7 +229,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
             spell_word = 1;
     }
 
-    if (tr.option_sayas == types.sayas_key) {
+    if (tr.shared.option_sayas == types.sayas_key) {
         if (word_length == 1) {
             spell_word = 4;
         } else {
@@ -242,9 +242,9 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
 
     // try an initial lookup in the dictionary list, we may find a pronunciation specified, or
     // we may just find some flags
-    if ((tr.option_sayas & 0x10) != 0) {
+    if ((tr.shared.option_sayas & 0x10) != 0) {
         // SAYAS_CHAR, SAYAS_GYLPH, or SAYAS_SINGLE_CHAR
-        spell_word = tr.option_sayas & 0xf; // 2,3,4
+        spell_word = tr.shared.option_sayas & 0xf; // 2,3,4
     } else {
         if (!found)
             found = lookupList(tr, &word1, &phonemes, &dictionary_flags, .{ .allow_textmode = true }, wtab, wtab_remaining); // the original word
@@ -271,7 +271,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
             // grouped words, but no translation.  Join the words with hyphens.
             wordx = word1;
             var n: usize = 0;
-            while (n < tr.dictionary_skipwords) {
+            while (n < tr.shared.dictionary_skipwords) {
                 if (wordx.get() == ' ') {
                     wordx.set(0, '-');
                     n += 1;
@@ -280,13 +280,13 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
             }
         }
 
-        if (word_length == 1 and tr.dictionary_skipwords == 0) {
+        if (word_length == 1 and tr.shared.dictionary_skipwords == 0) {
             // is this a series of single letters separated by dots?
             if (checkDottedAbbrev(tr, word1)) {
                 dictionary_flags.attrs = .{};
                 dictionary_flags.conds = .{};
                 spell_word = 1;
-                if (tr.dictionary_skipwords != 0)
+                if (tr.shared.dictionary_skipwords != 0)
                     dictionary_flags.attrs = types.DictAttributes{ .skipwords = true };
             }
         }
@@ -330,7 +330,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
         }
 
         if (wflags.all_upper and word_length > 1 and chars.iswalpha(first_char)) {
-            if ((tr.option_tone_flags & option_emphasize_allcaps) != 0 and !dictionary_flags.attrs.abbrev) {
+            if ((tr.shared.option_tone_flags & option_emphasize_allcaps) != 0 and !dictionary_flags.attrs.abbrev) {
                 // emphasize words which are in capitals
                 emphasize_allcaps = .{ .emphasized = true };
             } else if (!found and !dictionary_flags.attrs.skipwords and word_length < 4 and tr.clause_lower_count > 3 and
@@ -687,7 +687,7 @@ pub fn translateWord3(tr: *Translator, word_start: Cursor, wtab_in: ?[]types.Wor
 
         if (wflags.emphasized)
             dictionary_flags.attrs.pause1 = true; // precede by short pause
-    } else if (tr.dictionary_skipwords < wtab_remaining and wtab[tr.dictionary_skipwords].flags.last_word) {
+    } else if (tr.shared.dictionary_skipwords < wtab_remaining and wtab[tr.shared.dictionary_skipwords].flags.last_word) {
         // the word has attribute to stress or unstress when at end of clause
         if (dictionary_flags.attrs.any(types.DictAttributes{ .stress_end = true, .stress_end2 = true })) {
             changeWordStress(tr, word_phonemes, 4);
@@ -1095,7 +1095,7 @@ fn checkDottedAbbrev(tr: *Translator, word1: Cursor) bool {
         var ix = wbuf;
         @memcpy(word1.rest()[0..ix], word_buf[0..ix]);
         while (word1.pos + ix < word.pos) : (ix += 1) word1.set(@intCast(ix), ' ');
-        tr.dictionary_skipwords = (count - 1) * 2;
+        tr.shared.dictionary_skipwords = (count - 1) * 2;
     }
     return count > 0;
 }
