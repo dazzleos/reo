@@ -1348,10 +1348,35 @@ pub fn translateClauseWithTerminator(tr: *Translator, tone_out: ?*i32, terminato
 
         // digits should have been converted to Latin alphabet ('0' to '9')
         const word: Cursor = .{ .buf = &tr.shared.clause.sbuf, .pos = words[wix].start };
+
+        if (chars.iswdigit(word.get()) and tr.langopts.break_numbers != types.break_thousands) {
+            // Languages with 100000 numbers: the thousands separators are
+            // taken out, to be put in again where they count (the words
+            // after them are skipped).
+            const buf = word.buf;
+            var p = word.pos;
+            var pn: usize = 0;
+            while (pn < number_buf.len - 20) {
+                const ch = buf[p];
+                if (chars.iswdigit(ch)) {
+                    number_buf[pn] = ch;
+                    pn += 1;
+                    p += 1;
+                } else if (ch == tr.langopts.thousands_sep and buf[p + 1] == ' ' and chars.iswdigit(buf[p + 2]) and
+                    buf[p + 3] != ' ' and buf[p + 4] != ' ')
+                {
+                    // don't allow only 1 or 2 digits in the final part
+                    p += 2;
+                    wix += 1; // skip "word"
+                } else {
+                    @memset(buf[word.pos..p], ' ');
+                    @memcpy(buf[word.pos..][0..pn], number_buf[0..pn]);
+                    break;
+                }
+            }
+        }
         const prev_flags = tr.shared.clause.words_store[wix].flags; // the entry before words[wix]
         var pw = word;
-
-        // (languages with 100000 numbers, break_numbers != break_thousands, are not English)
 
         var n_digits: usize = 0;
         while (chars.iswdigit(word.peek(n_digits))) n_digits += 1; // count consecutive digits

@@ -22,6 +22,18 @@ pub const Language = enum {
     en_nz,
     /// Māori, eSpeak NG's "mi" voice
     mi,
+    /// Hindi, eSpeak NG's "hi" voice
+    hi,
+    /// Marathi, eSpeak NG's "mr" voice
+    mr,
+    /// Bengali, eSpeak NG's "bn" voice
+    bn,
+    /// Telugu, eSpeak NG's "te" voice
+    te,
+    /// Tamil, eSpeak NG's "ta" voice
+    ta,
+    /// Urdu, eSpeak NG's "ur" voice
+    ur,
     /// Spanish (Spain), eSpeak NG's "es" voice
     es,
     /// French (France), eSpeak NG's "fr" voice
@@ -45,6 +57,8 @@ pub const Language = enum {
     pub fn fromDictionaryName(name: []const u8) ?Language {
         const all = [_]struct { []const u8, Language }{
             .{ "en", .en_gb }, .{ "mi", .mi }, .{ "es", .es },  .{ "fr", .fr },  .{ "de", .de },
+            .{ "hi", .hi },    .{ "mr", .mr }, .{ "bn", .bn },  .{ "te", .te },  .{ "ta", .ta },
+            .{ "ur", .ur },
             .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
         };
         for (all) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
@@ -64,6 +78,12 @@ pub const Language = enum {
             .en_us => "en-us",
             .en_gb, .en_nz => "en",
             .mi => "mi",
+            .hi => "hi",
+            .mr => "mr",
+            .bn => "bn",
+            .te => "te",
+            .ta => "ta",
+            .ur => "ur",
             .es => "es",
             .fr => "fr",
             .de => "de",
@@ -81,6 +101,12 @@ pub const Language = enum {
         return switch (l) {
             .en_us, .en_gb, .en_nz => "en",
             .mi => "mi",
+            .hi => "hi",
+            .mr => "mr",
+            .bn => "bn",
+            .te => "te",
+            .ta => "ta",
+            .ur => "ur",
             .es => "es",
             .fr => "fr",
             .de => "de",
@@ -135,6 +161,10 @@ fn settings(tr: *Translator, language: Language) void {
     switch (language) {
         .en_us, .en_gb, .en_nz => english(tr),
         .mi => tr.langopts.numbers = 0, // numbers are not defined yet
+        .hi, .mr => hindi(tr),
+        .bn => bengali(tr),
+        .te, .ta => dravidian(tr, language),
+        .ur => urdu(tr),
         .es => spanish(tr),
         .fr => french(tr),
         .de => german(tr),
@@ -175,6 +205,9 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.langopts.word_gap = 1; // words 1 2
             tr.langopts.vowel_pause = 2;
         },
+        .hi, .mr, .bn => {},
+        .te, .ta => setIntonation(tr, 2), // intonation 2 (Tamil's consonants 80: its voice)
+        .ur => tr.langopts.stress_rule = .last_heaviest, // stressRule 6
         .es => {
             tr.dict_condition = 1 << 1; // dictrules 1
             try setTunes(tr, &.{ "s6", "c6", "q6", "e6" });
@@ -444,6 +477,103 @@ fn portuguese(tr: *Translator) void {
 
 /// Arabic letters are offset by this (as eSpeak NG's dictionary has them).
 const offset_arabic = 0x600;
+const offset_devanagari = 0x900;
+const offset_bengali = 0x980;
+const offset_tamil = 0xb80;
+const offset_telugu = 0xc00;
+
+/// Letters `first` to `last` (offset by the language's) in letter group
+/// `group`.
+fn setLetterBitsRange(tr: *Translator, group: u3, first: usize, last: usize) void {
+    const bits: u8 = @as(u8, 1) << group;
+    for (first..last + 1) |ix| tr.letter_bits[ix] |= bits;
+}
+
+/// The letter groups of Indic scripts (Devanagari, Tamil and the rest),
+/// by their places in the script's block.
+fn setIndicLetters(tr: *Translator) void {
+    const consonants2 = [_]u8{ 0x02, 0x03, 0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f, 0x7b, 0x7c, 0x7e, 0x7f };
+    const vowels2 = [_]u8{ 0x60, 0x61, 0x55, 0x56, 0x57, 0x62, 0x63 }; // non-consecutive vowels and vowel signs
+
+    tr.letter_bits = @splat(0);
+    setLetterBitsRange(tr, types.lettergp_a, 0x04, 0x14); // vowel letters
+    setLetterBitsRange(tr, types.lettergp_a, 0x3e, 0x4d); // + vowel signs, and virama
+    setLetterBits(tr, types.lettergp_a, &vowels2); // + extra vowels and vowel signs
+
+    setLetterBitsRange(tr, types.lettergp_b, 0x3e, 0x4d); // vowel signs, and virama
+    setLetterBits(tr, types.lettergp_b, &vowels2);
+
+    setLetterBitsRange(tr, types.lettergp_c, 0x15, 0x39); // the main consonant range
+    setLetterBits(tr, types.lettergp_c, &consonants2); // + additional consonants
+
+    setLetterBitsRange(tr, types.lettergp_y, 0x04, 0x14); // vowel letters
+    setLetterBitsRange(tr, types.lettergp_y, 0x3e, 0x4c); // + vowel signs
+    setLetterBits(tr, types.lettergp_y, &vowels2);
+
+    tr.langopts.param[types.lopt_unpronouncable] = 1; // disable check for unpronouncable words
+    tr.langopts.suffix_add_e = @intCast(tr.letter_bits_offset + 0x4d); // virama
+}
+
+/// Hindi and Marathi (eSpeak NG's case for them, with Nepali, Punjabi,
+/// Gujarati and Oriya).
+fn hindi(tr: *Translator) void {
+    tr.stress_lengths = .{ 190, 190, 210, 210, 0, 0, 230, 250 };
+    tr.stress_amps = .{ 17, 14, 20, 19, 20, 22, 22, 21 };
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+    tr.langopts.stress_rule = .last_heaviest; // stress on last heaviest syllable, excluding final syllable
+    tr.langopts.stress_flags = types.s_mid_dim | types.s_final_dim; // use 'diminished' for unstressed final syllable
+    tr.langopts.break_numbers = types.break_lakh_hi;
+    tr.langopts.numbers = types.num_swap_tens;
+    tr.letter_bits_offset = offset_devanagari;
+    setIndicLetters(tr); // after setting the offset
+}
+
+fn bengali(tr: *Translator) void {
+    tr.stress_lengths = .{ 180, 180, 210, 210, 0, 0, 230, 240 };
+    tr.stress_amps = .{ 18, 18, 18, 18, 20, 20, 22, 22 };
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+    tr.langopts.stress_rule = .first;
+    tr.langopts.stress_flags = types.s_mid_dim | types.s_final_dim; // use 'diminished' for unstressed final syllable
+    tr.letter_bits_offset = offset_bengali;
+    setIndicLetters(tr); // after setting the offset
+    setLetterBitsRange(tr, types.lettergp_b, 0x01, 0x01); // candranindu
+    setLetterBitsRange(tr, types.lettergp_f, 0x3e, 0x4c); // vowel signs, but not virama
+    setLetterBits(tr, types.lettergp_c, &.{ 0x70, 0x71 });
+    tr.langopts.numbers = types.num_swap_tens;
+    tr.langopts.break_numbers = types.break_lakh_bn;
+}
+
+/// Telugu and Tamil (eSpeak NG's case for them, with Kannada and
+/// Malayalam).
+fn dravidian(tr: *Translator, language: Language) void {
+    tr.stress_lengths = .{ 230, 230, 240, 240, 0, 0, 260, 260 };
+    tr.stress_amps = .{ 18, 18, 18, 18, 20, 20, 22, 22 };
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+    tr.langopts.stress_rule = .first;
+    tr.langopts.stress_flags = types.s_final_dim_only | types.s_final_no_2; // use 'diminished' for unstressed final syllable
+    tr.langopts.spelling_stress = true;
+    tr.langopts.break_numbers = types.break_lakh_dv;
+    if (language == .ta) {
+        tr.stress_lengths = .{ 200, 200, 210, 210, 0, 0, 230, 230 };
+        tr.letter_bits_offset = offset_tamil;
+        tr.langopts.numbers = types.num_omit_1_thousand;
+        tr.langopts.numbers2 = types.num2_ordinal_and_thousands;
+        tr.langopts.param[types.lopt_word_merge] = 1; // don't break vowels between words
+    } else {
+        tr.letter_bits_offset = offset_telugu;
+        tr.langopts.numbers = types.num_default;
+        tr.langopts.numbers2 = types.num2_ordinal_drop_vowel;
+    }
+    setIndicLetters(tr); // after setting the offset
+    setLetterBitsRange(tr, types.lettergp_b, 0x4e, 0x4e); // chillu-virama (unofficial)
+}
+
+fn urdu(tr: *Translator) void {
+    tr.letter_bits_offset = offset_arabic;
+    tr.langopts.param[types.lopt_unpronouncable] = 1; // disable check for unpronouncable words
+    tr.langopts.numbers = types.num_swap_tens;
+    tr.langopts.break_numbers = types.break_lakh_ur;
+}
 /// The start of the CJK letters.
 const offset_cjk = 0x3100;
 

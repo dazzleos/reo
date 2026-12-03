@@ -21,6 +21,7 @@ pub const default: Voice = .{
 pub fn of(language: @import("../text/languages.zig").Language) Voice {
     return switch (language) {
         .mi => maori,
+        .ta => tamil,
         else => default,
     };
 }
@@ -40,6 +41,13 @@ const maori: Voice = v: {
     formant(&v, 8, 100, 95, 80);
     v.voicing = @divTrunc(135 * 64, 100); // voicing 135
     v.consonant_amp = 110; // consonants 110
+    break :v v;
+};
+
+/// eSpeak NG's Tamil voice: its consonants a little quieter.
+const tamil: Voice = v: {
+    var v = default;
+    v.consonant_amp = 80; // consonants 80
     break :v v;
 };
 

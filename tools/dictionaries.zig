@@ -4,6 +4,12 @@ const reo = @import("reo");
 
 pub const all = [_]reo.Dictionary{
     .{ .language = .mi, .data = @embedFile("mi_dict") },
+    .{ .language = .hi, .data = @embedFile("hi_dict") },
+    .{ .language = .mr, .data = @embedFile("mr_dict") },
+    .{ .language = .bn, .data = @embedFile("bn_dict") },
+    .{ .language = .te, .data = @embedFile("te_dict") },
+    .{ .language = .ta, .data = @embedFile("ta_dict") },
+    .{ .language = .ur, .data = @embedFile("ur_dict") },
     .{ .language = .es, .data = @embedFile("es_dict") },
     .{ .language = .fr, .data = @embedFile("fr_dict") },
     .{ .language = .de, .data = @embedFile("de_dict") },

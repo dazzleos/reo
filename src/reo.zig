@@ -1,7 +1,7 @@
 //! Reo, a speech synthesiser derived from eSpeak NG, which says what eSpeak
 //! NG says: English (America, Great Britain and New Zealand), Māori,
-//! Spanish, French, German, Portuguese (Brazil and Portugal), Arabic,
-//! Japanese and Mandarin Chinese. English also says other languages' words
+//! Hindi, Marathi, Bengali, Telugu, Tamil, Urdu, Spanish, French, German,
+//! Portuguese (Brazil and Portugal), Arabic, Japanese and Mandarin Chinese. English also says other languages' words
 //! in them (see text/foreign.zig): Spanish words, and in New Zealand
 //! English, Māori words.
 //!

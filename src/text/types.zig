@@ -563,6 +563,10 @@ pub const num2_thousands_var5 = 0x00000140;
 pub const break_thousands: u32 = 0x49249248;
 pub const break_myriads: u32 = 0x11111110;
 pub const break_lakh: u32 = 0xaaaaaaa8;
+pub const break_lakh_bn: u32 = 0x24924aa8; // 100,000,000,000,000,000,000,00,00,00,00,000
+pub const break_lakh_dv: u32 = 0x000014a8; // 100,00,000,00,00,000
+pub const break_lakh_hi: u32 = 0x00014aa8; // 100,00,000,00,00,00,00,000
+pub const break_lakh_ur: u32 = 0x000052a8; // 100,00,000,00,00,00,000
 pub const break_individual: u32 = 0x00000018;
 
 pub const intonation_types = 8;
