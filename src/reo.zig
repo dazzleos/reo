@@ -11,7 +11,7 @@
 //! Other languages need their compiled eSpeak NG dictionary (es_dict, ...),
 //! which must stay valid while the speaker is used:
 //!
-//!     const spanish = try reo.Speaker.create(gpa, .{ .language = .es, .dictionary = es_dict });
+//!     const spanish = try reo.Speaker.create(gpa, .{ .language = .es, .dictionaries = &.{.{ .language = .es, .data = es_dict }} });
 //!
 //! All at once:
 //!
@@ -94,12 +94,16 @@ pub const Error = error{ NoDictionary, BadDictionary, InitFailed } || std.mem.Al
 /// English's dictionary (en_dict), built in.
 pub const english_dictionary = internal.languages.english_dictionary;
 
+/// A language's compiled eSpeak NG dictionary (es_dict, ...).
+pub const Dictionary = translator.Dictionary;
+
 pub const Options = struct {
     language: Language = .en_us,
-    /// The language's compiled eSpeak NG dictionary (en_dict, es_dict, ...).
-    /// English's is built in; other languages need theirs.  It must stay
-    /// valid while the speaker is used.
-    dictionary: ?[]const u8 = null,
+    /// The compiled eSpeak NG dictionaries it may use: its language's (other
+    /// than English, whose is built in), and those of the languages it
+    /// says words in (Māori words in New Zealand English, Spanish words in
+    /// any English).  They must stay valid while the speaker is used.
+    dictionaries: []const Dictionary = &.{},
 };
 
 const Translator = translator.Translator;
@@ -118,13 +122,10 @@ pub const Speaker = struct {
     phonemes: internal.phoneme_table.Selection,
 
     pub fn create(gpa: std.mem.Allocator, options: Options) Error!*Speaker {
-        const dict = options.dictionary orelse switch (options.language) {
-            .en_us => english_dictionary,
-            else => return error.NoDictionary,
-        };
         const self = try gpa.create(Speaker);
         errdefer gpa.destroy(self);
-        self.* = .{ .translator = .{}, .shared = .{}, .alternates = .{ .{}, .{} }, .synth = .{}, .phonemes = .{} };
+        self.* = .{ .translator = .{}, .shared = .{ .language = options.language, .dictionaries = options.dictionaries }, .alternates = .{ .{}, .{} }, .synth = .{}, .phonemes = .{} };
+        const dict = self.shared.dictionaryOf(options.language) orelse return error.NoDictionary;
         self.translator.shared = &self.shared;
         self.shared.main = &self.translator;
         for (&self.alternates, &self.shared.alternates) |*t, *a| {
@@ -138,7 +139,7 @@ pub const Speaker = struct {
             error.BadDictionary => error.BadDictionary,
             else => error.InitFailed,
         };
-        synth.voice = internal.voice.default;
+        synth.voice = internal.voice.of(options.language);
         synth.lang_param = tr.langopts.param;
         commands.init(synth, options.language.phonemeTable()) catch return error.InitFailed;
         lengths.initSpeed(synth, tr);

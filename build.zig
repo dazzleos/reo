@@ -56,10 +56,20 @@ pub fn build(b: *std.Build) void {
 }
 
 fn addTool(b: *std.Build, name: []const u8, path: []const u8, reo: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+    // Reo's dictionaries, built in (tools/dictionaries.zig): a language is
+    // all the tools are told.
+    const dictionaries = b.createModule(.{
+        .root_source_file = b.path("tools/dictionaries.zig"),
+        .imports = &.{.{ .name = "reo", .module = reo }},
+    });
+    for (dictionary_names) |dict| dictionaries.addAnonymousImport(dict, .{ .root_source_file = b.path(b.fmt("data/{s}", .{dict})) });
     return b.addExecutable(.{ .name = name, .root_module = b.createModule(.{
         .root_source_file = b.path(path),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "reo", .module = reo }},
+        .imports = &.{ .{ .name = "reo", .module = reo }, .{ .name = "dictionaries", .module = dictionaries } },
     }) });
 }
+
+/// The dictionaries in data/ other than English's (which is built in).
+const dictionary_names = [_][]const u8{ "mi_dict", "es_dict", "fr_dict", "de_dict", "pt_dict", "ar_dict", "ja_dict", "cmn_dict" };

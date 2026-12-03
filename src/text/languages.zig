@@ -15,6 +15,13 @@ const Translator = translator.Translator;
 pub const Language = enum {
     /// English (America), eSpeak NG's "en-us" voice
     en_us,
+    /// English (Great Britain), eSpeak NG's "en" voice
+    en_gb,
+    /// English (New Zealand): eSpeak NG has none, so its "en" voice, with
+    /// Māori words said in Māori (see foreign.zig)
+    en_nz,
+    /// Māori, eSpeak NG's "mi" voice
+    mi,
     /// Spanish (Spain), eSpeak NG's "es" voice
     es,
     /// French (France), eSpeak NG's "fr" voice
@@ -32,10 +39,31 @@ pub const Language = enum {
     /// Chinese (Mandarin), eSpeak NG's "cmn" voice
     cmn,
 
+    /// The language whose dictionary is called `name` ("es"), as another
+    /// language's words are marked with it (`_^_ES`): English is eSpeak NG's
+    /// "en" (British), Portuguese its "pt" (Portugal).
+    pub fn fromDictionaryName(name: []const u8) ?Language {
+        const all = [_]struct { []const u8, Language }{
+            .{ "en", .en_gb }, .{ "mi", .mi }, .{ "es", .es },  .{ "fr", .fr },  .{ "de", .de },
+            .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
+        };
+        for (all) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
+        return null;
+    }
+
+    pub fn isEnglish(l: Language) bool {
+        return switch (l) {
+            .en_us, .en_gb, .en_nz => true,
+            else => false,
+        };
+    }
+
     /// The name of the language's phoneme table.
     pub fn phonemeTable(l: Language) []const u8 {
         return switch (l) {
             .en_us => "en-us",
+            .en_gb, .en_nz => "en",
+            .mi => "mi",
             .es => "es",
             .fr => "fr",
             .de => "de",
@@ -51,7 +79,8 @@ pub const Language = enum {
     /// <name>_dict).
     pub fn dictionaryName(l: Language) []const u8 {
         return switch (l) {
-            .en_us => "en",
+            .en_us, .en_gb, .en_nz => "en",
+            .mi => "mi",
             .es => "es",
             .fr => "fr",
             .de => "de",
@@ -73,26 +102,48 @@ pub const Alternate = enum(u1) { second, third };
 
 /// The speaker's alternate translator `which` for `language` (empty means
 /// English), with its phoneme table selected; null if that language is not
-/// available (only English is).  The caller selects the speaker's phoneme
-/// table again when done.
+/// available (English is built in; the others need their dictionary given
+/// to the speaker).  The caller selects the speaker's phoneme table again
+/// when done.
 pub fn alternate(shared: *translator.Shared, which: Alternate, language: []const u8) ?*Translator {
     const name = if (language.len == 0) "en" else language;
-    if (!std.mem.eql(u8, name, "en")) return null;
+    const lang = Language.fromDictionaryName(name) orelse return null;
+    const data = shared.dictionaryOf(lang) orelse return null;
     const slot = &shared.alternates[@backingInt(which)];
     const tr = slot.translator orelse return null;
-    const table = phoneme_table.selectPhonemeTableName(name) orelse return null;
-    if (!slot.ready) {
+    const table = phoneme_table.selectPhonemeTableName(lang.phonemeTable()) orelse return null;
+    if (slot.language != lang) {
+        // As eSpeak NG's SetTranslator2: the language's settings, not its
+        // voice file's.
+        slot.language = null;
         newTranslator(tr);
-        @memcpy(tr.dictionary_name[0..2], name);
-        english(tr);
-        tr.translator_name = types.langCode('e', 'n');
+        const dict_name = lang.dictionaryName();
+        @memcpy(tr.dictionary_name[0..dict_name.len], dict_name);
+        settings(tr, lang);
+        tr.translator_name = languageCode(dict_name);
         processLanguageOptions(&tr.langopts);
-        dictionary.loadDictionary(tr, name, english_dictionary) catch return null;
+        dictionary.loadDictionary(tr, dict_name, data) catch return null;
         tr.phoneme_tab_ix = @intCast(table);
-        slot.ready = true;
+        slot.language = lang;
     }
     tr.phonemes_repeat[0] = 0;
     return tr;
+}
+
+/// The language's own settings (eSpeak NG's SelectTranslator).
+fn settings(tr: *Translator, language: Language) void {
+    switch (language) {
+        .en_us, .en_gb, .en_nz => english(tr),
+        .mi => tr.langopts.numbers = 0, // numbers are not defined yet
+        .es => spanish(tr),
+        .fr => french(tr),
+        .de => german(tr),
+        .pt_br, .pt_pt => portuguese(tr),
+        .ar => arabic(tr),
+        // languages without settings of their own
+        .ja => tr.langopts.param[types.lopt_unpronouncable] = 1, // disable check for unpronouncable words
+        .cmn => chinese(tr),
+    }
 }
 
 /// Set up `tr` to translate `language`, with its compiled dictionary
@@ -105,17 +156,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
     newTranslator(tr);
     const name = language.dictionaryName();
     @memcpy(tr.dictionary_name[0..name.len], name);
-    switch (language) {
-        .en_us => english(tr),
-        .es => spanish(tr),
-        .fr => french(tr),
-        .de => german(tr),
-        .pt_br, .pt_pt => portuguese(tr),
-        .ar => arabic(tr),
-        // languages without settings of their own
-        .ja => tr.langopts.param[types.lopt_unpronouncable] = 1, // disable check for unpronouncable words
-        .cmn => chinese(tr),
-    }
+    settings(tr, language);
     tr.translator_name = languageCode(name);
     processLanguageOptions(&tr.langopts);
     tr.phoneme_tab_ix = @intCast(table);
@@ -128,6 +169,11 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.stress_lengths = .{ 140, 120, 190, 170, 0, 0, 255, 300 }; // stressLength
             tr.stress_amps = .{ 17, 16, 19, 19, 19, 19, 21, 19 }; // stressAmp
             phoneme_list.initReplacePhonemes(tr); // replace 03 I i, replace 03 I2 i
+        },
+        .en_gb, .en_nz => try setTunes(tr, &.{ "s1", "c1", "q1", "e1" }),
+        .mi => {
+            tr.langopts.word_gap = 1; // words 1 2
+            tr.langopts.vowel_pause = 2;
         },
         .es => {
             tr.dict_condition = 1 << 1; // dictrules 1

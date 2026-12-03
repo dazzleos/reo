@@ -2,7 +2,7 @@
 //! phoneme strings as espeak_TextToPhonemes gives them (as in gold/NNN.ph).
 //! phonemes --phl <corpus.txt>: the phoneme lists instead.
 //! phonemes --lookup word...: dictionary entries.
-//! Before these, `--language es --dictionary es_dict` uses another language.
+//! Before these, `--language es` uses another language.
 const std = @import("std");
 const reo = @import("reo");
 const internal = reo.internal;
@@ -12,21 +12,14 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     var args = init.minimal.args.iterate();
     _ = args.next();
-    const usage = "usage: phonemes [--language xx --dictionary xx_dict] <corpus.txt> | --phl <corpus.txt> | --lookup word...\n";
+    const usage = "usage: phonemes [--language xx] <corpus.txt> | --phl <corpus.txt> | --lookup word...\n";
     var path = args.next() orelse {
         try std.Io.File.stderr().writeStreamingAll(io, usage);
         std.process.exit(2);
     };
-    var options: reo.Options = .{};
-    var dictionary: ?[]u8 = null;
-    defer if (dictionary) |d| gpa.free(d);
-    while (true) {
-        if (std.mem.eql(u8, path, "--language")) {
-            options.language = std.meta.stringToEnum(reo.Language, args.next() orelse std.process.exit(2)) orelse std.process.exit(2);
-        } else if (std.mem.eql(u8, path, "--dictionary")) {
-            dictionary = try std.Io.Dir.cwd().readFileAlloc(io, args.next() orelse std.process.exit(2), gpa, .unlimited);
-            options.dictionary = dictionary;
-        } else break;
+    var options: reo.Options = .{ .dictionaries = &@import("dictionaries").all };
+    if (std.mem.eql(u8, path, "--language")) {
+        options.language = std.meta.stringToEnum(reo.Language, args.next() orelse std.process.exit(2)) orelse std.process.exit(2);
         path = args.next() orelse std.process.exit(2);
     }
     const speaker = try reo.Speaker.create(gpa, options);

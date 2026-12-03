@@ -3,7 +3,9 @@
 //! letters its dictionary leaves to English, English translators; they share
 //! the speaker's text state (`Shared`).
 
+const std = @import("std");
 const types = @import("types.zig");
+const Language = @import("languages.zig").Language;
 const Cursor = @import("cursor.zig").Cursor;
 
 /// The text side of a speaker that all its translators share: the clause
@@ -14,9 +16,12 @@ pub const Shared = struct {
     /// the phoneme table of the speaker's language
     phoneme_tab_ix: usize = 0,
     /// the translators for words and letters of another language (eSpeak
-    /// NG's translator2 and translator3): only English, whose dictionary is
-    /// built in, set up when first needed
+    /// NG's translator2 and translator3), set up when first needed: English
+    /// (built in), or a language whose dictionary the speaker was given
     alternates: [2]Alternate = .{ .{}, .{} },
+    /// the speaker's language, and the dictionaries it was given
+    language: Language = .en_us,
+    dictionaries: []const Dictionary = &.{},
     list_builder: @import("../phonemes/list.zig").State = .{},
     intonation: @import("../phonemes/intonation.zig").State = .{},
     dictionary: @import("dictionary.zig").State = .{},
@@ -47,11 +52,28 @@ pub const Shared = struct {
     // the phonemes of the current clause
     n_phoneme_list: usize = 0,
     phoneme_list: [types.max_phoneme_list + 4]types.Phoneme = @splat(.{}),
+
+    /// `language`'s dictionary: English's is built in, the others' are the
+    /// speaker's (another language's with the same dictionary, as Portugal's
+    /// and Brazil's are, will do).
+    pub fn dictionaryOf(s: *const Shared, language: Language) ?[]const u8 {
+        if (language.isEnglish()) return @import("languages.zig").english_dictionary;
+        for (s.dictionaries) |d| if (d.language == language) return d.data;
+        for (s.dictionaries) |d| if (std.mem.eql(u8, d.language.dictionaryName(), language.dictionaryName())) return d.data;
+        return null;
+    }
 };
 
 pub const Alternate = struct {
     translator: ?*Translator = null,
-    ready: bool = false,
+    /// The language it is set up for, if it is.
+    language: ?Language = null,
+};
+
+/// A language's compiled eSpeak NG dictionary (es_dict, ...).
+pub const Dictionary = struct {
+    language: Language,
+    data: []const u8,
 };
 
 /// A translator for one language: its settings, dictionary and word state.

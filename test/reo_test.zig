@@ -91,7 +91,7 @@ test "Phonemizer gives eSpeak NG's phonemes" {
     }
 }
 
-const spanish: reo.Options = .{ .language = .es, .dictionary = @embedFile("es_dict") };
+const spanish: reo.Options = .{ .language = .es, .dictionaries = &.{.{ .language = .es, .data = @embedFile("es_dict") }} };
 
 test "spanish" {
     const s = try reo.Speaker.create(testing.allocator, spanish);
@@ -111,7 +111,7 @@ test "spanish" {
 }
 
 test "french, with english words" {
-    const s = try reo.Speaker.create(testing.allocator, .{ .language = .fr, .dictionary = @embedFile("fr_dict") });
+    const s = try reo.Speaker.create(testing.allocator, .{ .language = .fr, .dictionaries = &.{.{ .language = .fr, .data = @embedFile("fr_dict") }} });
     defer s.destroy(testing.allocator);
     var phonemizer = s.phonemizer("Facebook et Google.");
     var buf: [256]u8 = undefined;
@@ -120,7 +120,7 @@ test "french, with english words" {
 }
 
 test "mandarin, a tone language" {
-    const s = try reo.Speaker.create(testing.allocator, .{ .language = .cmn, .dictionary = @embedFile("cmn_dict") });
+    const s = try reo.Speaker.create(testing.allocator, .{ .language = .cmn, .dictionaries = &.{.{ .language = .cmn, .data = @embedFile("cmn_dict") }} });
     defer s.destroy(testing.allocator);
     var phonemizer = s.phonemizer("你好。");
     var buf: [256]u8 = undefined;

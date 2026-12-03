@@ -7,13 +7,14 @@
 //!                                     process (eSpeak NG keeps state between texts)
 //! reo --phl "text"                    phoneme lists after the lengths are set (debugging)
 //!
-//! Before these, `--language es --dictionary es_dict` speaks another
-//! language, with its compiled eSpeak NG dictionary.
+//! Before these, `--language es` speaks another language (en_us, en_gb,
+//! en_nz, mi, es, fr, de, pt_br, pt_pt, ar, ja, cmn).
 const std = @import("std");
 const reo = @import("reo");
+const dictionaries = @import("dictionaries");
 
 const usage =
-    \\usage: reo [--language xx --dictionary xx_dict] ...
+    \\usage: reo [--language xx] ...
     \\       reo [--raw] "text" out.wav
     \\       reo --phonemes "text"
     \\       reo --corpus corpus.txt outdir
@@ -36,18 +37,10 @@ pub fn main(init: std.process.Init) !void {
 
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
-    var options: reo.Options = .{};
-    var dictionary: ?[]u8 = null;
-    defer if (dictionary) |d| gpa.free(d);
-    while (true) {
-        if (std.mem.eql(u8, first, "--language")) {
-            const name = args.next() orelse fail(io);
-            options.language = std.meta.stringToEnum(reo.Language, name) orelse fail(io);
-        } else if (std.mem.eql(u8, first, "--dictionary")) {
-            const path = args.next() orelse fail(io);
-            dictionary = try cwd.readFileAlloc(io, path, gpa, .unlimited);
-            options.dictionary = dictionary;
-        } else break;
+    var options: reo.Options = .{ .dictionaries = &dictionaries.all };
+    if (std.mem.eql(u8, first, "--language")) {
+        const name = args.next() orelse fail(io);
+        options.language = std.meta.stringToEnum(reo.Language, name) orelse fail(io);
         first = args.next() orelse fail(io);
     }
     const speaker = try reo.Speaker.create(gpa, options);

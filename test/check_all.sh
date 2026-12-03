@@ -1,6 +1,6 @@
 #!/bin/bash
-# Every check: zig unit/gold tests, and the English and Spanish corpora
-# against the C reference.
+# Every check: zig unit/gold tests, and every language's corpora against
+# the C reference.
 # Run after each refactoring step; all must pass.
 set -e
 cd "$(dirname "$0")/.."
@@ -11,6 +11,9 @@ test/check_wide.sh test/corpus_wide.txt 3
 # a long run of ordinary English prose
 mkdir -p zig-out && grep -v '^\s*$' LICENSE > zig-out/corpus_license.txt
 test/check_wide.sh zig-out/corpus_license.txt 3
+VOICE=en test/check_wide.sh test/corpus.txt 3
+VOICE=en test/check_wide.sh test/corpus_wide.txt 3
+VOICE=mi test/check_wide.sh test/corpus_mi.txt 3
 VOICE=es test/check_wide.sh test/corpus_es.txt 3
 VOICE=es test/check_wide.sh test/corpus_es_wide.txt 3
 VOICE=es test/check_wide.sh test/corpus_es_symbols.txt 3
