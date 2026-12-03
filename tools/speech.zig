@@ -1,8 +1,10 @@
-//! reo-speech <socket> [<dictionaries>]: speech as a service.
+//! reo-speech <socket> [<dictionaries>...]: speech as a service.
 //!
 //! Listens on the Unix socket <socket> for clients, each with a speaker of
 //! its own.  Languages other than English need their dictionary,
-//! <dictionaries>/<name>_dict (es_dict, ...).
+//! <name>_dict (es_dict, ...) in one of the <dictionaries> folders; one
+//! put there later (a language pack installed) is found when its language
+//! is asked for.
 //!
 //! A client sends lines, and gets lines back:
 //!
@@ -24,6 +26,7 @@ const linux = std.os.linux;
 const reo = @import("reo");
 
 const max_clients = 8;
+const max_dirs = 16;
 const max_line = 16 * 1024;
 /// Samples in each "audio" chunk (about 46 ms).
 const chunk_samples = 1024;
@@ -32,10 +35,17 @@ pub fn main(init: std.process.Init) u8 {
     var args = init.minimal.args.iterate();
     _ = args.next();
     const socket_path = args.next() orelse {
-        std.debug.print("usage: reo-speech <socket> [<dictionaries>]\n", .{});
+        std.debug.print("usage: reo-speech <socket> [<dictionaries>...]\n", .{});
         return 2;
     };
-    var service: Service = .{ .gpa = init.gpa, .dictionaries = args.next() };
+    var dirs: [max_dirs][]const u8 = undefined;
+    var n_dirs: usize = 0;
+    while (args.next()) |dir| {
+        if (n_dirs == max_dirs) break;
+        dirs[n_dirs] = dir;
+        n_dirs += 1;
+    }
+    var service: Service = .{ .gpa = init.gpa, .dictionaries = dirs[0..n_dirs] };
     service.run(socket_path) catch |err| {
         std.debug.print("reo-speech: {s}\n", .{@errorName(err)});
         return 1;
@@ -45,10 +55,13 @@ pub fn main(init: std.process.Init) u8 {
 
 const Service = struct {
     gpa: std.mem.Allocator,
-    dictionaries: ?[]const u8,
-    /// The dictionaries in <dictionaries>, read when it starts (kept, as
-    /// speakers use them: their own, and other languages' for their words).
-    loaded: std.ArrayList(reo.Dictionary) = .empty,
+    /// The folders the dictionaries are in.
+    dictionaries: []const []const u8,
+    /// The dictionaries found, read when it starts or when their language
+    /// is first asked for (kept, as speakers use them: their own, and other
+    /// languages' for their words). Never moved, as speakers hold them.
+    loaded_buf: [std.enums.values(reo.Language).len]reo.Dictionary = undefined,
+    n_loaded: usize = 0,
     clients: [max_clients]?*Client = @splat(null),
 
     fn run(s: *Service, socket_path: []const u8) !void {
@@ -94,29 +107,38 @@ const Service = struct {
         _ = linux.close(fd);
     }
 
-    /// Every language's dictionary that is there, read (one for each
-    /// dictionary: Portugal's serves Brazil's Portuguese too).
+    fn loaded(s: *const Service) []const reo.Dictionary {
+        return s.loaded_buf[0..s.n_loaded];
+    }
+
+    /// Every language's dictionary that is there and not yet read, read
+    /// (one for each dictionary: Portugal's serves Brazil's Portuguese too).
     fn readDictionaries(s: *Service) void {
-        const dir = s.dictionaries orelse return;
         for (std.enums.values(reo.Language)) |language| {
-            if (language.isEnglish()) continue;
-            for (s.loaded.items) |d| {
-                if (std.mem.eql(u8, d.language.dictionaryName(), language.dictionaryName())) break;
-            } else {
+            if (language.isEnglish() or s.has(language)) continue;
+            for (s.dictionaries) |dir| {
                 var path_buf: [4096]u8 = undefined;
                 const path = std.fmt.bufPrintSentinel(&path_buf, "{s}/{s}_dict", .{ dir, language.dictionaryName() }, 0) catch continue;
                 const data = readFile(s.gpa, path) orelse continue;
-                s.loaded.append(s.gpa, .{ .language = language, .data = data }) catch return;
+                s.loaded_buf[s.n_loaded] = .{ .language = language, .data = data };
+                s.n_loaded += 1;
+                break;
             }
         }
     }
 
-    /// Whether `language` can be spoken (English always can; the others
-    /// need their dictionary).
-    fn speaks(s: *const Service, language: reo.Language) bool {
-        if (language.isEnglish()) return true;
-        for (s.loaded.items) |d| if (std.mem.eql(u8, d.language.dictionaryName(), language.dictionaryName())) return true;
+    /// Whether `language`'s dictionary has been read.
+    fn has(s: *const Service, language: reo.Language) bool {
+        for (s.loaded()) |d| if (std.mem.eql(u8, d.language.dictionaryName(), language.dictionaryName())) return true;
         return false;
+    }
+
+    /// Whether `language` can be spoken (English always can; the others
+    /// need their dictionary, looked for again if it was not there).
+    fn speaks(s: *Service, language: reo.Language) bool {
+        if (language.isEnglish() or s.has(language)) return true;
+        s.readDictionaries();
+        return s.has(language);
     }
 };
 
@@ -197,7 +219,7 @@ const Client = struct {
         if (std.mem.startsWith(u8, line, "say ")) {
             try c.stop(s.gpa);
             const sp = c.speaker orelse sp: {
-                c.speaker = try reo.Speaker.create(s.gpa, .{ .language = c.language, .dictionaries = s.loaded.items });
+                c.speaker = try reo.Speaker.create(s.gpa, .{ .language = c.language, .dictionaries = s.loaded() });
                 break :sp c.speaker.?;
             };
             c.text.clearRetainingCapacity();
