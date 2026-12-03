@@ -9,6 +9,7 @@
 //!  * the character rules of languages not ported (af, nl, ga)
 
 const std = @import("std");
+const foreign = @import("foreign.zig");
 const types = @import("types.zig");
 const Cursor = @import("cursor.zig").Cursor;
 const translator = @import("translator.zig");
@@ -347,7 +348,14 @@ fn translateWord2(tr: *Translator, word: Cursor, wtab: []Word, wtab_remaining: u
         const word_copy_len = ix;
 
         word_replaced[2] = 0;
-        flags = translateWordWithBounds(tr, word, wtab, wtab_remaining, word_replaced[2..], 0);
+        const other = if (tr == tr.shared.main and !tr.shared.like_espeak) foreign.languageOf(tr.shared.language, word_copy[0..word_copy_len]) else null;
+        if (other) |name| {
+            // A word of another language (see foreign.zig): said in it, as
+            // a dictionary's _^_XX makes a word.
+            tr.shared.word_phonemes.set(&.{types.phon_switch});
+            tr.shared.word_phonemes.append(name);
+            flags = .{ .found = true };
+        } else flags = translateWordWithBounds(tr, word, wtab, wtab_remaining, word_replaced[2..], 0);
 
         if (flags.spellword) {
             // re-translate the word as individual letters, separated by spaces

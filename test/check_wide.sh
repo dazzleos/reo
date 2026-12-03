@@ -9,7 +9,8 @@ N=${2:-5}
 B=ref-c/b
 O=zig-out/wide
 VOICE=${VOICE:-en-us}
-LANG_ARGS=()
+# as eSpeak NG: English says no other languages' words in them
+LANG_ARGS=(--like-espeak)
 if [ "$VOICE" != en-us ]; then
     # the voice's name in the port
     case "$VOICE" in
@@ -17,7 +18,7 @@ if [ "$VOICE" != en-us ]; then
         en) LANGUAGE=en_gb ;;
         *) LANGUAGE=${VOICE//-/_} ;;
     esac
-    LANG_ARGS=(--language "$LANGUAGE")
+    LANG_ARGS+=(--language "$LANGUAGE")
 fi
 rm -rf $O; mkdir -p $O/ref $O/zig
 if [ ! -x ref-c/out/golden ] || [ test/golden.c -nt ref-c/out/golden ]; then

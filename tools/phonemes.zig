@@ -12,14 +12,18 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     var args = init.minimal.args.iterate();
     _ = args.next();
-    const usage = "usage: phonemes [--language xx] <corpus.txt> | --phl <corpus.txt> | --lookup word...\n";
+    const usage = "usage: phonemes [--language xx] [--like-espeak] <corpus.txt> | --phl <corpus.txt> | --lookup word...\n";
     var path = args.next() orelse {
         try std.Io.File.stderr().writeStreamingAll(io, usage);
         std.process.exit(2);
     };
     var options: reo.Options = .{ .dictionaries = &@import("dictionaries").all };
-    if (std.mem.eql(u8, path, "--language")) {
-        options.language = std.meta.stringToEnum(reo.Language, args.next() orelse std.process.exit(2)) orelse std.process.exit(2);
+    while (true) {
+        if (std.mem.eql(u8, path, "--language")) {
+            options.language = std.meta.stringToEnum(reo.Language, args.next() orelse std.process.exit(2)) orelse std.process.exit(2);
+        } else if (std.mem.eql(u8, path, "--like-espeak")) {
+            options.like_espeak = true;
+        } else break;
         path = args.next() orelse std.process.exit(2);
     }
     const speaker = try reo.Speaker.create(gpa, options);

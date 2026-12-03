@@ -22,6 +22,9 @@ pub const Shared = struct {
     /// the speaker's language, and the dictionaries it was given
     language: Language = .en_us,
     dictionaries: []const Dictionary = &.{},
+    /// say exactly what eSpeak NG says: no other languages' words found
+    /// (see foreign.zig)
+    like_espeak: bool = false,
     list_builder: @import("../phonemes/list.zig").State = .{},
     intonation: @import("../phonemes/intonation.zig").State = .{},
     dictionary: @import("dictionary.zig").State = .{},

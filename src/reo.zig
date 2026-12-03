@@ -1,6 +1,9 @@
 //! Reo, a speech synthesiser derived from eSpeak NG, which says what eSpeak
-//! NG says: American English, Spanish, French, German, Portuguese (Brazil
-//! and Portugal), Arabic, Japanese and Mandarin Chinese.
+//! NG says: English (America, Great Britain and New Zealand), Māori,
+//! Spanish, French, German, Portuguese (Brazil and Portugal), Arabic,
+//! Japanese and Mandarin Chinese. English also says other languages' words
+//! in them (see text/foreign.zig): Spanish words, and in New Zealand
+//! English, Māori words.
 //!
 //! Output is 16 bit mono samples at `sample_rate`.  A `Speaker` holds the
 //! whole engine for one language; speakers are independent of each other.
@@ -59,6 +62,7 @@ pub const internal = struct {
     pub const types = @import("text/types.zig");
     pub const phonemize = @import("text/phonemize.zig");
     pub const languages = @import("text/languages.zig");
+    pub const foreign = @import("text/foreign.zig");
     // phonemes of a clause
     pub const phoneme_table = @import("phonemes/table.zig");
     pub const phoneme_list = @import("phonemes/list.zig");
@@ -104,6 +108,10 @@ pub const Options = struct {
     /// says words in (Māori words in New Zealand English, Spanish words in
     /// any English).  They must stay valid while the speaker is used.
     dictionaries: []const Dictionary = &.{},
+    /// Say exactly what eSpeak NG says: English does not say other
+    /// languages' words in them (see text/foreign.zig), as eSpeak NG's
+    /// does not.
+    like_espeak: bool = false,
 };
 
 const Translator = translator.Translator;
@@ -124,7 +132,7 @@ pub const Speaker = struct {
     pub fn create(gpa: std.mem.Allocator, options: Options) Error!*Speaker {
         const self = try gpa.create(Speaker);
         errdefer gpa.destroy(self);
-        self.* = .{ .translator = .{}, .shared = .{ .language = options.language, .dictionaries = options.dictionaries }, .alternates = .{ .{}, .{} }, .synth = .{}, .phonemes = .{} };
+        self.* = .{ .translator = .{}, .shared = .{ .language = options.language, .dictionaries = options.dictionaries, .like_espeak = options.like_espeak }, .alternates = .{ .{}, .{} }, .synth = .{}, .phonemes = .{} };
         const dict = self.shared.dictionaryOf(options.language) orelse return error.NoDictionary;
         self.translator.shared = &self.shared;
         self.shared.main = &self.translator;

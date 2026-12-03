@@ -8,13 +8,15 @@
 //! reo --phl "text"                    phoneme lists after the lengths are set (debugging)
 //!
 //! Before these, `--language es` speaks another language (en_us, en_gb,
-//! en_nz, mi, es, fr, de, pt_br, pt_pt, ar, ja, cmn).
+//! en_nz, mi, es, fr, de, pt_br, pt_pt, ar, ja, cmn), and `--like-espeak`
+//! says exactly what eSpeak NG says (English saying no other languages'
+//! words in them).
 const std = @import("std");
 const reo = @import("reo");
 const dictionaries = @import("dictionaries");
 
 const usage =
-    \\usage: reo [--language xx] ...
+    \\usage: reo [--language xx] [--like-espeak] ...
     \\       reo [--raw] "text" out.wav
     \\       reo --phonemes "text"
     \\       reo --corpus corpus.txt outdir
@@ -38,9 +40,13 @@ pub fn main(init: std.process.Init) !void {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(gpa);
     var options: reo.Options = .{ .dictionaries = &dictionaries.all };
-    if (std.mem.eql(u8, first, "--language")) {
-        const name = args.next() orelse fail(io);
-        options.language = std.meta.stringToEnum(reo.Language, name) orelse fail(io);
+    while (true) {
+        if (std.mem.eql(u8, first, "--language")) {
+            const name = args.next() orelse fail(io);
+            options.language = std.meta.stringToEnum(reo.Language, name) orelse fail(io);
+        } else if (std.mem.eql(u8, first, "--like-espeak")) {
+            options.like_espeak = true;
+        } else break;
         first = args.next() orelse fail(io);
     }
     const speaker = try reo.Speaker.create(gpa, options);
