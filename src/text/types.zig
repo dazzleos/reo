@@ -519,9 +519,15 @@ pub const num_1900 = 0x00000800;
 pub const num_allow_space = 0x00001000;
 pub const num_dfraction_bits = 0x0000e000;
 /// decimal fractions: leading zeros, then the rest as a number (up to 2 digits)
+/// Italian's: the fraction as a number, "hundredths" if it has leading zeros
+pub const num_dfraction_1 = 0x00002000;
 pub const num_dfraction_2 = 0x00004000;
 /// as num_dfraction_2, up to 5 digits
 pub const num_dfraction_4 = 0x00008000;
+/// Hungarian's and Russian's: the fraction as a number, then "tenths" etc.
+pub const num_dfraction_5 = 0x0000a000;
+/// Kazakh's: "tenths" etc. before the fraction
+pub const num_dfraction_6 = 0x0000c000;
 pub const num_ordinal_dot = 0x00010000;
 pub const num_nopause = 0x00020000;
 pub const num_and_hundred = 0x00040000;
@@ -589,6 +595,8 @@ pub const LanguageOptions = struct {
     decimal_sep: u21 = '.',
     max_digits: i32 = 14,
     ordinal_indicator: []const u8 = "",
+    /// said after a Roman numeral's number (Italian's ordinal sign)
+    roman_suffix: []const u8 = "",
     accents: i32 = 0,
     tone_language: i32 = 0,
     intonation_group: i32 = 0,

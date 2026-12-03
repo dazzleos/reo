@@ -786,9 +786,9 @@ pub fn translateRoman(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, wt
     if ((tr.langopts.numbers & types.num_roman_after) == 0)
         ph_out.set(ph_roman.items());
 
-    // "  %d %s    " (roman_suffix is empty for English); three leading
-    // spaces so that the characters before the number can be inspected.
-    const number_len = (std.fmt.bufPrint(&number_chars, "   {d}     ", .{acc}) catch unreachable).len;
+    // The number and the language's suffix; three leading spaces so that
+    // the characters before the number can be inspected.
+    const number_len = (std.fmt.bufPrint(&number_chars, "   {d} {s}    ", .{ acc, tr.langopts.roman_suffix }) catch unreachable).len;
     number_chars[number_len] = 0;
 
     if (w.get() == '.') {
@@ -814,9 +814,29 @@ pub fn translateRoman(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, wt
     return true;
 }
 
-/// returns M, or perhaps MA or MB for some cases (English: always "0M")
-fn mVariant(value: i32) []const u8 {
-    _ = value;
+/// The key of "thousand" for `value` thousands: "0M", or in languages
+/// whose word for it changes with the number before it, "1MA", "0MA" or
+/// the like (Russian's тысяча, тысячи, тысяч).
+fn mVariant(tr: *const Translator, value: i32) []const u8 {
+    const teens = @rem(value, 100) > 10 and @rem(value, 100) < 20;
+    const units = @rem(value, 10);
+    switch (tr.langopts.numbers2 & types.num2_thousands_var_bits) {
+        types.num2_thousands_var1 => if (!teens) { // Russian
+            if (units == 1) return "1MA";
+            if (units >= 2 and units <= 4) return "0MA";
+        },
+        types.num2_thousands_var2 => if (value >= 2 and value <= 4) return "0MA", // Czech, Slovak
+        types.num2_thousands_var3 => if (!teens and units >= 2 and units <= 4) return "0MA", // Polish
+        types.num2_thousands_var4 => { // Lithuanian
+            if (teens or units == 0) return "0MB";
+            if (units == 1) return "0MA";
+        },
+        types.num2_thousands_var5 => if (!teens) { // Bosnian, Croatian, Serbian
+            if (units == 1) return "1M";
+            if (units >= 2 and units <= 4) return "0MA";
+        },
+        else => {},
+    }
     return "0M";
 }
 
@@ -837,6 +857,55 @@ const Num2Options = struct {
     /// the "f" form of both tens and units (lang=ml)
     f_form: bool = false,
 };
+
+/// A decimal fraction of `count` digits (more than lookupNum3 takes) as
+/// one number, in groups of three with their thousands' names; false if
+/// it is too long to name.
+fn lookupDecimal(tr: *Translator, digits: Cursor, count_in: usize, ph_out: *types.Phonemes) bool {
+    var count = count_in;
+    var group_len = (count - 1) % 3 + 1;
+    var group: i32 = @intCast((count - 1) / 3);
+    var opts: Num3Options = .{ .feminine = (tr.langopts.numbers2 & types.num2_fraction_feminine) != 0 };
+    ph_out.clear();
+    if (group > 10) return false; // beyond the thousands' names
+    var d: usize = 0;
+    while (count > 0) {
+        var value: i32 = 0;
+        for (0..group_len) |_| {
+            value = value * 10 + (digits.peek(d) - '0');
+            d += 1;
+        }
+        count -= group_len;
+        if (value != 0 or (group == 0 and ph_out.len == 0)) {
+            var scale: types.Phonemes = .{};
+            const exact = group > 0 and lookupThousands(tr, value, group, false, false, &scale);
+            var number: types.Phonemes = .{};
+            if (!exact) lookupNum3(tr, value, &number, false, group, opts);
+            const len = number.len + scale.len + @as(usize, if (group > 0) (if (exact) 1 else 2) else 0);
+            if (ph_out.len + len + 1 > ph_out.capacity) return false;
+            if (group == 0) {
+                ph_out.append(number.items());
+            } else if (exact) {
+                ph_out.append(scale.items());
+                ph_out.appendByte(types.phon_end_word);
+            } else if ((tr.langopts.numbers2 & types.num2_swap_thousands) != 0) {
+                ph_out.append(scale.items());
+                ph_out.appendByte(types.phon_end_word);
+                ph_out.append(number.items());
+                ph_out.appendByte(types.phon_end_word);
+            } else {
+                ph_out.append(number.items());
+                ph_out.appendByte(types.phon_end_word);
+                ph_out.append(scale.items());
+                ph_out.appendByte(types.phon_end_word);
+            }
+            opts.prev_thousands = true;
+        }
+        group -= 1;
+        group_len = 3;
+    }
+    return true;
+}
 
 /// How lookupNum3 says a 3 digit number.
 const Num3Options = struct {
@@ -860,7 +929,7 @@ fn lookupThousands(tr: *Translator, value: i32, thousandplex: i32, exact: bool, 
     var ph_of: types.Phonemes = .{};
     var ph_thousands: types.Phonemes = .{};
     var ph_buf: types.Phonemes = .{};
-    const mv = mVariant(value);
+    const mv = mVariant(tr, value);
 
     // first look for a match with the exact value of thousands
     if (value > 0) {
@@ -1600,6 +1669,8 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
 
             var decimal_count: usize = 0;
             while (chars.isDigit09(word.peek(n_digits + decimal_count))) decimal_count += 1;
+            // said with "tenths", "hundredths" or the like
+            var fraction_suffix = false;
 
             const mode = tr.langopts.numbers & types.num_dfraction_bits;
             if (mode == types.num_dfraction_2 or mode == types.num_dfraction_4) {
@@ -1622,8 +1693,42 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
                     n_digits += decimal_count;
                 }
             }
-            // (the other languages' decimal fraction modes are not ported:
-            // their digits are spoken one by one)
+            if (mode == types.num_dfraction_1 or mode == types.num_dfraction_5 or mode == types.num_dfraction_6) fraction: {
+                // The fraction as a number, with a "tenths" or "hundredths"
+                // (always, or in Italian if it has leading zeros; Kazakh's
+                // before it); only its last two digits choose the ph_suffix.
+                var last2: i32 = word.peek(n_digits + decimal_count - 1) - '0';
+                if (decimal_count > 1) last2 += 10 * @as(i32, word.peek(n_digits + decimal_count - 2) - '0');
+                const feminine = (tr.langopts.numbers2 & types.num2_fraction_feminine) != 0;
+                var ph_fraction: types.Phonemes = .{};
+                if (decimal_count <= 5) {
+                    var fraction: i32 = 0;
+                    for (0..decimal_count) |i| fraction = fraction * 10 + (word.peek(n_digits + i) - '0');
+                    lookupNum3(tr, fraction, &ph_fraction, false, 0, .{ .feminine = feminine });
+                } else if (!lookupDecimal(tr, word.plus(n_digits), decimal_count, &ph_fraction)) break :fraction; // single digits instead
+
+                if (word.peek(n_digits) == '0' or mode != types.num_dfraction_1) {
+                    var ph_suffix: types.Phonemes = .{};
+                    if (feminine and @mod(last2, 10) == 1 and @mod(last2, 100) != 11)
+                        _ = dictionary.lookup(tr, key(&string, "_0Z{d}s", .{decimal_count}), &ph_suffix);
+                    if (ph_suffix.isEmpty()) _ = dictionary.lookup(tr, key(&string, "_0Z{d}", .{decimal_count}), &ph_suffix);
+                    if (ph_suffix.isEmpty()) break :fraction; // single digits instead
+
+                    if (mode == types.num_dfraction_6) {
+                        if (ph_out.len + ph_suffix.len + 1 > ph_out.capacity) break :stop;
+                        ph_out.append(ph_suffix.items());
+                    } else {
+                        if (ph_fraction.len + ph_suffix.len + 1 > ph_fraction.capacity) break :fraction;
+                        ph_fraction.append(ph_suffix.items());
+                    }
+                    fraction_suffix = true;
+                }
+                if (ph_out.len + ph_fraction.len + 1 > ph_out.capacity) break :stop;
+                ph_out.append(ph_fraction.items());
+                n_digits += decimal_count;
+            }
+            // (Romanian's and Sinhala's decimal fraction modes are not
+            // ported: their digits are spoken one by one)
 
             var c: u8 = 0;
             while (true) {
@@ -1641,7 +1746,7 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
             }
 
             // something after the decimal part ?
-            if (dictionary.lookup(tr, "_dpt2", &buf1) != null) {
+            if (!fraction_suffix and dictionary.lookup(tr, "_dpt2", &buf1) != null) {
                 if (ph_out.len + buf1.len + 1 > ph_out.capacity) break :stop;
                 ph_out.append(buf1.items());
             }

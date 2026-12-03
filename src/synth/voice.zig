@@ -22,6 +22,9 @@ pub fn of(language: @import("../text/languages.zig").Language) Voice {
     return switch (language) {
         .mi => maori,
         .ta => tamil,
+        .uk => ukrainian,
+        .vi => vietnamese,
+        .id => indonesian,
         else => default,
     };
 }
@@ -48,6 +51,29 @@ const maori: Voice = v: {
 const tamil: Voice = v: {
     var v = default;
     v.consonant_amp = 80; // consonants 80
+    break :v v;
+};
+
+/// eSpeak NG's Ukrainian voice: a little slower.
+const ukrainian: Voice = v: {
+    var v = default;
+    v.speed_percent = 80; // speed 80
+    break :v v;
+};
+
+/// eSpeak NG's Vietnamese voice: higher, its tone shaped.
+const vietnamese: Voice = v: {
+    var v = default;
+    pitch(&v, 95, 175);
+    v.tone_adjust = toneAdjust(.{ 100, 225, 800, 100, 2000, 50, 5400, 75, 8000, 200, -1, -1 });
+    break :v v;
+};
+
+/// eSpeak NG's Indonesian voice: its consonants quieter.
+const indonesian: Voice = v: {
+    var v = default;
+    v.consonant_amp = 80; // consonants 80 80
+    v.consonant_ampv = 80;
     break :v v;
 };
 

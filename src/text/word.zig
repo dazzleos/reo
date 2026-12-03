@@ -1196,10 +1196,10 @@ pub fn unpronouncable(tr: *Translator, word: Cursor, posn: usize) bool {
         return false; // so we can re-translate the word as English
     }
 
-    if (chars.alphabetFromChar(c) != null) {
+    if (chars.alphabetFromChar(c)) |alphabet| if (alphabet.offset != tr.letter_bits_offset) {
         // Character is not in our alphabet
         return false;
-    }
+    };
 
     if (tr.langopts.param[types.lopt_unpronouncable] == 1)
         return false;

@@ -444,6 +444,7 @@ fn isLetterGroup(tr: *Translator, word: Cursor, group: u8, pre: bool) ?usize {
 /// Is `letter` in letter group `group` (0-7) of the rules?
 fn isLetter(tr: *Translator, letter_in: u21, group: u8) bool {
     if (group > 7) return false;
+    if (tr.letter_lists[group]) |list| return std.mem.indexOfScalar(u21, list, letter_in) != null;
     const mask = @as(u32, 1) << @intCast(group);
     var letter = letter_in;
 
@@ -1906,6 +1907,8 @@ pub fn transposeAlphabet(tr: *Translator, text: []u8) usize {
     const offset: i32 = tr.transpose_min - 1;
     const min = tr.transpose_min;
     const max = tr.transpose_max;
+    // the pairs' codes start after the single letters'
+    const pairs_start: usize = @intCast(max - min + 2);
     var p: usize = 0;
     var all_alpha = true;
     var buf: [types.max_word_bytes + 1]u8 = @splat(0);
@@ -1944,7 +1947,21 @@ pub fn transposeAlphabet(tr: *Translator, text: []u8) usize {
         var i: usize = 0;
         var o: usize = 0;
         while (buf[i] != 0) : (i += 1) {
-            acc = (acc << 6) +% (buf[i] & 0x3f);
+            var code: u8 = buf[i];
+            if (tr.frequent_pairs) |pairs| {
+                // a pair of letters with a code of its own (after the single
+                // letters' codes)
+                const pair = @as(u16, code) + (@as(u16, buf[i + 1]) << 8);
+                for (pairs, 0..) |entry, ix| {
+                    if (pair < entry) break;
+                    if (pair == entry) {
+                        code = @intCast(ix + pairs_start);
+                        i += 1;
+                        break;
+                    }
+                }
+            }
+            acc = (acc << 6) +% (code & 0x3f);
             bits += 6;
             if (bits >= 8) {
                 bits -= 8;

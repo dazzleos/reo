@@ -1,9 +1,11 @@
 //! Reo, a speech synthesiser derived from eSpeak NG, which says what eSpeak
 //! NG says: English (America, Great Britain and New Zealand), Māori,
-//! Hindi, Marathi, Bengali, Telugu, Tamil, Urdu, Spanish, French, German,
-//! Portuguese (Brazil and Portugal), Arabic, Japanese and Mandarin Chinese. English also says other languages' words
-//! in them (see text/foreign.zig): Spanish words, and in New Zealand
-//! English, Māori words.
+//! Hindi, Marathi, Bengali, Telugu, Tamil, Urdu, Russian, Ukrainian,
+//! Turkish, Vietnamese, Indonesian, Italian, Persian, Spanish, French,
+//! German, Portuguese (Brazil and Portugal), Arabic, Japanese and Mandarin
+//! Chinese. English also says other languages' words in them (see
+//! text/foreign.zig): Spanish words, and in New Zealand English, Māori
+//! words.
 //!
 //! Output is 16 bit mono samples at `sample_rate`.  A `Speaker` holds the
 //! whole engine for one language; speakers are independent of each other.

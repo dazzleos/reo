@@ -854,7 +854,7 @@ fn tone(m1: u8, m2: u8) u8 {
     return phoneme_table.phonemeCode(@as(u32, m1) | (@as(u32, m2) << 8));
 }
 
-/// The pitches of a tone language's clause (Mandarin's): each syllable's
+/// The pitches of a tone language's clause (Mandarin's, Vietnamese's): each syllable's
 /// tone, after tone sandhi.
 fn calcPitchesTone(tr: *Translator, list: []Phoneme) void {
     const tab = phoneme_table.tab();
@@ -867,6 +867,10 @@ fn calcPitchesTone(tr: *Translator, list: []Phoneme) void {
         if (p.type == .vowel and p.stresslevel >= 4) final_stressed = ix;
     }
     list[final_stressed].stresslevel = 7;
+
+    // Vietnamese: a clause's last syllable without a tone falls (tone 7)
+    if (tr.translator_name == types.langCode('v', 'i') and list[final_stressed].tone_ph == 0)
+        list[final_stressed].tone_ph = phoneme_table.phonemeCode('7');
 
     var pause = true;
     var tone_promoted = false;

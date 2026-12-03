@@ -111,6 +111,12 @@ pub const Translator = struct {
 
     /// holds properties of characters: vowel, consonant, etc for pronunciation rules
     letter_bits: [256]u8 = @splat(0),
+    /// letter groups 0 to 7 given as lists of letters instead (Vietnamese's
+    /// vowels, with their tone marks)
+    letter_lists: [8]?[]const u21 = @splat(null),
+    /// pairs of letters given codes of their own when a word is packed
+    /// (each the first letter's code plus the second's << 8, ascending)
+    frequent_pairs: ?[]const u16 = null,
     letter_bits_offset: i32 = 0,
 
     /// index1=option, index2 by 0=. 1=, 2=?, 3=! 4=none

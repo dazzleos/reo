@@ -45,15 +45,17 @@ pub const max_replace_phonemes = 60;
 
 /// Set up the en-us voice's `replace 03 I i` and `replace 03 I2 i` lines.
 /// Call after the en-us phoneme table has been selected.
-pub fn initReplacePhonemes(tr: *Translator) void {
-    tr.shared.list_builder.n_replace_phonemes = 0;
-    const new_ph = phoneme_table.lookupPhonemeString("i");
-    const olds = [2][]const u8{ "I", "I2" };
-    for (olds) |name| {
-        const old_ph = phoneme_table.lookupPhonemeString(name);
-        if (old_ph == 0 or new_ph == 0) continue;
-        tr.shared.list_builder.replace_phonemes[tr.shared.list_builder.n_replace_phonemes] = .{ .old_ph = old_ph, .new_ph = new_ph, .type = 3 };
-        tr.shared.list_builder.n_replace_phonemes += 1;
+/// A voice file's "replace" lines: each phoneme (old, new, flags).
+pub fn setReplacePhonemes(tr: *Translator, replacements: []const struct { []const u8, []const u8, u8 }) void {
+    const builder = &tr.shared.list_builder;
+    builder.n_replace_phonemes = 0;
+    for (replacements) |r| {
+        const old_name, const new_name, const flags = r;
+        const old_ph = phoneme_table.lookupPhonemeString(old_name);
+        const new_ph = phoneme_table.lookupPhonemeString(new_name);
+        if (old_ph == 0) continue; // not recognised
+        builder.replace_phonemes[builder.n_replace_phonemes] = .{ .old_ph = old_ph, .new_ph = new_ph, .type = flags };
+        builder.n_replace_phonemes += 1;
     }
 }
 

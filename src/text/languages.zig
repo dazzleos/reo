@@ -34,6 +34,20 @@ pub const Language = enum {
     ta,
     /// Urdu, eSpeak NG's "ur" voice
     ur,
+    /// Russian, eSpeak NG's "ru" voice
+    ru,
+    /// Ukrainian, eSpeak NG's "uk" voice
+    uk,
+    /// Turkish, eSpeak NG's "tr" voice
+    tr,
+    /// Vietnamese, eSpeak NG's "vi" voice
+    vi,
+    /// Indonesian, eSpeak NG's "id" voice
+    id,
+    /// Italian, eSpeak NG's "it" voice
+    it,
+    /// Persian, eSpeak NG's "fa" voice
+    fa,
     /// Spanish (Spain), eSpeak NG's "es" voice
     es,
     /// French (France), eSpeak NG's "fr" voice
@@ -56,10 +70,11 @@ pub const Language = enum {
     /// "en" (British), Portuguese its "pt" (Portugal).
     pub fn fromDictionaryName(name: []const u8) ?Language {
         const all = [_]struct { []const u8, Language }{
-            .{ "en", .en_gb }, .{ "mi", .mi }, .{ "es", .es },  .{ "fr", .fr },  .{ "de", .de },
-            .{ "hi", .hi },    .{ "mr", .mr }, .{ "bn", .bn },  .{ "te", .te },  .{ "ta", .ta },
-            .{ "ur", .ur },
-            .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
+            .{ "en", .en_gb }, .{ "mi", .mi },   .{ "es", .es }, .{ "fr", .fr },    .{ "de", .de },
+            .{ "hi", .hi },    .{ "mr", .mr },   .{ "bn", .bn }, .{ "te", .te },    .{ "ta", .ta },
+            .{ "ur", .ur },    .{ "ru", .ru },   .{ "uk", .uk }, .{ "tr", .tr },    .{ "vi", .vi },
+            .{ "id", .id },    .{ "it", .it },   .{ "fa", .fa }, .{ "pt", .pt_pt }, .{ "ar", .ar },
+            .{ "ja", .ja },    .{ "cmn", .cmn },
         };
         for (all) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
         return null;
@@ -84,6 +99,13 @@ pub const Language = enum {
             .te => "te",
             .ta => "ta",
             .ur => "ur",
+            .ru => "ru",
+            .uk => "uk",
+            .tr => "tr",
+            .vi => "vi",
+            .id => "id",
+            .it => "it",
+            .fa => "fa",
             .es => "es",
             .fr => "fr",
             .de => "de",
@@ -107,6 +129,13 @@ pub const Language = enum {
             .te => "te",
             .ta => "ta",
             .ur => "ur",
+            .ru => "ru",
+            .uk => "uk",
+            .tr => "tr",
+            .vi => "vi",
+            .id => "id",
+            .it => "it",
+            .fa => "fa",
             .es => "es",
             .fr => "fr",
             .de => "de",
@@ -165,6 +194,12 @@ fn settings(tr: *Translator, language: Language) void {
         .bn => bengali(tr),
         .te, .ta => dravidian(tr, language),
         .ur => urdu(tr),
+        .ru, .uk => russian(tr),
+        .tr => turkish(tr),
+        .vi => vietnamese(tr),
+        .id => indonesian(tr),
+        .it => italian(tr),
+        .fa => persian(tr),
         .es => spanish(tr),
         .fr => french(tr),
         .de => german(tr),
@@ -198,7 +233,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.dict_condition = (1 << 3) | (1 << 6); // dictrules 3 6
             tr.stress_lengths = .{ 140, 120, 190, 170, 0, 0, 255, 300 }; // stressLength
             tr.stress_amps = .{ 17, 16, 19, 19, 19, 19, 21, 19 }; // stressAmp
-            phoneme_list.initReplacePhonemes(tr); // replace 03 I i, replace 03 I2 i
+            phoneme_list.setReplacePhonemes(tr, &.{ .{ "I", "i", 3 }, .{ "I2", "i", 3 } }); // replace 03 I i, replace 03 I2 i
         },
         .en_gb, .en_nz => try setTunes(tr, &.{ "s1", "c1", "q1", "e1" }),
         .mi => {
@@ -208,6 +243,20 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
         .hi, .mr, .bn => {},
         .te, .ta => setIntonation(tr, 2), // intonation 2 (Tamil's consonants 80: its voice)
         .ur => tr.langopts.stress_rule = .last_heaviest, // stressRule 6
+        .ru => {
+            phoneme_list.setReplacePhonemes(tr, &.{.{ "a", "a#", 3 }}); // replace 03 a a#
+            tr.dict_min_size = 20000; // dict_min 20000
+        },
+        .uk, .tr, .fa => {}, // (Ukrainian's speed 80: its voice)
+        .vi => {
+            tr.langopts.word_gap = 1; // words 1 2
+            tr.langopts.vowel_pause = 2;
+        },
+        .id => {
+            tr.stress_lengths = .{ 160, 200, 180, 180, 0, 0, 220, 240 }; // stressLength
+            tr.stress_amps = .{ 16, 18, 18, 18, 0, 0, 22, 21 }; // stressAmp (its consonants 80 80: its voice)
+        },
+        .it => try setTunes(tr, &.{ "s4", "c4", "q4", "e4" }),
         .es => {
             tr.dict_condition = 1 << 1; // dictrules 1
             try setTunes(tr, &.{ "s6", "c6", "q6", "e6" });
@@ -574,6 +623,164 @@ fn urdu(tr: *Translator) void {
     tr.langopts.numbers = types.num_swap_tens;
     tr.langopts.break_numbers = types.break_lakh_ur;
 }
+/// Cyrillic letters are offset by this.
+const offset_cyrillic = 0x420;
+
+/// Russian's vowels, offset by Cyrillic's: а е ё и о у ы э ю я (and
+/// Kazakh's ә ө ұ ү і).
+const ru_vowels = [_]u8{ 0x10, 0x15, 0x31, 0x18, 0x1e, 0x23, 0x2b, 0x2d, 0x2e, 0x2f, 0xb9, 0xc9, 0x91, 0x8f, 0x36 };
+/// б в г д ж з й к л м н п р с т ф х ц ч ш щ ъ ь (and қ ң һ)
+const ru_consonants = [_]u8{ 0x11, 0x12, 0x13, 0x14, 0x16, 0x17, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1f, 0x20, 0x21, 0x22, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2c, 0x73, 0x7b, 0x83, 0x9b };
+
+/// The pairs of Russian letters most often together (ла, на, та, ...),
+/// packed in a word as one code each.
+const pairs_ru = [_]u16{
+    0x010c, 0x010e, 0x0113, 0x0301, 0x030f, 0x060e, 0x0611, 0x0903, 0x0b01, 0x0b0f,
+    0x0c01, 0x0c09, 0x0e01, 0x0e06, 0x0e09, 0x0e0e, 0x0e0f, 0x0e1c, 0x0f03, 0x0f11,
+    0x0f12, 0x100f, 0x1011, 0x1101, 0x1106, 0x1109, 0x110f, 0x1213, 0x1220, 0x7fff,
+};
+
+/// The letter groups of Cyrillic languages (Russian and Ukrainian).
+fn setCyrillicLetters(tr: *Translator) void {
+    tr.transpose_min = 0x430; // Cyrillic letters become codes 1 to 0x22
+    tr.transpose_max = 0x451;
+    tr.transpose_map = null;
+    tr.frequent_pairs = &pairs_ru;
+
+    tr.letter_bits_offset = offset_cyrillic;
+    tr.letter_bits = @splat(0);
+    setLetterBits(tr, types.lettergp_a, &ru_vowels);
+    setLetterBits(tr, types.lettergp_b, &.{ 0x2c, 0x19, 0x27, 0x29 }); // soft: ь й ч щ
+    setLetterBits(tr, types.lettergp_c, &ru_consonants);
+    setLetterBits(tr, types.lettergp_h, &.{ 0x2a, 0x16, 0x26, 0x28 }); // hard: ъ ж ц ш
+    // not hard: б в г д з й к л м н п р с т ф х ч щ ь
+    setLetterBits(tr, types.lettergp_f, &.{ 0x11, 0x12, 0x13, 0x14, 0x17, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1f, 0x20, 0x21, 0x22, 0x24, 0x25, 0x27, 0x29, 0x2c });
+    setLetterBits(tr, types.lettergp_g, &.{ 0x11, 0x12, 0x13, 0x14, 0x16, 0x17 }); // voiced: б в г д ж з
+    setLetterBits(tr, types.lettergp_y, &.{ 0x2c, 0x2e, 0x2f, 0x31 }); // iotated vowels and the soft sign: ь ю я ё
+    setLetterBits(tr, types.lettergp_vowel2, &ru_vowels);
+}
+
+/// Russian and Ukrainian (eSpeak NG's Translator_Russian).
+fn russian(tr: *Translator) void {
+    tr.stress_lengths = .{ 150, 140, 220, 220, 0, 0, 260, 280 };
+    tr.stress_amps = .{ 16, 16, 18, 18, 20, 24, 24, 22 };
+    setCyrillicLetters(tr);
+    setLetterBits(tr, types.lettergp_y, &.{ 0x15, 0x18, 0x34, 0x37 }); // and е и є ї
+
+    tr.langopts.param[types.lopt_unpronouncable] = 0x432; // [v]  don't count this character at start of word
+    tr.langopts.param[types.lopt_regressive_voicing] = 0x03;
+    tr.langopts.param[types.lopt_reduce] = 2;
+    tr.langopts.stress_rule = .by_syllable_count;
+    tr.langopts.stress_flags = types.s_no_auto_2;
+
+    tr.langopts.numbers = types.num_decimal_comma | types.num_omit_1_hundred | types.num_dfraction_5;
+    // variant numbers before thousands and in decimal fractions
+    tr.langopts.numbers2 = types.num2_thousandplex_var_thousands | types.num2_thousands_var1 | types.num2_fraction_feminine;
+    tr.langopts.max_digits = 32;
+    tr.langopts.max_initial_consonants = 5;
+}
+
+fn turkish(tr: *Translator) void {
+    tr.stress_lengths = .{ 190, 180, 200, 230, 0, 0, 240, 250 };
+    tr.stress_amps = .{ 18, 16, 20, 21, 20, 21, 21, 20 };
+    tr.langopts.stress_rule = .last_unless_unstressed; // stress on the last syllable, before any explicitly unstressed syllable
+    tr.langopts.stress_flags = types.s_no_auto_2; // no automatic secondary stress
+    tr.langopts.dotless_i = 1;
+    tr.langopts.param[types.lopt_suffix] = 1;
+    tr.langopts.numbers = types.num_single_stress | types.num_decimal_comma | types.num_omit_1_hundred |
+        types.num_omit_1_thousand | types.num_dfraction_2;
+    tr.langopts.max_initial_consonants = 2;
+}
+
+/// Vietnamese's vowels, each with its tone marks.
+const vowels_vi = [_]u21{
+    0x61, 0xe0, 0xe1, 0x1ea3, 0xe3, 0x1ea1, // a
+    0x103, 0x1eb1, 0x1eaf, 0x1eb3, 0x1eb5, 0x1eb7, // ă
+    0xe2, 0x1ea7, 0x1ea5, 0x1ea9, 0x1eab, 0x1ead, // â
+    0x65, 0xe8, 0xe9, 0x1ebb, 0x1ebd, 0x1eb9, // e
+    0xea, 0x1ec1, 0x1ebf, 0x1ec3, 0x1ec5, 0x1ec7, // ê
+    0x69, 0xec, 0xed, 0x1ec9, 0x129, 0x1ecb, // i
+    0x6f, 0xf2, 0xf3, 0x1ecf, 0xf5, 0x1ecd, // o
+    0xf4, 0x1ed3, 0x1ed1, 0x1ed5, 0x1ed7, 0x1ed9, // ô
+    0x1a1, 0x1edd, 0x1edb, 0x1edf, 0x1ee1, 0x1ee3, // ơ
+    0x75, 0xf9, 0xfa, 0x1ee7, 0x169, 0x1ee5, // u
+    0x1b0, 0x1eeb, 0x1ee9, 0x1eed, 0x1eef, 0x1ef1, // ư
+    0x79, 0x1ef3, 0xfd, 0x1ef7, 0x1ef9, 0x1ef5, // y
+};
+
+fn vietnamese(tr: *Translator) void {
+    tr.stress_lengths = .{ 150, 150, 180, 180, 210, 230, 230, 240 };
+    tr.stress_amps = .{ 16, 16, 16, 16, 22, 22, 22, 22 };
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+    tr.langopts.stress_rule = .first;
+    tr.langopts.word_gap = 0x21; // length of a final vowel is less dependent on the next consonant, don't merge consonant with next word
+    tr.letter_lists[types.lettergp_a] = &vowels_vi;
+    tr.letter_lists[types.lettergp_vowel2] = &vowels_vi;
+    tr.langopts.tone_language = 1; // a tone language: pitches from the tones
+    tr.langopts.unstressed_wd1 = 2;
+    tr.langopts.numbers = types.num_decimal_comma | types.num_hundred_and_digit | types.num_dfraction_4 | types.num_zero_hundred;
+}
+
+/// Indonesian (eSpeak NG's case for it, with Malay).
+fn indonesian(tr: *Translator) void {
+    tr.stress_lengths = .{ 160, 200, 180, 180, 0, 0, 220, 240 };
+    tr.stress_amps = .{ 16, 18, 18, 18, 20, 22, 22, 21 };
+    tr.langopts.stress_rule = .penultimate;
+    tr.langopts.numbers = types.num_decimal_comma | types.num_allow_space | types.num_roman;
+    tr.langopts.stress_flags = types.s_final_dim_only | types.s_final_no_2;
+    tr.langopts.accents = 2; // "capital" after letter name
+}
+
+fn italian(tr: *Translator) void {
+    tr.stress_lengths = .{ 160, 140, 150, 165, 0, 0, 218, 305 };
+    tr.stress_amps = .{ 17, 15, 18, 16, 20, 22, 22, 22 };
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+    tr.langopts.stress_rule = .penultimate;
+    tr.langopts.stress_flags = types.s_no_auto_2 | types.s_final_dim_only | types.s_priority_stress;
+    tr.langopts.vowel_pause = 1;
+    tr.langopts.unstressed_wd1 = 0;
+    tr.langopts.unstressed_wd2 = 2;
+    tr.langopts.param[types.lopt_it_lengthen] = 2; // remove lengthen indicator from unstressed or non-penultimate syllables
+    tr.langopts.param[types.lopt_sonorant_min] = 130; // limit the shortening of sonorants before short vowels
+    tr.langopts.param[types.lopt_reduce] = 1; // reduce vowels even if phonemes are specified in it_list
+    tr.langopts.param[types.lopt_alt] = 2; // call applySpecialAttributes2 if a word has $alt or $alt2
+    tr.langopts.numbers = types.num_single_vowel | types.num_omit_1_hundred | types.num_decimal_comma |
+        types.num_dfraction_1 | types.num_roman | types.num_roman_capitals | types.num_roman_ordinal;
+    tr.langopts.numbers2 = types.num2_no_teen_ordinals;
+    tr.langopts.roman_suffix = "º"; // the masculine ordinal sign
+    tr.langopts.accents = 2; // say "capital" after the letter
+    setLetterVowel(tr, 'y');
+}
+
+/// Persian's letters from U+0620 to U+06CC as codes 1 to 51 (0 for none).
+const transpose_map_fa = [_]u8{
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, // 0x620
+    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 0, 0, 0, 0, 0, // 0x630
+    0, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, // 0x640
+    42, 43, 0, 0, 44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x650
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x660
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 45, 0, // 0x670
+    0, 0, 0, 0, 0, 0, 46, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x680
+    0, 0, 0, 0, 0, 0, 0, 0, 47, 0, 0, 0, 0, 0, 0, 0, // 0x690
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 48, 0, 0, 0, 0, 0, 49, // 0x6a0
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x6b0
+    50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 51, // 0x6c0
+};
+
+/// The characters Persian ignores in words (the soft hyphen and tatweel),
+/// and a zero-width non-joiner read as a hyphen.
+const chars_ignore_zwnj_hyphen = [_][2]u16{ .{ 0xad, 1 }, .{ 0x640, 1 }, .{ 0x200c, '-' }, .{ 0, 0 } };
+
+fn persian(tr: *Translator) void {
+    tr.transpose_min = 0x620;
+    tr.transpose_max = 0x6cc;
+    tr.transpose_map = &transpose_map_fa;
+    tr.letter_bits_offset = offset_arabic;
+    tr.langopts.numbers = types.num_and_units | types.num_hundred_and;
+    tr.langopts.param[types.lopt_unpronouncable] = 1; // disable check for unpronouncable words
+    tr.chars_ignore = &chars_ignore_zwnj_hyphen;
+}
+
 /// The start of the CJK letters.
 const offset_cjk = 0x3100;
 
