@@ -34,6 +34,10 @@ pub const Language = enum {
     ta,
     /// Urdu, eSpeak NG's "ur" voice
     ur,
+    /// Punjabi, eSpeak NG's "pa" voice
+    pa,
+    /// Gujarati, eSpeak NG's "gu" voice
+    gu,
     /// Russian, eSpeak NG's "ru" voice
     ru,
     /// Ukrainian, eSpeak NG's "uk" voice
@@ -70,11 +74,11 @@ pub const Language = enum {
     /// "en" (British), Portuguese its "pt" (Portugal).
     pub fn fromDictionaryName(name: []const u8) ?Language {
         const all = [_]struct { []const u8, Language }{
-            .{ "en", .en_gb }, .{ "mi", .mi },   .{ "es", .es }, .{ "fr", .fr },    .{ "de", .de },
-            .{ "hi", .hi },    .{ "mr", .mr },   .{ "bn", .bn }, .{ "te", .te },    .{ "ta", .ta },
-            .{ "ur", .ur },    .{ "ru", .ru },   .{ "uk", .uk }, .{ "tr", .tr },    .{ "vi", .vi },
-            .{ "id", .id },    .{ "it", .it },   .{ "fa", .fa }, .{ "pt", .pt_pt }, .{ "ar", .ar },
-            .{ "ja", .ja },    .{ "cmn", .cmn },
+            .{ "en", .en_gb }, .{ "mi", .mi }, .{ "es", .es }, .{ "fr", .fr },   .{ "de", .de },
+            .{ "hi", .hi },    .{ "mr", .mr }, .{ "bn", .bn }, .{ "te", .te },   .{ "ta", .ta },
+            .{ "ur", .ur },    .{ "ru", .ru }, .{ "uk", .uk }, .{ "tr", .tr },   .{ "vi", .vi },
+            .{ "id", .id },    .{ "it", .it }, .{ "fa", .fa }, .{ "pa", .pa },   .{ "gu", .gu },
+            .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
         };
         for (all) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
         return null;
@@ -99,6 +103,8 @@ pub const Language = enum {
             .te => "te",
             .ta => "ta",
             .ur => "ur",
+            .pa => "pa",
+            .gu => "gu",
             .ru => "ru",
             .uk => "uk",
             .tr => "tr",
@@ -129,6 +135,8 @@ pub const Language = enum {
             .te => "te",
             .ta => "ta",
             .ur => "ur",
+            .pa => "pa",
+            .gu => "gu",
             .ru => "ru",
             .uk => "uk",
             .tr => "tr",
@@ -190,7 +198,7 @@ fn settings(tr: *Translator, language: Language) void {
     switch (language) {
         .en_us, .en_gb, .en_nz => english(tr),
         .mi => tr.langopts.numbers = 0, // numbers are not defined yet
-        .hi, .mr => hindi(tr),
+        .hi, .mr, .pa, .gu => hindi(tr, language),
         .bn => bengali(tr),
         .te, .ta => dravidian(tr, language),
         .ur => urdu(tr),
@@ -240,7 +248,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.langopts.word_gap = 1; // words 1 2
             tr.langopts.vowel_pause = 2;
         },
-        .hi, .mr, .bn => {},
+        .hi, .mr, .bn, .pa, .gu => {},
         .te, .ta => setIntonation(tr, 2), // intonation 2 (Tamil's consonants 80: its voice)
         .ur => tr.langopts.stress_rule = .last_heaviest, // stressRule 6
         .ru => {
@@ -528,6 +536,8 @@ fn portuguese(tr: *Translator) void {
 const offset_arabic = 0x600;
 const offset_devanagari = 0x900;
 const offset_bengali = 0x980;
+const offset_gurmukhi = 0xa00;
+const offset_gujarati = 0xa80;
 const offset_tamil = 0xb80;
 const offset_telugu = 0xc00;
 
@@ -563,9 +573,9 @@ fn setIndicLetters(tr: *Translator) void {
     tr.langopts.suffix_add_e = @intCast(tr.letter_bits_offset + 0x4d); // virama
 }
 
-/// Hindi and Marathi (eSpeak NG's case for them, with Nepali, Punjabi,
-/// Gujarati and Oriya).
-fn hindi(tr: *Translator) void {
+/// Hindi, Marathi, Punjabi and Gujarati (eSpeak NG's case for them, with
+/// Nepali and Oriya).
+fn hindi(tr: *Translator, language: Language) void {
     tr.stress_lengths = .{ 190, 190, 210, 210, 0, 0, 230, 250 };
     tr.stress_amps = .{ 17, 14, 20, 19, 20, 22, 22, 21 };
     tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
@@ -573,7 +583,16 @@ fn hindi(tr: *Translator) void {
     tr.langopts.stress_flags = types.s_mid_dim | types.s_final_dim; // use 'diminished' for unstressed final syllable
     tr.langopts.break_numbers = types.break_lakh_hi;
     tr.langopts.numbers = types.num_swap_tens;
-    tr.letter_bits_offset = offset_devanagari;
+    tr.letter_bits_offset = switch (language) {
+        .pa => offset_gurmukhi,
+        .gu => offset_gujarati,
+        else => offset_devanagari,
+    };
+    if (language == .gu) {
+        tr.stress_lengths = .{ 230, 230, 230, 230, 0, 0, 230, 230 };
+        tr.stress_amps = @splat(19);
+        tr.langopts.stress_rule = .penultimate;
+    }
     setIndicLetters(tr); // after setting the offset
 }
 

@@ -10,6 +10,8 @@ pub const all = [_]reo.Dictionary{
     .{ .language = .te, .data = @embedFile("te_dict") },
     .{ .language = .ta, .data = @embedFile("ta_dict") },
     .{ .language = .ur, .data = @embedFile("ur_dict") },
+    .{ .language = .pa, .data = @embedFile("pa_dict") },
+    .{ .language = .gu, .data = @embedFile("gu_dict") },
     .{ .language = .ru, .data = @embedFile("ru_dict") },
     .{ .language = .uk, .data = @embedFile("uk_dict") },
     .{ .language = .tr, .data = @embedFile("tr_dict") },

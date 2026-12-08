@@ -14,7 +14,7 @@ test/check_wide.sh zig-out/corpus_license.txt 3
 VOICE=en test/check_wide.sh test/corpus.txt 3
 VOICE=en test/check_wide.sh test/corpus_wide.txt 3
 VOICE=mi test/check_wide.sh test/corpus_mi.txt 3
-for v in hi mr bn te ta ur ru uk tr vi id it fa; do VOICE=$v test/check_wide.sh test/corpus_$v.txt 3; done
+for v in hi mr bn te ta ur pa gu ru uk tr vi id it fa; do VOICE=$v test/check_wide.sh test/corpus_$v.txt 3; done
 VOICE=es test/check_wide.sh test/corpus_es.txt 3
 VOICE=es test/check_wide.sh test/corpus_es_wide.txt 3
 VOICE=es test/check_wide.sh test/corpus_es_symbols.txt 3
