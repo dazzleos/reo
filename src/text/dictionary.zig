@@ -2408,7 +2408,16 @@ pub fn removeEnding(tr: *Translator, word: Cursor, end_type: types.Suffix, word_
     }
 
     if (end_type.e) {
-        if (tr.translator_name == langCode('e', 'n')) {
+        if (tr.translator_name == langCode('n', 'l')) {
+            const last = word_end.get();
+            const before = word_end.at(-1);
+            if (last < 0x80 and before < 0x80 and isVowel(tr, before) and isLetter(tr, last, types.lettergp_c) and !isVowel(tr, word_end.at(-2))) {
+                // double the vowel before the (ASCII) final consonant
+                word_end.set(1, last);
+                word_end.set(0, before);
+                word_end.set(2, ' ');
+            }
+        } else if (tr.translator_name == langCode('e', 'n')) {
             // add 'e' to end of stem
             if (isLetter(tr, word_end.at(-1), types.lettergp_vowel2) and isLetter(tr, word_end.get(), 1)) {
                 // vowel(incl.'y') + hard.consonant

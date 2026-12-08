@@ -8,7 +8,8 @@
 //! reo --phl "text"                    phoneme lists after the lengths are set (debugging)
 //!
 //! Before these, `--language es` speaks another language (en_us, en_gb,
-//! en_nz, mi, hi, mr, pa, gu, bn, te, ta, ur, ru, uk, tr, vi, id, it, fa, es, fr,
+//! en_nz, mi, hi, mr, pa, gu, bn, te, ta, ur, ru, uk, tr, vi, id, it, fa, sw, pl,
+//! ms, nl, ro, es, fr,
 //! de, pt_br, pt_pt, ar, ja, cmn, ko), and `--like-espeak` says exactly what
 //! eSpeak NG says (English saying no other languages' words in them).
 const std = @import("std");

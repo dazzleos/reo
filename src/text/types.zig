@@ -522,6 +522,9 @@ pub const num_dfraction_bits = 0x0000e000;
 /// Italian's: the fraction as a number, "hundredths" if it has leading zeros
 pub const num_dfraction_1 = 0x00002000;
 pub const num_dfraction_2 = 0x00004000;
+/// Romanian's: the fraction as a number, if it has up to 4 digits and no
+/// leading zero
+pub const num_dfraction_3 = 0x00006000;
 /// as num_dfraction_2, up to 5 digits
 pub const num_dfraction_4 = 0x00008000;
 /// Hungarian's and Russian's: the fraction as a number, then "tenths" etc.

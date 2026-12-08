@@ -24,7 +24,7 @@ pub fn of(language: @import("../text/languages.zig").Language) Voice {
         .ta => tamil,
         .uk => ukrainian,
         .vi => vietnamese,
-        .id => indonesian,
+        .id, .ms => indonesian,
         .ko => korean,
         else => default,
     };

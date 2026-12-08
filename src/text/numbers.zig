@@ -1727,8 +1727,16 @@ fn translateNumber1(tr: *Translator, word: Cursor, ph_out: *types.Phonemes, flag
                 ph_out.append(ph_fraction.items());
                 n_digits += decimal_count;
             }
-            // (Romanian's and Sinhala's decimal fraction modes are not
-            // ported: their digits are spoken one by one)
+            if (mode == types.num_dfraction_3 and decimal_count <= 4 and word.peek(n_digits) != '0') {
+                var fraction: i32 = 0;
+                for (0..decimal_count) |i| fraction = fraction * 10 + (word.peek(n_digits + i) - '0');
+                lookupNum3(tr, fraction, &buf1, false, 0, .{});
+                if (ph_out.len + buf1.len + 1 > ph_out.capacity) break :stop;
+                ph_out.append(buf1.items());
+                n_digits += decimal_count;
+            }
+            // (Sinhala's decimal fraction mode is not ported: its digits are
+            // spoken one by one)
 
             var c: u8 = 0;
             while (true) {

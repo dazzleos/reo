@@ -54,6 +54,16 @@ pub const Language = enum {
     it,
     /// Persian, eSpeak NG's "fa" voice
     fa,
+    /// Swahili, eSpeak NG's "sw" voice
+    sw,
+    /// Polish, eSpeak NG's "pl" voice
+    pl,
+    /// Malay, eSpeak NG's "ms" voice
+    ms,
+    /// Dutch, eSpeak NG's "nl" voice
+    nl,
+    /// Romanian, eSpeak NG's "ro" voice
+    ro,
     /// Spanish (Spain), eSpeak NG's "es" voice
     es,
     /// French (France), eSpeak NG's "fr" voice
@@ -80,7 +90,8 @@ pub const Language = enum {
             .{ "hi", .hi },    .{ "mr", .mr },    .{ "bn", .bn }, .{ "te", .te }, .{ "ta", .ta },
             .{ "ur", .ur },    .{ "ru", .ru },    .{ "uk", .uk }, .{ "tr", .tr }, .{ "vi", .vi },
             .{ "id", .id },    .{ "it", .it },    .{ "fa", .fa }, .{ "pa", .pa }, .{ "gu", .gu },
-            .{ "ko", .ko },    .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
+            .{ "ko", .ko },    .{ "sw", .sw },    .{ "pl", .pl }, .{ "ms", .ms }, .{ "nl", .nl },
+            .{ "ro", .ro },    .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
         };
         for (all) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
         return null;
@@ -112,9 +123,13 @@ pub const Language = enum {
             .uk => "uk",
             .tr => "tr",
             .vi => "vi",
-            .id => "id",
+            .id, .ms => "id",
             .it => "it",
             .fa => "fa",
+            .sw => "sw",
+            .pl => "pl",
+            .nl => "nl",
+            .ro => "ro",
             .es => "es",
             .fr => "fr",
             .de => "de",
@@ -148,6 +163,11 @@ pub const Language = enum {
             .id => "id",
             .it => "it",
             .fa => "fa",
+            .sw => "sw",
+            .pl => "pl",
+            .ms => "ms",
+            .nl => "nl",
+            .ro => "ro",
             .es => "es",
             .fr => "fr",
             .de => "de",
@@ -209,8 +229,12 @@ fn settings(tr: *Translator, language: Language) void {
         .ru, .uk => russian(tr),
         .tr => turkish(tr),
         .vi => vietnamese(tr),
-        .id => indonesian(tr),
+        .id, .ms => indonesian(tr),
         .it => italian(tr),
+        .sw => swahili(tr),
+        .pl => polish(tr),
+        .nl => dutch(tr),
+        .ro => romanian(tr),
         .fa => persian(tr),
         .ko => korean(tr),
         .es => spanish(tr),
@@ -260,7 +284,13 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             phoneme_list.setReplacePhonemes(tr, &.{.{ "a", "a#", 3 }}); // replace 03 a a#
             tr.dict_min_size = 20000; // dict_min 20000
         },
-        .uk, .tr, .fa => {}, // (Ukrainian's speed 80: its voice)
+        .uk, .tr, .fa, .sw, .nl, .ro => {}, // (Ukrainian's speed 80: its voice)
+        .pl => setIntonation(tr, 2),
+        .ms => {
+            tr.stress_lengths = .{ 160, 200, 180, 180, 0, 0, 220, 240 }; // stressLength
+            tr.stress_amps = .{ 16, 18, 18, 18, 0, 0, 22, 21 }; // stressAmp (its consonants 80 80: its voice)
+            setIntonation(tr, 3); // less intonation, and a comma doesn't raise the pitch
+        },
         .ko => setIntonation(tr, 2), // intonation 2 (its pitch 80 118: its voice)
         .vi => {
             tr.langopts.word_gap = 1; // words 1 2
@@ -746,7 +776,55 @@ fn vietnamese(tr: *Translator) void {
     tr.langopts.numbers = types.num_decimal_comma | types.num_hundred_and_digit | types.num_dfraction_4 | types.num_zero_hundred;
 }
 
-/// Indonesian (eSpeak NG's case for it, with Malay).
+/// Swahili (eSpeak NG's case for it, with Setswana).
+fn swahili(tr: *Translator) void {
+    tr.stress_lengths = .{ 160, 170, 200, 200, 0, 0, 320, 340 };
+    tr.stress_amps = .{ 16, 12, 19, 19, 20, 22, 22, 21 };
+    tr.lengths.length_mods0 = tr.lengths.length_mods; // don't lengthen vowels in the last syllable
+    tr.langopts.vowel_pause = 1;
+    tr.langopts.stress_rule = .penultimate;
+    tr.langopts.stress_flags = types.s_final_dim_only | types.s_final_no_2;
+    tr.langopts.max_initial_consonants = 4; // for example: mwngi
+    tr.langopts.numbers = types.num_and_units | types.num_hundred_and | types.num_single_and | types.num_omit_1_hundred;
+}
+
+fn polish(tr: *Translator) void {
+    tr.stress_lengths = .{ 160, 190, 175, 175, 0, 0, 200, 210 };
+    tr.stress_amps = .{ 17, 13, 19, 19, 20, 22, 22, 21 }; // 'diminished' marks a quieter, final unstressed syllable
+    tr.langopts.stress_rule = .penultimate;
+    tr.langopts.stress_flags = types.s_final_dim_only; // mark unstressed final syllables as diminished
+    tr.langopts.param[types.lopt_regressive_voicing] = 0x9;
+    tr.langopts.max_initial_consonants = 7; // for example: wchrzczony
+    tr.langopts.numbers = types.num_decimal_comma | types.num_allow_space | types.num_dfraction_2;
+    tr.langopts.numbers2 = types.num2_thousands_var3;
+    tr.langopts.param[types.lopt_combine_words] = 4 + 0x100; // combine 'nie' ($alt2) with some 1- and 2-syllable words ($alt)
+    setLetterVowel(tr, 'y');
+}
+
+fn dutch(tr: *Translator) void {
+    tr.langopts.stress_rule = .first;
+    tr.langopts.vowel_pause = 0x30;
+    tr.langopts.param[types.lopt_diereses] = 1;
+    tr.langopts.param[types.lopt_prefixes] = 1;
+    tr.langopts.param[types.lopt_regressive_voicing] = 0x100; // devoice at end of word
+    setLetterVowel(tr, 'y');
+    tr.langopts.numbers = types.num_decimal_comma | types.num_swap_tens | types.num_omit_1_hundred | types.num_omit_1_thousand |
+        types.num_allow_space | types.num_1900 | types.num_ordinal_dot;
+    tr.langopts.ordinal_indicator = "e";
+    tr.langopts.stress_flags = types.s_first_primary;
+    tr.stress_lengths = .{ 160, 135, 210, 210, 0, 0, 260, 280 };
+}
+
+fn romanian(tr: *Translator) void {
+    tr.stress_lengths = .{ 170, 170, 180, 180, 0, 0, 240, 260 };
+    tr.stress_amps = .{ 15, 13, 18, 18, 20, 22, 22, 21 };
+    tr.langopts.stress_rule = .last;
+    tr.langopts.stress_flags = types.s_final_vowel_unstressed | types.s_final_dim_only;
+    tr.langopts.numbers = types.num_decimal_comma | types.num_allow_space | types.num_dfraction_3 | types.num_and_units | types.num_roman;
+    tr.langopts.numbers2 = types.num2_thousandplex_var_all;
+}
+
+/// Indonesian and Malay (eSpeak NG's case for them).
 fn indonesian(tr: *Translator) void {
     tr.stress_lengths = .{ 160, 200, 180, 180, 0, 0, 220, 240 };
     tr.stress_amps = .{ 16, 18, 18, 18, 20, 22, 22, 21 };
