@@ -72,4 +72,4 @@ fn addTool(b: *std.Build, name: []const u8, path: []const u8, reo: *std.Build.Mo
 }
 
 /// The dictionaries in data/ other than English's (which is built in).
-const dictionary_names = [_][]const u8{ "mi_dict", "hi_dict", "mr_dict", "bn_dict", "te_dict", "ta_dict", "ur_dict", "pa_dict", "gu_dict", "ru_dict", "uk_dict", "tr_dict", "vi_dict", "id_dict", "it_dict", "fa_dict", "es_dict", "fr_dict", "de_dict", "pt_dict", "ar_dict", "ja_dict", "cmn_dict" };
+const dictionary_names = [_][]const u8{ "mi_dict", "hi_dict", "mr_dict", "bn_dict", "te_dict", "ta_dict", "ur_dict", "pa_dict", "gu_dict", "ko_dict", "ru_dict", "uk_dict", "tr_dict", "vi_dict", "id_dict", "it_dict", "fa_dict", "es_dict", "fr_dict", "de_dict", "pt_dict", "ar_dict", "ja_dict", "cmn_dict" };

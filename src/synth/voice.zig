@@ -25,6 +25,7 @@ pub fn of(language: @import("../text/languages.zig").Language) Voice {
         .uk => ukrainian,
         .vi => vietnamese,
         .id => indonesian,
+        .ko => korean,
         else => default,
     };
 }
@@ -74,6 +75,13 @@ const indonesian: Voice = v: {
     var v = default;
     v.consonant_amp = 80; // consonants 80 80
     v.consonant_ampv = 80;
+    break :v v;
+};
+
+/// eSpeak NG's Korean voice: lower.
+const korean: Voice = v: {
+    var v = default;
+    pitch(&v, 80, 118);
     break :v v;
 };
 

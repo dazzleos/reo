@@ -38,6 +38,8 @@ pub const Language = enum {
     pa,
     /// Gujarati, eSpeak NG's "gu" voice
     gu,
+    /// Korean, eSpeak NG's "ko" voice
+    ko,
     /// Russian, eSpeak NG's "ru" voice
     ru,
     /// Ukrainian, eSpeak NG's "uk" voice
@@ -74,11 +76,11 @@ pub const Language = enum {
     /// "en" (British), Portuguese its "pt" (Portugal).
     pub fn fromDictionaryName(name: []const u8) ?Language {
         const all = [_]struct { []const u8, Language }{
-            .{ "en", .en_gb }, .{ "mi", .mi }, .{ "es", .es }, .{ "fr", .fr },   .{ "de", .de },
-            .{ "hi", .hi },    .{ "mr", .mr }, .{ "bn", .bn }, .{ "te", .te },   .{ "ta", .ta },
-            .{ "ur", .ur },    .{ "ru", .ru }, .{ "uk", .uk }, .{ "tr", .tr },   .{ "vi", .vi },
-            .{ "id", .id },    .{ "it", .it }, .{ "fa", .fa }, .{ "pa", .pa },   .{ "gu", .gu },
-            .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
+            .{ "en", .en_gb }, .{ "mi", .mi },    .{ "es", .es }, .{ "fr", .fr }, .{ "de", .de },
+            .{ "hi", .hi },    .{ "mr", .mr },    .{ "bn", .bn }, .{ "te", .te }, .{ "ta", .ta },
+            .{ "ur", .ur },    .{ "ru", .ru },    .{ "uk", .uk }, .{ "tr", .tr }, .{ "vi", .vi },
+            .{ "id", .id },    .{ "it", .it },    .{ "fa", .fa }, .{ "pa", .pa }, .{ "gu", .gu },
+            .{ "ko", .ko },    .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
         };
         for (all) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
         return null;
@@ -105,6 +107,7 @@ pub const Language = enum {
             .ur => "ur",
             .pa => "pa",
             .gu => "gu",
+            .ko => "ko",
             .ru => "ru",
             .uk => "uk",
             .tr => "tr",
@@ -137,6 +140,7 @@ pub const Language = enum {
             .ur => "ur",
             .pa => "pa",
             .gu => "gu",
+            .ko => "ko",
             .ru => "ru",
             .uk => "uk",
             .tr => "tr",
@@ -208,6 +212,7 @@ fn settings(tr: *Translator, language: Language) void {
         .id => indonesian(tr),
         .it => italian(tr),
         .fa => persian(tr),
+        .ko => korean(tr),
         .es => spanish(tr),
         .fr => french(tr),
         .de => german(tr),
@@ -256,6 +261,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.dict_min_size = 20000; // dict_min 20000
         },
         .uk, .tr, .fa => {}, // (Ukrainian's speed 80: its voice)
+        .ko => setIntonation(tr, 2), // intonation 2 (its pitch 80 118: its voice)
         .vi => {
             tr.langopts.word_gap = 1; // words 1 2
             tr.langopts.vowel_pause = 2;
@@ -798,6 +804,25 @@ fn persian(tr: *Translator) void {
     tr.langopts.numbers = types.num_and_units | types.num_hundred_and;
     tr.langopts.param[types.lopt_unpronouncable] = 1; // disable check for unpronouncable words
     tr.chars_ignore = &chars_ignore_zwnj_hyphen;
+}
+
+/// Hangul's letters (jamo, which its syllables are broken into) are offset
+/// by this.
+const offset_korean = 0x1100;
+
+fn korean(tr: *Translator) void {
+    tr.letter_bits_offset = offset_korean;
+    tr.langopts.our_alphabet = 0xa700;
+    tr.letter_bits = @splat(0);
+    setLetterBitsRange(tr, types.lettergp_a, 0x61, 0x75); // the vowels
+    setLetterBits(tr, types.lettergp_y, &.{ 0x63, 0x64, 0x67, 0x68, 0x6d, 0x72, 0x74, 0x75 }); // y and i vowels
+    setLetterBits(tr, types.lettergp_g, &.{ 0x02, 0x05, 0x06, 0xab, 0xaf, 0xb7, 0xbc }); // voiced consonants: l, m, n, ng
+    tr.langopts.stress_rule = .second_unless_light; // the first syllable if it is heavy, else the second
+    tr.langopts.param[types.lopt_unpronouncable] = 1; // disable check for unpronouncable words
+    tr.langopts.numbers = types.num_omit_1_hundred;
+    tr.langopts.numbers2 = types.num2_myriads;
+    tr.langopts.break_numbers = types.break_myriads;
+    tr.langopts.max_digits = 20;
 }
 
 /// The start of the CJK letters.

@@ -10,7 +10,7 @@
 //!
 //!     language <name>   the language to speak (en_us, en_gb, en_nz, mi,
 //!                       hi, mr, pa, gu, bn, te, ta, ur, ru, uk, tr, vi, id, it,
-//!                       fa, es, fr, de, pt_br, pt_pt, ar, ja, cmn):
+//!                       fa, es, fr, de, pt_br, pt_pt, ar, ja, cmn, ko):
 //!                       answered "ok", or "unavailable"
 //!     say <text>        say the text, stopping what is being said: the
 //!                       answer is "audio <n>" lines, each followed by <n>
