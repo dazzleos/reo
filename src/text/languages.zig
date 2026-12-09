@@ -34,6 +34,12 @@ pub const Language = enum {
     te,
     /// Tamil, eSpeak NG's "ta" voice
     ta,
+    /// Kannada, eSpeak NG's "kn" voice
+    kn,
+    /// Malayalam, eSpeak NG's "ml" voice
+    ml,
+    /// Odia, eSpeak NG's "or" voice
+    @"or",
     /// Urdu, eSpeak NG's "ur" voice
     ur,
     /// Punjabi, eSpeak NG's "pa" voice
@@ -88,12 +94,13 @@ pub const Language = enum {
     /// "en" (British), Portuguese its "pt" (Portugal).
     pub fn fromDictionaryName(name: []const u8) ?Language {
         const all = [_]struct { []const u8, Language }{
-            .{ "en", .en_gb }, .{ "mi", .mi },    .{ "es", .es }, .{ "fr", .fr }, .{ "de", .de },
-            .{ "hi", .hi },    .{ "mr", .mr },    .{ "bn", .bn }, .{ "te", .te }, .{ "ta", .ta },
-            .{ "ur", .ur },    .{ "ru", .ru },    .{ "uk", .uk }, .{ "tr", .tr }, .{ "vi", .vi },
-            .{ "id", .id },    .{ "it", .it },    .{ "fa", .fa }, .{ "pa", .pa }, .{ "gu", .gu },
-            .{ "ko", .ko },    .{ "sw", .sw },    .{ "pl", .pl }, .{ "ms", .ms }, .{ "nl", .nl },
-            .{ "ro", .ro },    .{ "ne", .ne },    .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
+            .{ "en", .en_gb }, .{ "mi", .mi }, .{ "es", .es }, .{ "fr", .fr },   .{ "de", .de },
+            .{ "hi", .hi },    .{ "mr", .mr }, .{ "bn", .bn }, .{ "te", .te },   .{ "ta", .ta },
+            .{ "ur", .ur },    .{ "ru", .ru }, .{ "uk", .uk }, .{ "tr", .tr },   .{ "vi", .vi },
+            .{ "id", .id },    .{ "it", .it }, .{ "fa", .fa }, .{ "pa", .pa },   .{ "gu", .gu },
+            .{ "ko", .ko },    .{ "sw", .sw }, .{ "pl", .pl }, .{ "ms", .ms },   .{ "nl", .nl },
+            .{ "ro", .ro },    .{ "ne", .ne }, .{ "kn", .kn }, .{ "ml", .ml },   .{ "or", .@"or" },
+            .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
         };
         for (all) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
         return null;
@@ -118,6 +125,9 @@ pub const Language = enum {
             .bn => "bn",
             .te => "te",
             .ta => "ta",
+            .kn => "kn",
+            .ml => "ml",
+            .@"or" => "or",
             .ur => "ur",
             .pa => "pa",
             .gu => "gu",
@@ -156,6 +166,9 @@ pub const Language = enum {
             .bn => "bn",
             .te => "te",
             .ta => "ta",
+            .kn => "kn",
+            .ml => "ml",
+            .@"or" => "or",
             .ur => "ur",
             .pa => "pa",
             .gu => "gu",
@@ -228,7 +241,8 @@ fn settings(tr: *Translator, language: Language) void {
         .mi => tr.langopts.numbers = 0, // numbers are not defined yet
         .hi, .ne, .mr, .pa, .gu => hindi(tr, language),
         .bn => bengali(tr),
-        .te, .ta => dravidian(tr, language),
+        .te, .ta, .kn, .ml => dravidian(tr, language),
+        .@"or" => hindi(tr, language),
         .ur => urdu(tr),
         .ru, .uk => russian(tr),
         .tr => turkish(tr),
@@ -283,7 +297,8 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
         },
         .hi, .mr, .bn, .pa, .gu => {},
         .ne => tr.dict_condition = 1 << 1, // dictrules 1
-        .te, .ta => setIntonation(tr, 2), // intonation 2 (Tamil's consonants 80: its voice)
+        .te, .ta, .kn, .ml => setIntonation(tr, 2), // intonation 2 (Tamil's consonants 80: its voice)
+        .@"or" => {},
         .ur => tr.langopts.stress_rule = .last_heaviest, // stressRule 6
         .ru => {
             phoneme_list.setReplacePhonemes(tr, &.{.{ "a", "a#", 3 }}); // replace 03 a a#
@@ -581,6 +596,9 @@ const offset_gurmukhi = 0xa00;
 const offset_gujarati = 0xa80;
 const offset_tamil = 0xb80;
 const offset_telugu = 0xc00;
+const offset_oriya = 0xb00;
+const offset_kannada = 0xc80;
+const offset_malayalam = 0xd00;
 
 /// Letters `first` to `last` (offset by the language's) in letter group
 /// `group`.
@@ -614,8 +632,8 @@ fn setIndicLetters(tr: *Translator) void {
     tr.langopts.suffix_add_e = @intCast(tr.letter_bits_offset + 0x4d); // virama
 }
 
-/// Hindi, Nepali, Marathi, Punjabi and Gujarati (eSpeak NG's case for
-/// them, with Oriya).
+/// Hindi, Nepali, Marathi, Punjabi, Gujarati and Odia (eSpeak NG's case
+/// for them, Oriya).
 fn hindi(tr: *Translator, language: Language) void {
     tr.stress_lengths = .{ 190, 190, 210, 210, 0, 0, 230, 250 };
     tr.stress_amps = .{ 17, 14, 20, 19, 20, 22, 22, 21 };
@@ -627,6 +645,7 @@ fn hindi(tr: *Translator, language: Language) void {
     tr.letter_bits_offset = switch (language) {
         .pa => offset_gurmukhi,
         .gu => offset_gujarati,
+        .@"or" => offset_oriya,
         else => offset_devanagari,
     };
     switch (language) {
@@ -661,8 +680,7 @@ fn bengali(tr: *Translator) void {
     tr.langopts.break_numbers = types.break_lakh_bn;
 }
 
-/// Telugu and Tamil (eSpeak NG's case for them, with Kannada and
-/// Malayalam).
+/// Telugu, Tamil, Kannada and Malayalam (eSpeak NG's case for them).
 fn dravidian(tr: *Translator, language: Language) void {
     tr.stress_lengths = .{ 230, 230, 240, 240, 0, 0, 260, 260 };
     tr.stress_amps = .{ 18, 18, 18, 18, 20, 20, 22, 22 };
@@ -671,16 +689,31 @@ fn dravidian(tr: *Translator, language: Language) void {
     tr.langopts.stress_flags = types.s_final_dim_only | types.s_final_no_2; // use 'diminished' for unstressed final syllable
     tr.langopts.spelling_stress = true;
     tr.langopts.break_numbers = types.break_lakh_dv;
-    if (language == .ta) {
-        tr.stress_lengths = .{ 200, 200, 210, 210, 0, 0, 230, 230 };
-        tr.letter_bits_offset = offset_tamil;
-        tr.langopts.numbers = types.num_omit_1_thousand;
-        tr.langopts.numbers2 = types.num2_ordinal_and_thousands;
-        tr.langopts.param[types.lopt_word_merge] = 1; // don't break vowels between words
-    } else {
-        tr.letter_bits_offset = offset_telugu;
-        tr.langopts.numbers = types.num_default;
-        tr.langopts.numbers2 = types.num2_ordinal_drop_vowel;
+    switch (language) {
+        .ta => {
+            tr.stress_lengths = .{ 200, 200, 210, 210, 0, 0, 230, 230 };
+            tr.letter_bits_offset = offset_tamil;
+            tr.langopts.numbers = types.num_omit_1_thousand;
+            tr.langopts.numbers2 = types.num2_ordinal_and_thousands;
+            tr.langopts.param[types.lopt_word_merge] = 1; // don't break vowels between words
+        },
+        .ml => {
+            tr.stress_lengths = .{ 180, 160, 240, 240, 0, 0, 260, 260 };
+            tr.stress_amps = @splat(19);
+            tr.letter_bits_offset = offset_malayalam;
+            tr.langopts.numbers = types.num_omit_1_thousand | types.num_omit_1_hundred;
+            tr.langopts.numbers2 = types.num2_omit_1_hundred_only;
+            tr.langopts.stress_rule = .first_unless_short; // 1st syllable, unless 1st vowel is short and 2nd is long
+        },
+        .kn => {
+            tr.letter_bits_offset = offset_kannada;
+            tr.langopts.numbers = types.num_default;
+        },
+        else => {
+            tr.letter_bits_offset = offset_telugu;
+            tr.langopts.numbers = types.num_default;
+            tr.langopts.numbers2 = types.num2_ordinal_drop_vowel;
+        },
     }
     setIndicLetters(tr); // after setting the offset
     setLetterBitsRange(tr, types.lettergp_b, 0x4e, 0x4e); // chillu-virama (unofficial)

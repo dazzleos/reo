@@ -1279,7 +1279,9 @@ fn lookupNum3(tr: *Translator, value: i32, ph_out: *types.Phonemes, suppress_nul
             if (!lookupThousands(tr, @divTrunc(hundreds, 10), tplex, exact, opts.ordinal, &ph_10T)) {
                 // use variant (feminine) for before thousands and millions
                 const feminine = tplex <= 3 and (tr.langopts.numbers2 & (@as(i32, 1) << @intCast(tplex))) != 0;
-                _ = lookupNum2(tr, @divTrunc(hundreds, 10), thousandplex, .{ .feminine = feminine }, &ph_digits);
+                // Malayalam's "f" form of both tens and units
+                const malayalam = tr.translator_name == types.langCode('m', 'l');
+                _ = lookupNum2(tr, @divTrunc(hundreds, 10), thousandplex, .{ .feminine = feminine or malayalam, .f_form = malayalam }, &ph_digits);
             }
 
             ph_thousands.clear();
@@ -1387,6 +1389,12 @@ fn lookupNum3(tr: *Translator, value: i32, ph_out: *types.Phonemes, suppress_nul
             if (opts.ordinal_variant) x.ordinal_variant = true;
         } else if (thousandplex <= 3 and (tr.langopts.numbers2 & (@as(i32, 1) << @intCast(thousandplex))) != 0) {
             x.feminine = true; // use variant (feminine) for before thousands and millions
+        }
+
+        if (tr.translator_name == types.langCode('m', 'l') and thousandplex == 1) {
+            // Malayalam's "f" form of both tens and units before thousands
+            x.feminine = true;
+            x.f_form = true;
         }
 
         if ((tr.langopts.numbers2 & types.num2_zero_tens) != 0 and (opts.prev_thousands or hundreds > 0)) {
