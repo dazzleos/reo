@@ -14,7 +14,7 @@ test/check_wide.sh zig-out/corpus_license.txt 3
 VOICE=en test/check_wide.sh test/corpus.txt 3
 VOICE=en test/check_wide.sh test/corpus_wide.txt 3
 VOICE=mi test/check_wide.sh test/corpus_mi.txt 3
-for v in hi mr bn te ta ur pa gu ko ru uk tr vi id it fa sw pl ms nl ro; do VOICE=$v test/check_wide.sh test/corpus_$v.txt 3; done
+for v in hi ne mr bn te ta ur pa gu ko ru uk tr vi id it fa sw pl ms nl ro; do VOICE=$v test/check_wide.sh test/corpus_$v.txt 3; done
 VOICE=es test/check_wide.sh test/corpus_es.txt 3
 VOICE=es test/check_wide.sh test/corpus_es_wide.txt 3
 VOICE=es test/check_wide.sh test/corpus_es_symbols.txt 3
@@ -33,4 +33,5 @@ VOICE=ja test/check_wide.sh test/corpus_ja.txt 3
 VOICE=ja test/check_wide.sh test/corpus_ja_wide.txt 3
 VOICE=cmn test/check_wide.sh test/corpus_cmn.txt 3
 VOICE=cmn test/check_wide.sh test/corpus_cmn_wide.txt 3
+VOICE=cmn test/check_wide.sh test/corpus_cmn_hant.txt 3
 echo "all checks passed"

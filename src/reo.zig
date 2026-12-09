@@ -1,6 +1,6 @@
 //! Reo, a speech synthesiser derived from eSpeak NG, which says what eSpeak
 //! NG says: English (America, Great Britain and New Zealand), Māori,
-//! Hindi, Marathi, Punjabi, Gujarati, Bengali, Telugu, Tamil, Urdu,
+//! Hindi, Nepali, Marathi, Punjabi, Gujarati, Bengali, Telugu, Tamil, Urdu,
 //! Russian, Ukrainian, Turkish, Vietnamese, Indonesian, Italian, Persian,
 //! Swahili, Polish, Malay, Dutch, Romanian, Spanish, French, German,
 //! Portuguese (Brazil and Portugal), Arabic, Japanese, Mandarin Chinese and

@@ -24,6 +24,8 @@ pub const Language = enum {
     mi,
     /// Hindi, eSpeak NG's "hi" voice
     hi,
+    /// Nepali, eSpeak NG's "ne" voice
+    ne,
     /// Marathi, eSpeak NG's "mr" voice
     mr,
     /// Bengali, eSpeak NG's "bn" voice
@@ -91,7 +93,7 @@ pub const Language = enum {
             .{ "ur", .ur },    .{ "ru", .ru },    .{ "uk", .uk }, .{ "tr", .tr }, .{ "vi", .vi },
             .{ "id", .id },    .{ "it", .it },    .{ "fa", .fa }, .{ "pa", .pa }, .{ "gu", .gu },
             .{ "ko", .ko },    .{ "sw", .sw },    .{ "pl", .pl }, .{ "ms", .ms }, .{ "nl", .nl },
-            .{ "ro", .ro },    .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
+            .{ "ro", .ro },    .{ "ne", .ne },    .{ "pt", .pt_pt }, .{ "ar", .ar }, .{ "ja", .ja }, .{ "cmn", .cmn },
         };
         for (all) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
         return null;
@@ -111,6 +113,7 @@ pub const Language = enum {
             .en_gb, .en_nz => "en",
             .mi => "mi",
             .hi => "hi",
+            .ne => "ne",
             .mr => "mr",
             .bn => "bn",
             .te => "te",
@@ -148,6 +151,7 @@ pub const Language = enum {
             .en_us, .en_gb, .en_nz => "en",
             .mi => "mi",
             .hi => "hi",
+            .ne => "ne",
             .mr => "mr",
             .bn => "bn",
             .te => "te",
@@ -222,7 +226,7 @@ fn settings(tr: *Translator, language: Language) void {
     switch (language) {
         .en_us, .en_gb, .en_nz => english(tr),
         .mi => tr.langopts.numbers = 0, // numbers are not defined yet
-        .hi, .mr, .pa, .gu => hindi(tr, language),
+        .hi, .ne, .mr, .pa, .gu => hindi(tr, language),
         .bn => bengali(tr),
         .te, .ta => dravidian(tr, language),
         .ur => urdu(tr),
@@ -278,6 +282,7 @@ pub fn setUp(tr: *Translator, language: Language, dictionary_data: []const u8) E
             tr.langopts.vowel_pause = 2;
         },
         .hi, .mr, .bn, .pa, .gu => {},
+        .ne => tr.dict_condition = 1 << 1, // dictrules 1
         .te, .ta => setIntonation(tr, 2), // intonation 2 (Tamil's consonants 80: its voice)
         .ur => tr.langopts.stress_rule = .last_heaviest, // stressRule 6
         .ru => {
@@ -609,8 +614,8 @@ fn setIndicLetters(tr: *Translator) void {
     tr.langopts.suffix_add_e = @intCast(tr.letter_bits_offset + 0x4d); // virama
 }
 
-/// Hindi, Marathi, Punjabi and Gujarati (eSpeak NG's case for them, with
-/// Nepali and Oriya).
+/// Hindi, Nepali, Marathi, Punjabi and Gujarati (eSpeak NG's case for
+/// them, with Oriya).
 fn hindi(tr: *Translator, language: Language) void {
     tr.stress_lengths = .{ 190, 190, 210, 210, 0, 0, 230, 250 };
     tr.stress_amps = .{ 17, 14, 20, 19, 20, 22, 22, 21 };
@@ -624,10 +629,19 @@ fn hindi(tr: *Translator, language: Language) void {
         .gu => offset_gujarati,
         else => offset_devanagari,
     };
-    if (language == .gu) {
-        tr.stress_lengths = .{ 230, 230, 230, 230, 0, 0, 230, 230 };
-        tr.stress_amps = @splat(19);
-        tr.langopts.stress_rule = .penultimate;
+    switch (language) {
+        .gu => {
+            tr.stress_lengths = .{ 230, 230, 230, 230, 0, 0, 230, 230 };
+            tr.stress_amps = @splat(19);
+            tr.langopts.stress_rule = .penultimate;
+        },
+        .ne => {
+            tr.stress_lengths = .{ 230, 230, 230, 230, 0, 0, 230, 230 };
+            tr.stress_amps = @splat(19);
+            tr.langopts.break_numbers = types.break_lakh;
+            tr.langopts.max_digits = 22;
+        },
+        else => {},
     }
     setIndicLetters(tr); // after setting the offset
 }
